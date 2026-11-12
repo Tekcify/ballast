@@ -3,6 +3,15 @@ import SwiftUI
 struct MemoryPane: View {
     @Bindable var monitor: Monitor
     var openStorage: () -> Void
+    @Binding var query: String
+    var searchFocus: FocusState<Bool>.Binding
+
+    @State private var confirmingRoom = false
+    @State private var showAll = false
+    @State private var showDay = false
+    @Environment(\.staticRender) private var staticRender
+
+    private static let collapsedCount = 10
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -10,6 +19,10 @@ struct MemoryPane: View {
             if !monitor.advice.isEmpty {
                 Hairline().padding(.vertical, 12)
                 adviceSection
+            }
+            if let day = monitor.recentPressure {
+                Hairline().padding(.vertical, 12)
+                daySection(day)
             }
             Hairline().padding(.vertical, 12)
             appList
@@ -36,9 +49,26 @@ struct MemoryPane: View {
                     Text(Fmt.bytes(vm.usedBytes))
                         .font(Theme.display)
                         .foregroundStyle(.primary)
+                        .contentTransition(.numericText())
                     Text("of \(Fmt.bytes(vm.totalBytes)) in use")
                         .font(Theme.body)
                         .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+
+                if monitor.history.isChartable {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HistoryChart(points: monitor.history.points)
+                        HStack {
+                            Text("Last \(Fmt.duration(monitor.history.span))")
+                            Spacer(minLength: 4)
+                            if let peak = monitor.history.peak {
+                                Text("Peak \(Fmt.percent(peak.usedFraction)) at \(Fmt.shortTime(peak.at))")
+                            }
+                        }
+                        .font(Theme.font(9.5, 460, tabular: true))
+                        .foregroundStyle(.tertiary)
+                    }
                 }
 
                 MeterBar(segments: [
@@ -55,16 +85,35 @@ struct MemoryPane: View {
                     (Theme.cached.opacity(0.45), "Cached", Fmt.bytes(vm.cachedBytes)),
                 ])
 
-                if let swap = monitor.swap, swap.used > 0 {
-                    Text("Swap \(Fmt.bytes(swap.used)) of \(Fmt.bytes(swap.total))")
-                        .font(Theme.caption)
-                        .foregroundStyle(.secondary)
-                }
+                vitals
             } else {
                 Text("Checking the vibes…")
                     .font(Theme.body)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private var vitals: some View {
+        HStack(spacing: 14) {
+            if let cpu = monitor.cpuUsage {
+                Vital(label: "CPU", value: Fmt.percent(cpu), tint: cpu >= 0.85 ? Theme.warning : nil)
+            }
+            if let swap = monitor.swap {
+                Vital(
+                    label: "Swap",
+                    value: swap.used > 0 ? Fmt.bytes(swap.used) : "none",
+                    tint: swap.used >= monitor.prefs.swapThresholdBytes ? Theme.warning : nil
+                )
+            }
+            if let disk = monitor.disk {
+                Vital(
+                    label: "Disk",
+                    value: "\(Fmt.bytes(disk.available)) free",
+                    tint: disk.available <= monitor.prefs.lowDiskBytes ? Theme.warning : nil
+                )
+            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -83,36 +132,173 @@ struct MemoryPane: View {
     // MARK: Advice
 
     private var adviceSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            SectionHeader("The move")
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "The move") {
+                if monitor.roomTargets.count >= 2, !confirmingRoom {
+                    QuietButton(
+                        title: monitor.isMakingRoom ? "Making room…" : "Make room · \(Fmt.bytes(monitor.roomBytes))",
+                        tint: Theme.critical
+                    ) { confirmingRoom = true }
+                    .disabled(monitor.isMakingRoom)
+                    .help("Quit every app suggested below at once")
+                }
+            }
+            if confirmingRoom { roomConfirmation }
             ForEach(monitor.advice) { item in
                 AdviceRow(advice: item, monitor: monitor, openStorage: openStorage)
             }
         }
     }
 
-    // MARK: Apps
-
-    private var appList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "Who's eating RAM") {
-                Text("\(monitor.listedGroups.count) over 50 MB")
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
+    private var roomConfirmation: some View {
+        let names = monitor.roomTargets.compactMap(\.appTarget?.name)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Quit \(names.formatted(.list(type: .and)))?")
+                .font(Theme.font(11.5, 560))
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Each one gets asked nicely first, so it can save. Anything still open after a few seconds gets force quit.")
+                .font(Theme.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                QuietButton(title: "Nah") { confirmingRoom = false }
+                PrimaryButton(title: "Quit \(names.count) · \(Fmt.bytes(monitor.roomBytes))", tint: Theme.critical) {
+                    confirmingRoom = false
+                    Task { await monitor.makeRoom() }
+                }
             }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.critical.opacity(0.08)))
+    }
 
-            if monitor.listedGroups.isEmpty {
-                Text("Nothing to see yet.")
-                    .font(Theme.body)
-                    .foregroundStyle(.secondary)
-            } else {
-                ListContainer(maxHeight: 232) {
-                    ForEach(monitor.listedGroups.prefix(40)) { group in
-                        GroupRow(group: group, monitor: monitor)
+    private func daySection(_ day: PressureJournal.Summary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(.easeOut(duration: 0.18)) { showDay.toggle() } } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("LAST 24 HOURS")
+                        .font(Theme.sectionTitle)
+                        .tracking(0.6)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Image(systemName: showDay ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(showDay ? "Hide the last day of pressure history" : "Show the last day of pressure history")
+
+            Text(dayLine(day))
+                .font(Theme.body)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if showDay || staticRender {
+                VStack(spacing: 2) {
+                    ForEach(recentEpisodes.reversed().prefix(6)) { episode in
+                        EpisodeRow(episode: episode)
                     }
                 }
             }
         }
+    }
+
+    private var recentEpisodes: [PressureEpisode] {
+        let start = Date().addingTimeInterval(-86_400)
+        return monitor.journal.episodes.filter { ($0.end ?? Date()) >= start }
+    }
+
+    private func dayLine(_ day: PressureJournal.Summary) -> String {
+        let times = day.count == 1 ? "once" : day.count == 2 ? "twice" : "\(day.count) times"
+        var line = "Got cooked \(times), \(Fmt.duration(day.total)) in total."
+        if day.critical > 0 { line += " \(day.critical) went all the way." }
+        if let suspect = day.usualSuspect {
+            line += day.count == 1
+                ? " \(suspect) was the heaviest app."
+                : " Usual suspect: \(suspect), top of the list \(day.suspectCount) times."
+        }
+        return line
+    }
+
+    // MARK: Apps
+
+    private var filteredGroups: [AppGroup] {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return monitor.listedGroups }
+        return monitor.groups.filter {
+            $0.name.localizedCaseInsensitiveContains(trimmed)
+                || ($0.projectPath?.localizedCaseInsensitiveContains(trimmed) ?? false)
+        }
+    }
+
+    private var appList: some View {
+        let all = filteredGroups
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let visible = showAll || searching ? Array(all.prefix(60)) : Array(all.prefix(Self.collapsedCount))
+        let largest = all.first?.memoryBytes ?? 1
+
+        return VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "Who's eating RAM") {
+                FilterField(text: $query, focus: searchFocus)
+            }
+
+            if all.isEmpty {
+                Text(searching ? "Nothing matches \u{201C}\(query)\u{201D}." : "Nothing to see yet.")
+                    .font(Theme.body)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(visible) { group in
+                        GroupRow(group: group, monitor: monitor, share: Double(group.memoryBytes) / Double(max(largest, 1)))
+                    }
+                }
+                if !searching, all.count > Self.collapsedCount {
+                    Button { withAnimation(.easeOut(duration: 0.18)) { showAll.toggle() } } label: {
+                        Text(showAll ? "Show top \(Self.collapsedCount)" : "Show all \(all.count) over 50 MB")
+                            .font(Theme.caption)
+                            .foregroundStyle(Theme.appMemory)
+                            .padding(.horizontal, 6)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+private struct FilterField: View {
+    @Binding var text: String
+    var focus: FocusState<Bool>.Binding
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(.tertiary)
+            TextField("Filter", text: $text)
+                .textFieldStyle(.plain)
+                .font(Theme.caption)
+                .focused(focus)
+                .onExitCommand { text = ""; focus.wrappedValue = false }
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear filter")
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .frame(width: 118)
+        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.fill))
+        .help("Filter apps (⌘F)")
     }
 }
 
@@ -122,15 +308,16 @@ private struct AdviceRow: View {
     var openStorage: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 9) {
-            RoundedRectangle(cornerRadius: 1, style: .continuous)
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            Circle()
                 .fill(Theme.severityColor(advice.severity))
-                .frame(width: 2)
-                .padding(.vertical, 1)
+                .frame(width: 6, height: 6)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(advice.headline)
                     .font(Theme.rowTitle)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(advice.detail)
                     .font(Theme.body)
                     .foregroundStyle(.secondary)
@@ -139,37 +326,103 @@ private struct AdviceRow: View {
 
             Spacer(minLength: 6)
 
-            switch advice.action {
-            case .quit(let name, let pids):
-                QuietButton(title: "Quit", tint: Theme.critical) {
-                    Task { await monitor.quit(name: name, pids: pids) }
+            action
+        }
+    }
+
+    @ViewBuilder
+    private var action: some View {
+        let busy = advice.appTarget.map { monitor.busyApps.contains($0.name) } ?? false
+        switch advice.action {
+        case .quit(let name, let pids):
+            QuietButton(title: busy ? "Quitting…" : "Quit", tint: Theme.critical) {
+                Task { await monitor.quit(name: name, pids: pids) }
+            }
+            .disabled(busy)
+        case .relaunch(let name, let pids, let bundlePath):
+            QuietButton(title: busy ? "Restarting…" : "Restart", tint: Theme.warning) {
+                Task { await monitor.relaunch(name: name, pids: pids, bundlePath: bundlePath) }
+            }
+            .disabled(busy)
+            .help("Quit \(name) and open it again, which hands back the memory it leaked")
+        case .openStorage:
+            QuietButton(title: "Storage", tint: Theme.appMemory, action: openStorage)
+        case .none:
+            EmptyView()
+        }
+    }
+}
+
+private struct EpisodeRow: View {
+    var episode: PressureEpisode
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(episode.isCritical ? Theme.critical : Theme.warning)
+                .frame(width: 6, height: 6)
+            Text(Fmt.shortTime(episode.start))
+                .font(Theme.font(11, 520, tabular: true))
+                .frame(width: 58, alignment: .leading)
+            Text(Fmt.duration(episode.duration(now: Date())))
+                .font(Theme.caption)
+                .foregroundStyle(.secondary)
+                .frame(width: 34, alignment: .leading)
+            HStack(spacing: -3) {
+                ForEach(Array(episode.culprits.prefix(3).enumerated()), id: \.offset) { _, culprit in
+                    AppIcon(bundlePath: culprit.bundlePath, size: 14)
                 }
-            case .openStorage:
-                QuietButton(title: "Storage", tint: Theme.appMemory, action: openStorage)
-            case .none:
-                EmptyView()
+            }
+            Text(episode.culprits.first.map { "\($0.name) at \(Fmt.bytes($0.bytes))" } ?? "")
+                .font(Theme.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if episode.end == nil {
+                Text("now").font(Theme.caption).foregroundStyle(Theme.warning)
             }
         }
+        .padding(.vertical, 3)
+        .padding(.horizontal, 6)
+        .accessibilityElement(children: .combine)
     }
 }
 
 private struct GroupRow: View {
     var group: AppGroup
     var monitor: Monitor
+    var share: Double
     @State private var hovering = false
+
+    private var essential: Bool { Grouping.isEssential(group) }
+    private var ignored: Bool { monitor.prefs.isIgnored(group.name) }
+    private var busy: Bool { monitor.busyApps.contains(group.name) }
+
+    private var growth: Double? {
+        guard let rate = monitor.growth.growthRate(group.id), rate * 60 >= 8 * 1_048_576 else { return nil }
+        return rate
+    }
 
     var body: some View {
         HStack(spacing: 9) {
             AppIcon(bundlePath: group.bundlePath)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(group.name)
-                    .font(Theme.rowTitle)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(group.name)
+                        .font(Theme.rowTitle)
+                        .lineLimit(1)
+                    if ignored {
+                        Image(systemName: "bell.slash")
+                            .font(.system(size: 8.5, weight: .medium))
+                            .foregroundStyle(.tertiary)
+                            .help("Ballast won't suggest quitting this")
+                    }
+                }
                 if let subtitle {
                     Text(subtitle)
                         .font(Theme.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(growth != nil ? Theme.warning : .secondary)
                         .lineLimit(1)
                 }
             }
@@ -182,20 +435,23 @@ private struct GroupRow: View {
                     .foregroundStyle(group.cpuPercent >= 90 ? Theme.warning : .secondary)
             }
 
-            Text(Fmt.bytes(group.memoryBytes))
-                .font(Theme.number)
-                .foregroundStyle(.primary)
-
-            if hovering && !Grouping.isEssential(group) {
-                QuietButton(title: "Quit", tint: Theme.critical) {
-                    Task { await monitor.quit(name: group.name, pids: group.pids) }
-                }
-            } else {
-                Text(Grouping.isEssential(group) ? "system" : "")
-                    .font(Theme.caption)
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 42, alignment: .trailing)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(Fmt.bytes(group.memoryBytes))
+                    .font(Theme.number)
+                    .foregroundStyle(.primary)
+                Capsule()
+                    .fill(Theme.track)
+                    .frame(width: 40, height: 2.5)
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(essential ? Theme.wired : Theme.appMemory)
+                            .frame(width: max(40 * share, 2.5), height: 2.5)
+                    }
+                    .accessibilityHidden(true)
             }
+
+            trailing
+                .frame(width: 48, alignment: .trailing)
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 6)
@@ -203,11 +459,59 @@ private struct GroupRow: View {
             RoundedRectangle(cornerRadius: 5, style: .continuous)
                 .fill(hovering ? Theme.fill : .clear)
         )
+        .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         .onHover { hovering = $0 }
+        .contextMenu { menu }
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: "Quit") { quit() }
+    }
+
+    @ViewBuilder
+    private var trailing: some View {
+        if busy {
+            ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 14, height: 14)
+        } else if hovering && !essential {
+            QuietButton(title: "Quit", tint: Theme.critical) { quit() }
+        } else if essential {
+            Text("system").font(Theme.caption).foregroundStyle(.tertiary)
+        }
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        if !essential {
+            Button("Quit \(group.name)") { quit() }
+            if group.isRunningApp, let bundle = group.bundlePath {
+                Button("Restart \(group.name)") {
+                    Task { await monitor.relaunch(name: group.name, pids: group.pids, bundlePath: bundle) }
+                }
+            }
+            Divider()
+            Button(ignored ? "Suggest quitting it again" : "Never suggest quitting it") {
+                monitor.setIgnored(group.name, !ignored)
+            }
+            Divider()
+        }
+        if let bundle = group.bundlePath {
+            Button("Show in Finder") { monitor.revealInFinder(bundle) }
+        }
+        if let project = group.projectPath {
+            Button("Open project folder") { NSWorkspace.shared.open(URL(fileURLWithPath: project)) }
+        }
+        Button("Copy process IDs") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(group.pids.map(String.init).joined(separator: " "), forType: .string)
+        }
+    }
+
+    private func quit() {
+        guard !essential else { return }
+        Task { await monitor.quit(name: group.name, pids: group.pids) }
     }
 
     private var subtitle: String? {
         var parts: [String] = []
+        if let growth { parts.append("growing \(Fmt.rate(growth))") }
         if group.processCount > 1 { parts.append("\(group.processCount) processes") }
         if let project = group.projectPath {
             parts.append((project as NSString).lastPathComponent)

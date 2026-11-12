@@ -10,6 +10,7 @@ struct AdvisorInput {
     /// Group id to the last time that app was frontmost in this session.
     var lastActive: [String: Date]
     var reclaimableStorage: UInt64?
+    var diskForecast: DiskHistory.Forecast?
 }
 
 enum Advisor {
@@ -73,6 +74,22 @@ enum Advisor {
             ))
         }
 
+        if let forecast = input.diskForecast, let days = forecast.daysUntilFull, days < 14,
+           !out.contains(where: { $0.id == "disk" }) {
+            let when = days < 1.5 ? "about a day" : "about \(Int(days.rounded())) days"
+            out.append(Advice(
+                id: "disk-forecast",
+                headline: "Disk fills up in \(when) at this rate",
+                detail: "You're losing \(Fmt.bytes(forecast.bytesPerDay)) a day. "
+                    + (input.reclaimableStorage.map { "A scan found \(Fmt.bytes($0)) you can clear." }
+                        ?? "A storage scan shows what can go."),
+                severity: days < 3 ? .warning : .info,
+                action: .openStorage,
+                reclaimBytes: input.reclaimableStorage ?? 0,
+                isSystemWide: true
+            ))
+        }
+
         return out
     }
 
@@ -84,12 +101,14 @@ enum Advisor {
             var score: Double
             var clauses: [String]
             var isLeak: Bool
+            var livesInside: Bool
         }
 
         var candidates: [Candidate] = []
 
         for group in input.groups {
             guard !Grouping.isEssential(group) else { continue }
+            guard !prefs.isIgnored(group.name) else { continue }
             guard group.memoryBytes > 512 * 1_048_576 else { continue }
 
             let growth = input.growth.growthRate(group.id)
@@ -144,7 +163,9 @@ enum Advisor {
                 clauses.append("it holds live state, so shut it down from inside instead of force quitting")
             }
 
-            candidates.append(Candidate(group: group, score: score, clauses: clauses, isLeak: isLeak))
+            candidates.append(Candidate(
+                group: group, score: score, clauses: clauses, isLeak: isLeak, livesInside: livesInside
+            ))
         }
 
         return candidates
@@ -152,6 +173,12 @@ enum Advisor {
             .prefix(3)
             .map { candidate in
                 let group = candidate.group
+                let canRelaunch = candidate.isLeak && group.isRunningApp && !candidate.livesInside
+                let action: Advice.Action = if canRelaunch, let bundle = group.bundlePath {
+                    .relaunch(name: group.name, pids: group.pids, bundlePath: bundle)
+                } else {
+                    .quit(name: group.name, pids: group.pids)
+                }
                 return Advice(
                     id: "quit:\(group.id)",
                     headline: candidate.isLeak
@@ -162,8 +189,9 @@ enum Advisor {
                     severity: candidate.isLeak
                         ? .warning
                         : (input.pressure > .normal ? .warning : .info),
-                    action: .quit(name: group.name, pids: group.pids),
-                    reclaimBytes: group.memoryBytes
+                    action: action,
+                    reclaimBytes: group.memoryBytes,
+                    holdsLiveState: candidate.livesInside
                 )
             }
     }

@@ -8,6 +8,7 @@ struct Advice: Identifiable, Sendable {
 
     enum Action: Sendable, Equatable {
         case quit(name: String, pids: [pid_t])
+        case relaunch(name: String, pids: [pid_t], bundlePath: String)
         case openStorage
         case none
     }
@@ -22,6 +23,14 @@ struct Advice: Identifiable, Sendable {
     /// System wide context is listed before any individual app at equal severity,
     /// because it explains why the app advice is there at all.
     var isSystemWide = false
+    var holdsLiveState = false
+
+    var appTarget: (name: String, pids: [pid_t])? {
+        switch action {
+        case .quit(let name, let pids), .relaunch(let name, let pids, _): (name, pids)
+        case .openStorage, .none: nil
+        }
+    }
 }
 
 /// Memory footprint history for one group, used to separate a process that is

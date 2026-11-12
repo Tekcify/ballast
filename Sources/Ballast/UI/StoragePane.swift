@@ -17,6 +17,7 @@ struct StoragePane: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Storage") {
+                QuietButton(title: "Open manager", tint: Theme.appMemory) { monitor.showStorageWindow() }
                 if monitor.isScanning {
                     QuietButton(title: "Stop", tint: .secondary) { monitor.cancelScan() }
                 } else if !monitor.isCleaning, !monitor.storageItems.isEmpty {
@@ -38,6 +39,13 @@ struct StoragePane: View {
                     .init(color: Theme.wired, fraction: usedFraction(disk) - reclaimFraction(disk)),
                     .init(color: Theme.appMemory, fraction: reclaimFraction(disk)),
                 ])
+
+                if let forecast = monitor.diskForecast {
+                    Text(Forecasting.line(forecast))
+                        .font(Theme.caption)
+                        .foregroundStyle(Forecasting.tint(forecast))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             HStack(spacing: 7) {
@@ -120,7 +128,7 @@ struct StoragePane: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Haven't scanned yet")
                         .font(Theme.rowTitle)
-                    Text("A scan checks dev caches, build junk, app caches and the Trash, then ranks them by size. Nothing gets deleted unless you pick it.")
+                    Text("A scan checks caches, build output, dependencies, simulators, AI tool files and the Trash, then ranks them by size. Nothing gets deleted unless you pick it.")
                         .font(Theme.body)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -167,7 +175,7 @@ struct StoragePane: View {
             )
             Spacer(minLength: 4)
             QuietButton(title: "Smart pick", tint: Theme.positive) { monitor.smartPick() }
-                .help("Safe caches plus rebuildable ones you haven't touched in 30 days. Skips anything in use.")
+                .help("Safe caches plus rebuildable things nobody touched in a while. Skips projects you worked on lately and anything in use.")
             if !monitor.selection.isEmpty {
                 QuietButton(title: "Clear") { monitor.clearSelection() }
             }
@@ -250,7 +258,7 @@ struct StoragePane: View {
     }
 
     private var groupedCategories: [Category] {
-        Dictionary(grouping: monitor.storageItems, by: \.category)
+        Dictionary(grouping: monitor.storageItems, by: \.group.title)
             .map { Category(name: $0.key, items: $0.value, total: $0.value.reduce(0) { $0 + $1.sizeBytes }) }
             .sorted { $0.total > $1.total }
     }
@@ -395,6 +403,8 @@ private struct ItemRow: View {
         let now = Date()
         if item.isBusy(at: now) {
             parts.append("busy rn, skipped by smart pick")
+        } else if item.projectActive == true {
+            parts.append("active project, skipped by smart pick")
         } else if let idle = item.idle(at: now), idle >= 14 * 86_400 {
             parts.append("untouched for \(Fmt.duration(idle))")
         }

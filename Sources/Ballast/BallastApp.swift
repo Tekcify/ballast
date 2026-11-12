@@ -32,7 +32,9 @@ private struct MenuBarLabel: View {
         HStack(spacing: 3) {
             Image(systemName: symbol)
                 .foregroundStyle(tint)
-            if let label = monitor.menuBarLabel {
+            if monitor.prefs.menuBarStyle == .graph, monitor.history.points.count >= 2 {
+                Image(nsImage: MenuBarGraph.image(monitor.history.points, pressure: monitor.pressure))
+            } else if let label = monitor.menuBarLabel {
                 Text(label)
                     .font(.system(size: 11, weight: .medium))
                     .monospacedDigit()

@@ -309,10 +309,20 @@ private struct GeneralSettings: View {
             }
 
             SettingsGroup(title: "Menu bar") {
-                SettingsToggle(
-                    title: "Show memory use next to the icon",
-                    isOn: Binding(get: { prefs.showPercentInMenuBar }, set: { prefs.showPercentInMenuBar = $0 })
-                )
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Next to the icon").font(Theme.font(12.5, 500))
+                        Text("The graph draws the last 14 readings, newest on the right.")
+                            .font(Theme.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Segmented(
+                        options: Preferences.MenuBarStyle.allCases.map { ($0, $0.label) },
+                        selection: Binding(get: { prefs.menuBarStyle }, set: { prefs.menuBarStyle = $0 })
+                    )
+                }
                 SettingsDivider()
                 ValueStepper(
                     emphasized: true,
@@ -652,6 +662,28 @@ private struct AlertSettings: View {
                 }
             }
 
+            SettingsGroup(title: "Never suggest") {
+                if prefs.ignoredApps.isEmpty {
+                    Text("Right-click an app in the Memory tab and pick Never suggest quitting it. Ballast still lists it, it just stops telling you to quit it.")
+                        .font(Theme.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(prefs.ignoredApps.enumerated()), id: \.element) { index, name in
+                            if index > 0 { SettingsDivider() }
+                            HStack(spacing: 8) {
+                                AppIcon(bundlePath: monitor.groups.first { $0.name == name }?.bundlePath)
+                                Text(name).font(Theme.font(12.5, 500))
+                                Spacer(minLength: 8)
+                                QuietButton(title: "Remove") { monitor.setIgnored(name, false) }
+                            }
+                            .padding(.vertical, 6)
+                        }
+                    }
+                }
+            }
+
             SettingsGroup(title: "Repeats", footer: "The heads-up stays quiet for 15 minutes after you dismiss it, unless things get worse.") {
                 ValueStepper(
                     emphasized: true,
@@ -687,8 +719,15 @@ private struct StorageSettings: View {
                 SettingsDivider()
                 SettingsToggle(
                     title: "Also measure node_modules",
-                    detail: "Slow. Only dormant projects are offered, and never picked for you.",
+                    detail: "Slow. Smart pick only takes them from projects you haven't worked on lately.",
                     isOn: Binding(get: { prefs.includeDependencyFolders }, set: { prefs.includeDependencyFolders = $0 })
+                )
+                SettingsDivider()
+                ValueStepper(
+                    emphasized: true,
+                    label: "A project counts as active for",
+                    value: Binding(get: { prefs.activeProjectDays }, set: { prefs.activeProjectDays = $0 }),
+                    range: 1...60, step: 1, format: { "\(Int($0)) day\(Int($0) == 1 ? "" : "s")" }
                 )
             }
 
@@ -707,6 +746,7 @@ private struct StorageSettings: View {
                 PrimaryButton(title: monitor.isScanning ? "Scanning…" : "Scan now", enabled: !monitor.isScanning && !monitor.isCleaning) {
                     monitor.scan()
                 }
+                QuietButton(title: "Open storage manager") { monitor.showStorageWindow() }
                 QuietButton(title: "Cleanup log") { monitor.revealInFinder(Cleaner.logURL.path) }
                 Spacer()
             }
@@ -716,6 +756,18 @@ private struct StorageSettings: View {
 
 private struct AboutSettings: View {
     var monitor: Monitor
+
+    private var winsFooter: String? {
+        guard let since = monitor.wins.since else { return nil }
+        return "Since \(since.formatted(date: .abbreviated, time: .omitted)). Memory counts what each app held when it quit. Disk counts what was deleted, not what went to the Trash."
+    }
+
+    private func winStat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(Theme.font(20, 620, tabular: true))
+            Text(label).font(Theme.caption).foregroundStyle(.secondary)
+        }
+    }
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -736,6 +788,16 @@ private struct AboutSettings: View {
                         Text("Version \(version)").font(Theme.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
+                }
+            }
+
+            if !monitor.wins.isEmpty {
+                SettingsGroup(title: "Freed so far", footer: winsFooter) {
+                    HStack(alignment: .firstTextBaseline, spacing: 24) {
+                        winStat(Fmt.bytes(monitor.wins.memoryBytes), "of memory from \(monitor.wins.quits) quit\(monitor.wins.quits == 1 ? "" : "s")")
+                        winStat(Fmt.bytes(monitor.wins.diskBytes), "of disk from \(monitor.wins.cleans) cleanup\(monitor.wins.cleans == 1 ? "" : "s")")
+                        Spacer(minLength: 0)
+                    }
                 }
             }
 

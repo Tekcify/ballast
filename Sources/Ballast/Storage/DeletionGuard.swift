@@ -4,10 +4,41 @@ import Foundation
 /// list the scanner uses, so a path that no target could have produced is refused
 /// even if it reached the cleaner some other way.
 nonisolated struct DeletionGuard: Sendable {
+    private enum Kind: Sendable {
+        case exact
+        case children
+        case nested(depth: Int, leaf: String?)
+        case suffix(String)
+    }
+
+    private struct Rule: Sendable {
+        var base: String
+        var kind: Kind
+
+        var isExplicit: Bool {
+            if case .suffix = kind { return false }
+            return true
+        }
+
+        func matches(_ path: String) -> Bool {
+            switch kind {
+            case .exact:
+                return path == base || (path as NSString).deletingLastPathComponent == base
+            case .children:
+                return (path as NSString).deletingLastPathComponent == base
+            case .nested(let depth, let leaf):
+                guard path.hasPrefix(base + "/") else { return false }
+                let parts = path.dropFirst(base.count + 1).split(separator: "/")
+                guard parts.count == depth else { return false }
+                return leaf.map { parts.last.map(String.init) == $0 } ?? true
+            case .suffix(let suffix):
+                return path.hasPrefix(base + "/") && path.hasSuffix(suffix)
+            }
+        }
+    }
+
     private let home: String
-    private let exactRoots: Set<String>
-    private let childBases: Set<String>
-    private let searchSuffixes: [String]
+    private let rules: [Rule]
 
     /// Top level directories that hold real work and must never be a delete root.
     private static let protectedTop: Set<String> = [
@@ -27,29 +58,32 @@ nonisolated struct DeletionGuard: Sendable {
 
     init(home: String, targets: [CleanupTarget]) {
         self.home = home
-        var exact: Set<String> = []
-        var children: Set<String> = []
-        var suffixes: [String] = []
+        var rules: [Rule] = []
 
         for target in targets where target.risk.isSelectable {
             switch target.shape {
-            case .directory(let path):
-                exact.insert(path)
+            case .directory(let path), .file(let path):
+                rules.append(Rule(base: path, kind: .exact))
             case .children(let base):
-                children.insert(base)
-            case .search(_, let names, _):
-                for name in names {
-                    if target.searchSubpaths.isEmpty {
-                        suffixes.append("/" + name)
-                    } else {
-                        for sub in target.searchSubpaths { suffixes.append("/\(name)/\(sub)") }
-                    }
+                rules.append(Rule(base: base, kind: .children))
+            case .nested(let base, let depth, let leaf):
+                rules.append(Rule(base: base, kind: .nested(depth: depth, leaf: leaf)))
+            case .search(let roots, let names, _):
+                for root in roots {
+                    for name in names { rules.append(Rule(base: root, kind: .suffix("/" + name))) }
                 }
+            case .inventory(.androidVirtualDevices):
+                rules.append(Rule(base: home + "/.android/avd", kind: .children))
+            case .inventory(.androidSystemImages):
+                rules.append(Rule(
+                    base: CleanupTarget.androidSDK(home: home) + "/system-images",
+                    kind: .nested(depth: 3, leaf: nil)
+                ))
+            case .inventory(.simulatorDevices), .inventory(.simulatorRuntimes):
+                break
             }
         }
-        exactRoots = exact
-        childBases = children
-        searchSuffixes = suffixes
+        self.rules = rules
     }
 
     /// Returns nil when the path may be deleted, otherwise the reason it may not.
@@ -71,28 +105,25 @@ nonisolated struct DeletionGuard: Sendable {
         }
         guard let first = relative.first else { return "unreadable path" }
 
-        // .Trash is the one depth-one exception, and only its contents are removed.
+        let matching = rules.filter { $0.matches(path) }
+        let explicit = matching.first(where: \.isExplicit)
+
         if first != ".Trash", Self.protectedTop.contains(first) {
-            // ~/Library is protected as a root but its cache subtrees are targets.
-            if !(first == "Library" && isKnownTarget(path)) {
-                return "inside \(first), which Ballast never deletes from"
-            }
+            let allowed = first == "Library" ? !matching.isEmpty : explicit != nil
+            if !allowed { return "inside \(first), which Ballast never deletes from" }
         }
-        if let forbidden = relative.first(where: { Self.forbiddenComponents.contains($0) }) {
+
+        let checked: [String]
+        if let explicit, path.hasPrefix(explicit.base + "/") {
+            checked = path.dropFirst(explicit.base.count + 1).split(separator: "/").map(String.init)
+        } else {
+            checked = relative
+        }
+        if let forbidden = checked.first(where: { Self.forbiddenComponents.contains($0) }) {
             return "inside \(forbidden), which Ballast never deletes from"
         }
-        guard isKnownTarget(path) else { return "not a path Ballast knows how to clean" }
+        guard !matching.isEmpty else { return "not a path Ballast knows how to clean" }
         return nil
-    }
-
-    private func isKnownTarget(_ path: String) -> Bool {
-        if exactRoots.contains(path) { return true }
-        let parent = (path as NSString).deletingLastPathComponent
-        if childBases.contains(parent) { return true }
-        if searchSuffixes.contains(where: { path.hasSuffix($0) }) { return true }
-        // Contents of a trashed or child-measured root.
-        if exactRoots.contains(parent) { return true }
-        return false
     }
 
     /// How a scanned item should be offered. Anything the guard would refuse at

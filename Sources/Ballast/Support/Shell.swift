@@ -33,4 +33,27 @@ nonisolated enum Shell {
         }
         return String(decoding: data, as: UTF8.self)
     }
+
+    nonisolated static func status(
+        _ launchPath: String,
+        _ arguments: [String],
+        timeout: TimeInterval = 300
+    ) -> Int32? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: launchPath)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+
+        do { try process.run() } catch { return nil }
+
+        let watchdog = DispatchWorkItem { [weak process] in
+            guard let process, process.isRunning else { return }
+            process.terminate()
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
+        process.waitUntilExit()
+        watchdog.cancel()
+        return process.terminationStatus
+    }
 }

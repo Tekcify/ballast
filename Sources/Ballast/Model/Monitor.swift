@@ -38,10 +38,35 @@ final class Monitor {
     /// service is not observable and a toggle bound to it never redraws.
     var loginStatus: LoginItem.Status = LoginItem.status
 
+    // MARK: Over time
+    var history = MemoryHistory()
+    var journal: PressureJournal
+    var diskHistory: DiskHistory
+    var wins: Wins
+    var toast: Toast?
+    var isMakingRoom = false
+    var busyApps: Set<String> = []
+    private var journalSavedAt = Date.distantPast
+    private var toastTask: Task<Void, Never>?
+
+    struct Toast: Identifiable, Equatable {
+        enum Tone { case good, bad, neutral }
+        let id = UUID()
+        var message: String
+        var tone: Tone
+    }
+
     let prefs: Preferences
+    private let ledger: Ledger
 
     init(prefs: Preferences = Preferences()) {
         self.prefs = prefs
+        ledger = Ledger(defaults: prefs.defaults)
+        var journal = ledger.journal()
+        journal.closeDangling()
+        self.journal = journal
+        diskHistory = ledger.diskHistory()
+        wins = ledger.wins()
         lastScanAt = UserDefaults.standard.object(forKey: "lastScanAt") as? Date
         restoreLastScan()
     }
@@ -49,7 +74,7 @@ final class Monitor {
     let alerter = Alerter()
     private let scanner = StorageScanner()
     private let cleaner = Cleaner()
-    private var growth = GrowthTracker()
+    private(set) var growth = GrowthTracker()
     private var lastActive: [String: Date] = [:]
     private var previousCPU: [pid_t: (nanos: UInt64, at: Date)] = [:]
     private var loop: Task<Void, Never>?
@@ -160,6 +185,7 @@ final class Monitor {
 
         for group in groups where group.isFrontmost { lastActive[group.id] = sample.at }
         growth.record(groups, at: sample.at)
+        recordTimeline(sample)
 
         advice = Advisor.advise(
             AdvisorInput(
@@ -170,7 +196,8 @@ final class Monitor {
                 groups: groups,
                 growth: growth,
                 lastActive: lastActive,
-                reclaimableStorage: reclaimableBytes > 0 ? reclaimableBytes : nil
+                reclaimableStorage: reclaimableBytes > 0 ? reclaimableBytes : nil,
+                diskForecast: diskForecast
             ),
             prefs: prefs,
             now: sample.at
@@ -179,6 +206,54 @@ final class Monitor {
         updateHeadsUp(at: sample.at)
         notify()
         await maybeAutoScan()
+    }
+
+    private func recordTimeline(_ sample: Sample) {
+        let used = sample.vm.totalBytes == 0
+            ? 0 : min(Double(sample.vm.usedBytes) / Double(sample.vm.totalBytes), 1)
+        history.record(.init(
+            at: sample.at, usedFraction: used, pressure: sample.pressure,
+            swapBytes: sample.swap?.used ?? 0, cpu: cpuUsage
+        ))
+
+        let culprits = groups
+            .filter { !Grouping.isEssential($0) }
+            .prefix(3)
+            .map { PressureEpisode.Culprit(name: $0.name, bundlePath: $0.bundlePath, bytes: $0.memoryBytes) }
+        let changed = journal.observe(sample.pressure, usedFraction: used, culprits: Array(culprits), at: sample.at)
+        let stale = journal.open != nil && sample.at.timeIntervalSince(journalSavedAt) > 60
+        if changed || stale {
+            ledger.save(journal)
+            journalSavedAt = sample.at
+        }
+
+        if let disk = sample.disk, diskHistory.record(available: disk.available, at: sample.at) {
+            ledger.save(diskHistory)
+        }
+    }
+
+    var diskForecast: DiskHistory.Forecast? {
+        diskHistory.forecast(now: Date(), floor: 2 * 1_073_741_824)
+    }
+
+    var recentPressure: PressureJournal.Summary? {
+        let now = Date()
+        return journal.summary(since: now.addingTimeInterval(-86_400), now: now)
+    }
+
+    func show(_ message: String, tone: Toast.Tone = .neutral) {
+        toast = Toast(message: message, tone: tone)
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            self?.toast = nil
+        }
+    }
+
+    func dismissToast() {
+        toastTask?.cancel()
+        toast = nil
     }
 
     private func cpuPercents(_ sample: Sample) -> [pid_t: Double] {
@@ -287,7 +362,7 @@ final class Monitor {
     }
 
     var menuBarLabel: String? {
-        guard prefs.showPercentInMenuBar, vm != nil else { return nil }
+        guard prefs.menuBarStyle == .percent, vm != nil else { return nil }
         return Fmt.percent(usedFraction)
     }
 
@@ -309,13 +384,104 @@ final class Monitor {
 
     // MARK: Actions
 
+    private func footprint(of pids: [pid_t]) -> UInt64 {
+        let wanted = Set(pids)
+        return groups.filter { !wanted.isDisjoint(with: $0.pids) }.reduce(0) { $0 + $1.memoryBytes }
+    }
+
     func quit(name: String, pids: [pid_t]) async {
-        statusLine = "Asking \(name) to dip…"
+        guard !busyApps.contains(name) else { return }
+        busyApps.insert(name)
+        defer { busyApps.remove(name) }
+        let holding = footprint(of: pids)
+        show("Asking \(name) to dip…")
         let outcome = await Quitter.quit(name: name, pids: pids)
-        statusLine = outcome.summary
         lastQuitOutcome = outcome.summary
         alerter.resetCooldown(for: "quit:\(name)")
+        if outcome.stillRunning == 0 {
+            wins.addQuit(freed: holding, at: Date())
+            ledger.save(wins)
+            show(holding > 0 ? "\(outcome.summary) Got back \(Fmt.bytes(holding))." : outcome.summary, tone: .good)
+        } else {
+            show(outcome.summary, tone: .bad)
+        }
         await refresh()
+    }
+
+    func relaunch(name: String, pids: [pid_t], bundlePath: String) async {
+        guard !busyApps.contains(name) else { return }
+        busyApps.insert(name)
+        defer { busyApps.remove(name) }
+        let holding = footprint(of: pids)
+        show("Restarting \(name)…")
+        let outcome = await Quitter.quit(name: name, pids: pids)
+        guard outcome.stillRunning == 0 else {
+            show(outcome.summary, tone: .bad)
+            await refresh()
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        _ = try? await NSWorkspace.shared.openApplication(
+            at: URL(fileURLWithPath: bundlePath), configuration: configuration
+        )
+        alerter.resetCooldown(for: "quit:\(name)")
+        show("\(name) restarted fresh. It was holding \(Fmt.bytes(holding)).", tone: .good)
+        try? await Task.sleep(for: .seconds(8))
+        await refresh()
+        let now = groups.filter { $0.bundlePath == bundlePath }.reduce(0) { $0 + $1.memoryBytes }
+        wins.addQuit(freed: holding > now ? holding - now : 0, at: Date())
+        ledger.save(wins)
+    }
+
+    var roomTargets: [Advice] {
+        advice.filter { $0.appTarget != nil && !$0.holdsLiveState }
+    }
+
+    var roomBytes: UInt64 { roomTargets.reduce(0) { $0 + $1.reclaimBytes } }
+
+    func makeRoom() async {
+        let targets = roomTargets.compactMap(\.appTarget)
+        guard !isMakingRoom, !targets.isEmpty else { return }
+        isMakingRoom = true
+        defer { isMakingRoom = false }
+        let usedBefore = vm?.usedBytes ?? 0
+        let holding = targets.map { (name: $0.name, bytes: footprint(of: $0.pids)) }
+        show("Clearing out \(targets.map(\.name).formatted(.list(type: .and)))…")
+        busyApps.formUnion(targets.map(\.name))
+        defer { busyApps.subtract(targets.map(\.name)) }
+
+        let outcomes = await withTaskGroup(of: QuitOutcome.self) { group in
+            for target in targets {
+                group.addTask { await Quitter.quit(name: target.name, pids: target.pids) }
+            }
+            var all: [QuitOutcome] = []
+            for await outcome in group { all.append(outcome) }
+            return all
+        }
+
+        let gone = outcomes.filter { $0.stillRunning == 0 }.map(\.name)
+        let freed = holding.filter { gone.contains($0.name) }.reduce(0) { $0 + $1.bytes }
+        for name in gone { alerter.resetCooldown(for: "quit:\(name)") }
+        if !gone.isEmpty {
+            wins.addQuit(freed: freed, apps: gone.count, at: Date())
+            ledger.save(wins)
+        }
+        await refresh()
+        let usedAfter = vm?.usedBytes ?? usedBefore
+        let measured = usedBefore > usedAfter ? usedBefore - usedAfter : 0
+        let stubborn = outcomes.filter { $0.stillRunning > 0 }.map(\.name)
+        var line = gone.isEmpty
+            ? "Nobody left."
+            : "Made room. Got back \(Fmt.bytes(max(freed, measured))) from \(gone.count) app\(gone.count == 1 ? "" : "s")."
+        if !stubborn.isEmpty { line += " \(stubborn.formatted(.list(type: .and))) wouldn't leave." }
+        show(line, tone: stubborn.isEmpty ? .good : .bad)
+    }
+
+    func setIgnored(_ name: String, _ ignored: Bool) {
+        prefs.setIgnored(name, ignored)
+        if ignored { show("Won't suggest quitting \(name) again. Undo in Settings, Alerts.") }
+        Task { await refresh() }
     }
 
     func scan() {
@@ -331,6 +497,7 @@ final class Monitor {
             guard let self else { return }
             await scanner.scan(
                 includeDependencies: prefs.includeDependencyFolders,
+                activeProjectDays: prefs.activeProjectDays,
                 onProgress: { progress in
                     Task { @MainActor [weak self] in self?.scanProgress = progress }
                 },
@@ -386,18 +553,42 @@ final class Monitor {
     /// Safe caches plus rebuildable ones nobody has touched in a month, skipping
     /// anything an app wrote to in the last few minutes.
     func smartPick() {
+        smartPick(in: storageItems)
+    }
+
+    func smartPick(in items: [CleanupItem]) {
         let now = Date()
-        let picks = storageItems.filter { $0.isSmartPick(at: now) }
-        selection = Set(picks.map(\.id))
+        let picks = items.filter { $0.isSmartPick(at: now) }
+        selection.subtract(items.map(\.id))
+        selection.formUnion(picks.map(\.id))
         let dormant = picks.filter { $0.risk == .review }.count
-        statusLine = picks.isEmpty
+        let skippedActive = items.filter { $0.isSelectable && $0.projectActive == true }.count
+        var line = picks.isEmpty
             ? "Nothing's safe to auto pick rn. Tick what you want by hand."
             : dormant > 0
-                ? "Picked the safe stuff plus \(dormant) cache\(dormant == 1 ? "" : "s") you ghosted for 30+ days."
+                ? "Picked the safe stuff plus \(dormant) rebuildable thing\(dormant == 1 ? "" : "s") nobody's touched in a while."
                 : "Picked the safe stuff. Nothing else has been sitting long enough."
+        if skippedActive > 0 {
+            line += " Left \(skippedActive) alone in projects you worked on lately."
+        }
+        statusLine = line
+    }
+
+    func pickSafe(in items: [CleanupItem]) {
+        let now = Date()
+        selection.subtract(items.map(\.id))
+        selection.formUnion(items.filter { $0.isDefaultPick(at: now) }.map(\.id))
     }
 
     func clearSelection() { selection = [] }
+
+    func clearSelection(in items: [CleanupItem]) {
+        selection.subtract(items.map(\.id))
+    }
+
+    func showStorageWindow() {
+        StorageWindowController.shared.show(monitor: self)
+    }
 
     func clean() async {
         guard !isCleaning else { return }
@@ -412,6 +603,9 @@ final class Monitor {
         }
 
         lastReport = report
+        let deleted = report.freedBytes - min(report.trashedBytes, report.freedBytes)
+        wins.addClean(freed: deleted, at: Date())
+        ledger.save(wins)
         storageItems.removeAll { item in
             selection.contains(item.id) && !report.failures.contains { $0.path == item.path }
         }
@@ -438,7 +632,7 @@ final class Monitor {
         }) {
             storageItems.append(CleanupItem(
                 path: path, title: target.title, category: target.category, risk: target.risk,
-                reason: target.reason, sizeBytes: bytes, lastTouched: Date()
+                reason: target.reason, sizeBytes: bytes, lastTouched: Date(), group: target.group
             ))
         }
         storageItems.sort { $0.sizeBytes > $1.sizeBytes }

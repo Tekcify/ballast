@@ -23,6 +23,7 @@ enum ReadmeShots {
         RenderPreview.seedStorage(monitor)
         monitor.disk = Probes.DiskSample(total: UInt64(994 * gb), available: UInt64(118 * gb))
         monitor.lastScanAt = Date().addingTimeInterval(-3 * 3600)
+        RenderPreview.seedTimeline(monitor, suspects: ["Google Chrome", "Xcode", "Figma"], ignore: nil)
 
         let island = IslandModel()
         island.notch = CGSize(width: 220, height: 38)
@@ -76,6 +77,12 @@ enum ReadmeShots {
         island.alert = false
         shoot(PanelHost(monitor: monitor, pane: .memory), "memory")
         shoot(PanelHost(monitor: monitor, pane: .storage), "storage")
+        let focus = monitor.storageItems.first { $0.title == "Weather-gvqxrrryxhac" }?.id
+        RenderPreview.renderInStorageWindow(
+            StorageWindowView(monitor: monitor, group: nil, focusedID: focus, previewPeek: RenderPreview.samplePeek)
+                .transaction { $0.animation = nil },
+            to: "\(out)/storage-window.png", appearance: .darkAqua
+        )
         shoot(
             HeadsUpView(monitor: monitor, onDismiss: {}, onSnooze: {}, onOpen: {}, onStorage: {})
                 .padding(24)

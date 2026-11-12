@@ -16,7 +16,7 @@ struct DeletionGuardTests {
     @Test func knownTargetsAreAllowed() {
         #expect(guardrail.rejection(for: home + "/Library/Caches/com.example.app") == nil)
         #expect(guardrail.rejection(for: home + "/Library/Developer/Xcode/DerivedData/App-abc") == nil)
-        #expect(guardrail.rejection(for: home + "/code/web/.next/cache") == nil)
+        #expect(guardrail.rejection(for: home + "/code/web/.next") == nil)
     }
 
     @Test func everythingElseIsRefused() {
@@ -33,7 +33,7 @@ struct DeletionGuardTests {
         #expect(refused.risk == .reportOnly)
         #expect(refused.reason.contains("inside Documents, which Ballast never deletes from"))
 
-        let allowed = guardrail.offer(.safe, reason: "r", for: home + "/code/web/.next/cache")
+        let allowed = guardrail.offer(.safe, reason: "r", for: home + "/code/web/.next")
         #expect(allowed.risk == .safe)
         #expect(allowed.reason == "r")
 

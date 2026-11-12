@@ -31,9 +31,11 @@ struct SettingsPane: View {
                     Switch(isOn: Binding(get: { prefs.notificationsEnabled },
                                          set: { prefs.notificationsEnabled = $0 }))
                 }
-                SettingRow(label: "Show the percentage in the menu bar") {
-                    Switch(isOn: Binding(get: { prefs.showPercentInMenuBar },
-                                         set: { prefs.showPercentInMenuBar = $0 }))
+                SettingRow(label: "Menu bar") {
+                    Segmented(
+                        options: Preferences.MenuBarStyle.allCases.map { ($0, $0.label) },
+                        selection: Binding(get: { prefs.menuBarStyle }, set: { prefs.menuBarStyle = $0 })
+                    )
                 }
                 SettingRow(label: "Start at login") {
                     Switch(isOn: Binding(get: { monitor.loginStatus != .off },

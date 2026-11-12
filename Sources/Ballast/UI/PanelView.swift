@@ -11,6 +11,9 @@ enum Pane: String, CaseIterable, Identifiable {
 struct PanelView: View {
     @Bindable var monitor: Monitor
     @State private var pane: Pane
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Set for the menu bar popover, whose window has to be resized by hand.
     var fitsWindow = false
 
@@ -26,7 +29,12 @@ struct PanelView: View {
                 Group {
                     switch pane {
                     case .memory:
-                        MemoryPane(monitor: monitor) { pane = .storage }
+                        MemoryPane(
+                            monitor: monitor,
+                            openStorage: { pane = .storage },
+                            query: $query,
+                            searchFocus: $searchFocused
+                        )
                     case .storage:
                         StoragePane(monitor: monitor)
                     case .settings:
@@ -41,9 +49,18 @@ struct PanelView: View {
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(max(contentHeight, 1), Self.maxContentHeight))
 
+            if let toast = monitor.toast {
+                ToastBar(toast: toast) { monitor.dismissToast() }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 8)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+
             Hairline()
             tabs
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: monitor.toast)
+        .background { shortcuts }
         .frame(width: Theme.panelWidth)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
         .background {
@@ -56,10 +73,36 @@ struct PanelView: View {
     static let maxContentHeight: CGFloat = 580
     @State private var contentHeight: CGFloat = 0
 
+    private var shortcuts: some View {
+        ZStack {
+            ForEach(Array(Pane.allCases.enumerated()), id: \.offset) { index, item in
+                Button("") { pane = item }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+            }
+            Button("") {
+                pane = .memory
+                searchFocused = true
+            }
+            .keyboardShortcut("f", modifiers: .command)
+            Button("") {
+                if pane == .storage {
+                    monitor.scan()
+                } else {
+                    Task { await monitor.refresh() }
+                }
+            }
+            .keyboardShortcut("r", modifiers: .command)
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
     private var tabs: some View {
         HStack(spacing: 2) {
             ForEach(Pane.allCases) { item in
                 Tab(title: item.rawValue, selected: pane == item) { pane = item }
+                    .help("\(item.rawValue) (⌘\((Pane.allCases.firstIndex(of: item) ?? 0) + 1))")
             }
             Spacer(minLength: 4)
             if let at = monitor.lastSampledAt {

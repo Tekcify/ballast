@@ -5,7 +5,7 @@ import Foundation
 nonisolated enum ScanCache {
     static var url: URL {
         URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/Application Support/Ballast/last-scan.json")
+            .appendingPathComponent("Library/Application Support/Ballast/last-scan-v2.json")
     }
 
     /// Paths cleared outside Ballast since the scan are dropped on load.

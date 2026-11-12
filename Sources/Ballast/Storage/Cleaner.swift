@@ -56,6 +56,7 @@ actor Cleaner {
         // still protects its project.
         let live = items.contains { $0.projectRoot != nil }
             ? Probes.liveWorkingDirectories(home: home) : [:]
+        let running = RunningProcesses.snapshot()
 
         for (index, item) in items.enumerated() {
             if Task.isCancelled { break }
@@ -73,27 +74,54 @@ actor Cleaner {
                 failures.append((item.path, "in use by \(holder)"))
                 continue
             }
-            if let reason = guardrail.rejection(for: item.path) {
+            if let holder = running.holder(matching: item.holdPatterns) {
+                failures.append((item.path, "in use by \(holder)"))
+                continue
+            }
+            if let reason = rejection(for: item, running: running) {
                 failures.append((item.path, reason))
                 continue
             }
 
             let method: String
             do {
-                if item.path == home + "/.Trash" {
-                    try emptyContents(of: item.path)
-                    method = "emptied"
+                switch item.action {
+                case .simulatorDevice(let udid):
+                    try simctl(["delete", udid])
+                    method = "simctl delete"
                     removed += 1
-                } else if item.risk.usesTrash {
-                    var resulting: NSURL?
-                    try fileManager.trashItem(at: URL(fileURLWithPath: item.path), resultingItemURL: &resulting)
-                    method = "trashed"
-                    trashed += 1
-                    trashedBytes += item.sizeBytes
-                } else {
-                    try fileManager.removeItem(atPath: item.path)
-                    method = "deleted"
+                case .simulatorRuntime(let identifier):
+                    try simctl(["runtime", "delete", identifier])
+                    method = "simctl runtime delete"
                     removed += 1
+                case .androidVirtualDevice(let ini):
+                    if item.usesTrash {
+                        try trash(item.path)
+                        try trash(ini)
+                        method = "trashed"
+                        trashed += 1
+                        trashedBytes += item.sizeBytes
+                    } else {
+                        try fileManager.removeItem(atPath: item.path)
+                        try fileManager.removeItem(atPath: ini)
+                        method = "deleted"
+                        removed += 1
+                    }
+                case .removePath:
+                    if item.isTrashFolder {
+                        try emptyContents(of: item.path)
+                        method = "emptied"
+                        removed += 1
+                    } else if item.usesTrash {
+                        try trash(item.path)
+                        method = "trashed"
+                        trashed += 1
+                        trashedBytes += item.sizeBytes
+                    } else {
+                        try fileManager.removeItem(atPath: item.path)
+                        method = "deleted"
+                        removed += 1
+                    }
                 }
                 freed += item.sizeBytes
                 log.append(LogEntry(
@@ -119,6 +147,36 @@ actor Cleaner {
         )
     }
 
+    struct CommandFailed: LocalizedError {
+        var command: String
+        var errorDescription: String? { "\(command) failed" }
+    }
+
+    private func rejection(for item: CleanupItem, running: RunningProcesses) -> String? {
+        switch item.action {
+        case .simulatorDevice(let udid), .simulatorRuntime(let udid):
+            return UUID(uuidString: udid) == nil ? "not a simulator identifier" : nil
+        case .androidVirtualDevice(let ini):
+            let name = ((ini as NSString).lastPathComponent as NSString).deletingPathExtension
+            if running.isEmulatorRunning(name) { return "in use by Emulator" }
+            guard (ini as NSString).deletingLastPathComponent == (item.path as NSString).deletingLastPathComponent
+            else { return "emulator settings sit somewhere unexpected" }
+            return guardrail.rejection(for: item.path) ?? guardrail.rejection(for: ini)
+        case .removePath:
+            return guardrail.rejection(for: item.path)
+        }
+    }
+
+    private func simctl(_ arguments: [String]) throws {
+        let status = Shell.status("/usr/bin/xcrun", ["simctl"] + arguments, timeout: 600)
+        guard status == 0 else { throw CommandFailed(command: "simctl \(arguments.first ?? "")") }
+    }
+
+    private func trash(_ path: String) throws {
+        var resulting: NSURL?
+        try fileManager.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: &resulting)
+    }
+
     private func emptyContents(of directory: String) throws {
         for name in try fileManager.contentsOfDirectory(atPath: directory) {
             try fileManager.removeItem(atPath: directory + "/" + name)
@@ -137,13 +195,17 @@ actor Cleaner {
     }
 
     static var logURL: URL {
-        URL(fileURLWithPath: NSHomeDirectory())
+        logURL(home: NSHomeDirectory())
+    }
+
+    static func logURL(home: String) -> URL {
+        URL(fileURLWithPath: home)
             .appendingPathComponent("Library/Application Support/Ballast/cleanup-log.jsonl")
     }
 
     private func append(_ entries: [LogEntry]) {
         guard !entries.isEmpty else { return }
-        let url = Self.logURL
+        let url = Self.logURL(home: home)
         try? fileManager.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true
         )

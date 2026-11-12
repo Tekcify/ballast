@@ -112,13 +112,16 @@ enum Diagnostic {
             var selectable: UInt64 = 0
             var autoSelected: UInt64 = 0
             for item in items.sorted(by: { $0.sizeBytes > $1.sizeBytes }) {
-                let rejection = guardrail.rejection(for: item.path)
+                let rejection = item.action == .removePath && item.risk.isSelectable
+                    ? guardrail.rejection(for: item.path) : nil
                 let auto = item.isDefaultPick(at: Date())
                 let smart = item.isSmartPick(at: Date())
                 if item.isSelectable { selectable += item.sizeBytes }
                 if auto { autoSelected += item.sizeBytes }
                 let flags = [
+                    item.group.title,
                     item.risk.label,
+                    item.projectActive.map { $0 ? "ACTIVE-PROJECT" : "quiet-project" },
                     auto ? "AUTO" : (smart ? "SMART" : "manual"),
                     item.idle(at: Date()).map { "idle \(Fmt.duration($0))" },
                     item.isProtected ? "PROTECTED(\(item.heldBy ?? "?"))" : nil,

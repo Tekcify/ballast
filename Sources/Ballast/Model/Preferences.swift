@@ -3,7 +3,7 @@ import Observation
 
 @Observable
 final class Preferences {
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
 
     private func double(_ key: String, _ fallback: Double) -> Double {
         defaults.object(forKey: key) as? Double ?? fallback
@@ -36,8 +36,32 @@ final class Preferences {
     var cooldownMinutes: Double {
         didSet { defaults.set(cooldownMinutes, forKey: "cooldownMinutes") }
     }
-    var showPercentInMenuBar: Bool {
-        didSet { defaults.set(showPercentInMenuBar, forKey: "showPercentInMenuBar") }
+    enum MenuBarStyle: String, CaseIterable, Sendable {
+        case percent, graph, icon
+        var label: String {
+            switch self {
+            case .percent: "Percent"
+            case .graph: "Live graph"
+            case .icon: "Icon only"
+            }
+        }
+    }
+
+    var menuBarStyle: MenuBarStyle {
+        didSet { defaults.set(menuBarStyle.rawValue, forKey: "menuBarStyle") }
+    }
+    var ignoredApps: [String] {
+        didSet { defaults.set(ignoredApps, forKey: "ignoredApps") }
+    }
+
+    func isIgnored(_ name: String) -> Bool {
+        ignoredApps.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    func setIgnored(_ name: String, _ ignored: Bool) {
+        ignoredApps.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame }
+        if ignored { ignoredApps.append(name) }
+        ignoredApps.sort { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
     var includeDependencyFolders: Bool {
         didSet { defaults.set(includeDependencyFolders, forKey: "includeDependencyFolders") }
@@ -53,6 +77,9 @@ final class Preferences {
     }
     var rankStorageBySize: Bool {
         didSet { defaults.set(rankStorageBySize, forKey: "rankStorageBySize") }
+    }
+    var activeProjectDays: Double {
+        didSet { defaults.set(activeProjectDays, forKey: "activeProjectDays") }
     }
 
     // MARK: Heads-up look
@@ -139,12 +166,16 @@ final class Preferences {
         idleMinutes = defaults.object(forKey: "idleMinutes") as? Double ?? 20
         notificationsEnabled = defaults.object(forKey: "notificationsEnabled") as? Bool ?? true
         cooldownMinutes = defaults.object(forKey: "cooldownMinutes") as? Double ?? 20
-        showPercentInMenuBar = defaults.object(forKey: "showPercentInMenuBar") as? Bool ?? true
+        let legacyPercent = defaults.object(forKey: "showPercentInMenuBar") as? Bool ?? true
+        menuBarStyle = defaults.string(forKey: "menuBarStyle").flatMap(MenuBarStyle.init)
+            ?? (legacyPercent ? .percent : .icon)
+        ignoredApps = defaults.stringArray(forKey: "ignoredApps") ?? []
         includeDependencyFolders = defaults.object(forKey: "includeDependencyFolders") as? Bool ?? false
         autoScanEnabled = defaults.object(forKey: "autoScanEnabled") as? Bool ?? true
         autoScanHours = defaults.object(forKey: "autoScanHours") as? Double ?? 24
         headsUpEnabled = defaults.object(forKey: "headsUpEnabled") as? Bool ?? true
         rankStorageBySize = defaults.object(forKey: "rankStorageBySize") as? Bool ?? true
+        activeProjectDays = defaults.object(forKey: "activeProjectDays") as? Double ?? 10
         headsUpStyle = (defaults.string(forKey: "headsUpStyle")).flatMap(HeadsUpStyle.init) ?? .island
         islandScreen = (defaults.string(forKey: "islandScreen")).flatMap(IslandScreen.init) ?? .notch
         islandCornerRadius = defaults.object(forKey: "islandCornerRadius") as? Double ?? Self.islandDefaults.radius
