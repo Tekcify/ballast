@@ -90,8 +90,8 @@ public class DeletionGuardTests
     [Theory]
     [InlineData(@"C:\Users\me\AppData\Local\npm-cache\_cacache")]
     [InlineData(@"C:\Users\me\.gradle\caches")]
-    [InlineData(@"C:\Users\me\code\web\.next\cache")]
-    [InlineData(@"C:\Users\me\code\web\.next\dev\cache")]
+    [InlineData(@"C:\Users\me\code\web\.next")]
+    [InlineData(@"C:\Users\me\code\app\android\app\build")]
     [InlineData(@"C:\Users\me\source\repos\shop\.turbo")]
     [InlineData(@"C:\Users\me\AppData\Local\Temp\installer-123")]
     [InlineData(@"c:/users/ME/appdata/local/npm-cache/_cacache")]
@@ -144,6 +144,8 @@ public class CleanerTests
         public Dictionary<string, string> Live { get; } = [];
         public List<ContentEntry> Contents { get; } = [];
         public HashSet<string> Locked { get; } = [];
+        public List<string> DeletedFiles { get; } = [];
+        public RunningProcesses Processes { get; set; } = RunningProcesses.None;
 
         public void DeleteDirectory(string path)
         {
@@ -151,13 +153,19 @@ public class CleanerTests
             Deleted.Add(path);
         }
 
-        public void DeleteFile(string path) => DeleteDirectory(path);
+        public void DeleteFile(string path)
+        {
+            DeleteDirectory(path);
+            DeletedFiles.Add(path);
+        }
+
         public void Recycle(string path) => Recycled.Add(path);
         public void EmptyRecycleBin() => BinEmptied = true;
         public bool IsLink(string path) => false;
         public IEnumerable<ContentEntry> ContentsOlderThan(string directory, TimeSpan age) => Contents;
         public DiskSample? Disk() => new(100, 10);
         public IReadOnlyDictionary<string, string> LiveDirectories() => Live;
+        public RunningProcesses Running() => Processes;
     }
 
     private static CleanupItem Item(string path, Risk risk, ulong size = 10_000_000, string? projectRoot = null,
@@ -209,7 +217,7 @@ public class CleanerTests
     public void ProjectsWithALiveProcessAreCheckedAgainRightBeforeDeleting()
     {
         var (report, ops) = Run(o => o.Live[@"C:\Users\me\code\web\src"] = "node",
-            Item(@"C:\Users\me\code\web\.next\cache", Risk.Safe, projectRoot: @"C:\Users\me\code\web"));
+            Item(@"C:\Users\me\code\web\.next", Risk.Safe, projectRoot: @"C:\Users\me\code\web"));
         Assert.Empty(ops.Deleted);
         Assert.Equal("in use by node", Assert.Single(report.Failures).Reason);
     }
@@ -262,6 +270,7 @@ public class ScannerTests
         public IReadOnlyDictionary<string, string> LiveDirectories() => new Dictionary<string, string>();
         public ulong? RecycleBinSize() => 0;
         public bool IsLink(string path) => false;
+        public RunningProcesses Running() => RunningProcesses.None;
     }
 
     [Fact]
@@ -279,8 +288,9 @@ public class ScannerTests
             await new StorageScanner(KnownFolders.ForHome(home), new Probe())
                 .ScanAsync(false, _ => { }, items => { lock (found) found.AddRange(items); }, CancellationToken.None);
 
-            var item = Assert.Single(found, i => i.Category == "Project builds");
-            Assert.Equal("code/web · .next\\cache", item.Title);
+            var item = Assert.Single(found, i => i.Category == "Next.js");
+            Assert.Equal("code/web · .next", item.Title);
+            Assert.Equal(StorageGroup.Builds, item.Group);
             Assert.Equal(2_000_000UL, item.SizeBytes);
             Assert.Equal(Risk.Safe, item.Risk);
             Assert.True(WinPath.SameAs(Path.Combine(home, "code", "web"), item.ProjectRoot!));
@@ -306,11 +316,70 @@ public class ScannerTests
             await new StorageScanner(KnownFolders.ForHome(home), new Probe())
                 .ScanAsync(false, _ => { }, items => { lock (found) found.AddRange(items); }, CancellationToken.None);
 
-            var item = Assert.Single(found, i => i.Category == "Project builds");
+            var item = Assert.Single(found, i => i.Category == "Next.js");
             Assert.Equal(Risk.ReportOnly, item.Risk);
             Assert.False(item.IsSelectable);
             Assert.False(item.IsSmartPick(DateTime.UtcNow.AddDays(60)));
             Assert.Contains("inside Desktop, which Ballast never deletes from", item.Reason);
+        }
+        finally
+        {
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
+    private sealed class BusyProbe(RunningProcesses running) : IStorageProbe
+    {
+        public IReadOnlyDictionary<string, string> LiveDirectories() => new Dictionary<string, string>();
+        public ulong? RecycleBinSize() => 0;
+        public bool IsLink(string path) => false;
+        public RunningProcesses Running() => running;
+    }
+
+    [Fact]
+    public async Task FindsEmulatorsImagesAppCachesAndPlatformBuilds()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var home = Path.Combine(Path.GetTempPath(), "ballast-home-" + Guid.NewGuid());
+        var folders = KnownFolders.ForHome(home);
+        var avd = Path.Combine(home, ".android", "avd");
+        var device = Path.Combine(avd, "Pixel_8.avd");
+        var image = Path.Combine(folders.AndroidSdk, "system-images", "android-34", "google_apis", "x86_64");
+        var appCache = Path.Combine(folders.RoamingAppData, "Code", "Cache");
+        var build = Path.Combine(home, "code", "shop", "android", "app", "build");
+        foreach (var folder in new[] { device, image, appCache, build })
+        {
+            Directory.CreateDirectory(folder);
+            await File.WriteAllBytesAsync(Path.Combine(folder, "blob"), new byte[2_000_000]);
+        }
+        await File.WriteAllTextAsync(Path.Combine(avd, "Pixel_8.ini"), $"path={device}\n");
+        try
+        {
+            var found = new List<CleanupItem>();
+            var running = new RunningProcesses([new(@"C:\Program Files\Microsoft VS Code\Code.exe")]);
+            await new StorageScanner(folders, new BusyProbe(running))
+                .ScanAsync(false, _ => { }, items => { lock (found) found.AddRange(items); }, CancellationToken.None);
+
+            var emulator = Assert.Single(found, i => i.Action == CleanupAction.AndroidVirtualDevice);
+            Assert.Equal("Pixel 8", emulator.Title);
+            Assert.Equal(Risk.Caution, emulator.Risk);
+            Assert.Equal(StorageGroup.Devices, emulator.Group);
+            Assert.True(WinPath.SameAs(Path.Combine(avd, "Pixel_8.ini"), emulator.Companion!));
+
+            var systemImage = Assert.Single(found, i => i.Category == "Android SDK");
+            Assert.Equal("Android 34 · google apis · x86_64", systemImage.Title);
+            Assert.Equal(Risk.Review, systemImage.Risk);
+            Assert.Equal(0, systemImage.DormantAfterDays);
+
+            var cache = Assert.Single(found, i => i.Title == "Code · Cache");
+            Assert.Equal("Code", cache.HeldBy);
+            Assert.False(cache.IsSelectable);
+
+            var android = Assert.Single(found, i => i.Category == "Android");
+            Assert.Equal("code/shop · android\\app\\build", android.Title);
+            Assert.True(android.ProjectActive == false);
+            Assert.Equal(StorageGroup.Builds, android.Group);
         }
         finally
         {

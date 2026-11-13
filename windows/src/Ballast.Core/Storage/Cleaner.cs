@@ -12,6 +12,7 @@ public interface ICleanupFileOps
     IEnumerable<ContentEntry> ContentsOlderThan(string directory, TimeSpan age);
     DiskSample? Disk();
     IReadOnlyDictionary<string, string> LiveDirectories();
+    RunningProcesses Running();
 }
 
 public sealed record CleanFailure(string Path, string Reason);
@@ -66,6 +67,7 @@ public sealed class Cleaner
         var live = items.Any(i => i.ProjectRoot is not null)
             ? _ops.LiveDirectories()
             : new Dictionary<string, string>();
+        var running = _ops.Running();
 
         for (var index = 0; index < items.Count; index++)
         {
@@ -88,6 +90,11 @@ public sealed class Cleaner
                 failures.Add(new(item.Path, $"in use by {holder}"));
                 continue;
             }
+            if (running.Holder(item.HoldPatterns) is { } runningHolder)
+            {
+                failures.Add(new(item.Path, $"in use by {runningHolder}"));
+                continue;
+            }
 
             try
             {
@@ -100,10 +107,30 @@ public sealed class Cleaner
                     bytes = item.SizeBytes;
                     removed++;
                 }
-                else if (_guard.Rejection(item.Path) is { } reason)
+                else if (Rejection(item, running) is { } reason)
                 {
                     failures.Add(new(item.Path, reason));
                     continue;
+                }
+                else if (item.Action == CleanupAction.AndroidVirtualDevice)
+                {
+                    var ini = item.Companion!;
+                    bytes = item.SizeBytes;
+                    if (item.UsesRecycleBin)
+                    {
+                        _ops.Recycle(item.Path);
+                        _ops.Recycle(ini);
+                        method = "recycled";
+                        recycled++;
+                        recycledBytes += bytes;
+                    }
+                    else
+                    {
+                        _ops.DeleteDirectory(item.Path);
+                        _ops.DeleteFile(ini);
+                        method = "deleted";
+                        removed++;
+                    }
                 }
                 else if (item.MinimumAge is { } age)
                 {
@@ -131,7 +158,7 @@ public sealed class Cleaner
                     method = skipped > 0 ? $"emptied, {skipped} in use" : "emptied";
                     removed++;
                 }
-                else if (item.Risk.UsesRecycleBin())
+                else if (item.UsesRecycleBin)
                 {
                     _ops.Recycle(item.Path);
                     method = "recycled";
@@ -141,7 +168,8 @@ public sealed class Cleaner
                 }
                 else
                 {
-                    _ops.DeleteDirectory(item.Path);
+                    if (item.IsFile) _ops.DeleteFile(item.Path);
+                    else _ops.DeleteDirectory(item.Path);
                     method = "deleted";
                     bytes = item.SizeBytes;
                     removed++;
@@ -177,6 +205,19 @@ public sealed class Cleaner
             Before = before,
             After = _ops.Disk(),
         };
+    }
+
+    private string? Rejection(CleanupItem item, RunningProcesses running)
+    {
+        if (item.Action != CleanupAction.AndroidVirtualDevice) return _guard.Rejection(item.Path);
+
+        if (item.Companion is not { } ini || !ini.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
+            return "emulator settings sit somewhere unexpected";
+        var name = System.IO.Path.GetFileNameWithoutExtension(WinPath.Leaf(ini));
+        if (running.IsEmulatorRunning(name)) return "in use by Emulator";
+        if (!WinPath.SameAs(WinPath.Parent(ini), WinPath.Parent(item.Path)))
+            return "emulator settings sit somewhere unexpected";
+        return _guard.Rejection(item.Path) ?? _guard.Rejection(ini);
     }
 
     private void AppendLog(List<object> entries)

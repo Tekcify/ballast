@@ -236,6 +236,55 @@ internal sealed class StorageSystem : IStorageProbe, ICleanupFileOps
 
     public ulong? RecycleBinSize() => Probes.RecycleBinSize();
 
+    public RunningProcesses Running()
+    {
+        List<RawProcess> processes;
+        lock (_sampler) processes = _sampler.Sample();
+        var session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+        var running = new List<RunningProcess>(processes.Count);
+        foreach (var process in processes)
+        {
+            var executable = process.ExecutablePath ?? process.ImageName;
+            var commandLine = process.SessionId == session && RunningProcesses.WantsCommandLine(process.ImageName)
+                ? CommandLine(process.Pid)
+                : null;
+            running.Add(new RunningProcess(executable, commandLine));
+        }
+        return new RunningProcesses(running);
+    }
+
+    private static unsafe string? CommandLine(int pid)
+    {
+        var handle = Native.OpenProcess(Native.ProcessQueryInformation | Native.ProcessVmRead, false, pid);
+        if (handle == 0) return null;
+        try
+        {
+            if (Native.NtQueryInformationProcess(handle, 0, out var basic, Marshal.SizeOf<Native.ProcessBasicInformation>(), out _) != 0)
+                return null;
+            if (basic.PebBaseAddress == 0) return null;
+
+            nint parameters;
+            if (!Native.ReadProcessMemory(handle, basic.PebBaseAddress + 0x20, &parameters, IntPtr.Size, out _) || parameters == 0)
+                return null;
+
+            Native.UnicodeString line;
+            if (!Native.ReadProcessMemory(handle, parameters + 0x70, &line, sizeof(Native.UnicodeString), out _))
+                return null;
+            if (line.Length == 0 || line.Length > 64_000 || line.Buffer == 0) return null;
+
+            var chars = new char[line.Length / 2];
+            fixed (char* buffer = chars)
+            {
+                if (!Native.ReadProcessMemory(handle, line.Buffer, buffer, line.Length, out _)) return null;
+            }
+            return new string(chars);
+        }
+        finally
+        {
+            Native.CloseHandle(handle);
+        }
+    }
+
     public bool IsLink(string path)
     {
         try
@@ -278,4 +327,6 @@ internal sealed class StorageSystem : IStorageProbe, ICleanupFileOps
     public DiskSample? Disk() => Probes.Disk();
 
     IReadOnlyDictionary<string, string> ICleanupFileOps.LiveDirectories() => LiveDirectories();
+
+    RunningProcesses ICleanupFileOps.Running() => Running();
 }

@@ -1,99 +1,49 @@
 namespace Ballast.Core;
 
-public interface IStorageProbe
+public static class ScanPlanning
 {
-    IReadOnlyDictionary<string, string> LiveDirectories();
-    ulong? RecycleBinSize();
-    bool IsLink(string path);
-}
-
-public static class LiveProjects
-{
-    public static string? Holder(string projectRoot, IReadOnlyDictionary<string, string> live) =>
-        live.FirstOrDefault(pair => WinPath.IsSameOrInside(pair.Key, projectRoot)).Value;
-}
-
-public static class DirectoryMeasure
-{
-    private static readonly EnumerationOptions Deep = new()
+    public static IReadOnlyList<T> Outermost<T>(IReadOnlyList<T> items, Func<T, string> path, Func<T, bool> swallows)
     {
-        RecurseSubdirectories = true,
-        IgnoreInaccessible = true,
-        AttributesToSkip = FileAttributes.ReparsePoint,
-        ReturnSpecialDirectories = false,
-    };
+        var ordered = items
+            .Select((item, index) => (Item: item, Index: index, Path: WinPath.Normalize(path(item))))
+            .OrderBy(p => p.Path.Length)
+            .ToList();
+        var owners = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var kept = new List<(T Item, int Index)>();
 
-    public static readonly EnumerationOptions Shallow = new()
-    {
-        RecurseSubdirectories = false,
-        IgnoreInaccessible = true,
-        AttributesToSkip = FileAttributes.ReparsePoint,
-        ReturnSpecialDirectories = false,
-    };
-
-    public static ulong Size(string path, CancellationToken ct = default)
-    {
-        ulong total = 0;
-        try
+        foreach (var (item, index, itemPath) in ordered)
         {
-            foreach (var file in new DirectoryInfo(path).EnumerateFiles("*", Deep))
+            var current = itemPath;
+            var covered = false;
+            while (true)
             {
-                ct.ThrowIfCancellationRequested();
-                total += (ulong)Math.Max(file.Length, 0);
+                var parent = WinPath.Parent(current);
+                if (string.Equals(parent, current, StringComparison.OrdinalIgnoreCase)) break;
+                if (owners.Contains(parent))
+                {
+                    covered = true;
+                    break;
+                }
+                current = parent;
             }
+            if (covered) continue;
+            kept.Add((item, index));
+            if (swallows(item)) owners.Add(itemPath);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-        return total;
+        return kept.OrderBy(k => k.Index).Select(k => k.Item).ToList();
     }
 
-    public static DateTime? LastTouched(string path)
-    {
-        try
-        {
-            var info = new DirectoryInfo(path);
-            if (!info.Exists) return null;
-            var newest = info.LastWriteTimeUtc;
-            foreach (var entry in info.EnumerateFileSystemInfos("*", Shallow))
-            {
-                if (entry.LastWriteTimeUtc > newest) newest = entry.LastWriteTimeUtc;
-            }
-            return newest;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    public static string PatternKey(string root, string pattern) => WinPath.Normalize(root) + "|" + pattern;
 
-    public static IEnumerable<ContentEntry> ContentsOlderThan(string directory, TimeSpan age, DateTime nowUtc, CancellationToken ct = default)
+    public static string? Classify(string path, IReadOnlyCollection<string> patterns)
     {
-        DirectoryInfo root;
-        List<FileSystemInfo> entries;
-        try
-        {
-            root = new DirectoryInfo(directory);
-            entries = root.Exists ? root.EnumerateFileSystemInfos("*", Shallow).ToList() : [];
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            yield break;
-        }
-
-        foreach (var entry in entries)
-        {
-            ct.ThrowIfCancellationRequested();
-            var isDirectory = entry is DirectoryInfo;
-            var touched = isDirectory ? LastTouched(entry.FullName) ?? entry.LastWriteTimeUtc : entry.LastWriteTimeUtc;
-            if (nowUtc - touched < age) continue;
-            var size = entry is FileInfo file ? (ulong)Math.Max(file.Length, 0) : Size(entry.FullName, ct);
-            yield return new ContentEntry(entry.FullName, isDirectory, touched, size);
-        }
+        var leaf = WinPath.Leaf(path);
+        var byName = patterns.FirstOrDefault(p => !p.Contains('\\') && p.Equals(leaf, StringComparison.OrdinalIgnoreCase));
+        if (byName is not null) return byName;
+        var normalized = WinPath.Normalize(path);
+        return patterns.FirstOrDefault(p => p.Contains('\\') && normalized.EndsWith("\\" + p, StringComparison.OrdinalIgnoreCase));
     }
 }
-
-public readonly record struct ContentEntry(string Path, bool IsDirectory, DateTime LastTouchedUtc, ulong SizeBytes);
 
 public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
 {
@@ -113,28 +63,52 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
         "Searches", "Application Data", "Local Settings", "Cookies",
     };
 
-    private static readonly HashSet<string> SkipAnywhere = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> AlwaysSkipped = new(StringComparer.OrdinalIgnoreCase)
     {
-        "node_modules", ".git", "$Recycle.Bin", "System Volume Information",
+        ".git", ".openai", ".pnpm-store", ".claude", ".codex", ".cursor", ".agents",
+        "$Recycle.Bin", "System Volume Information",
     };
 
-    private sealed record Candidate(string Path, CleanupTarget Target, string? ProjectRoot);
+    private sealed record Context(IReadOnlyDictionary<string, string> Live, RunningProcesses Running, ProjectActivity Activity);
+
+    private sealed record Candidate(string Path, CleanupTarget Target)
+    {
+        public string? ProjectRoot { get; init; }
+        public string? Title { get; init; }
+        public string? Category { get; init; }
+        public Risk? Risk { get; init; }
+        public string? Reason { get; init; }
+        public CleanupAction Action { get; init; } = CleanupAction.RemovePath;
+        public string? Companion { get; init; }
+        public string? HeldBy { get; init; }
+        public double? DormantAfterDays { get; init; }
+        public IReadOnlyList<string> HoldPatterns { get; init; } = [];
+        public bool IsFile { get; init; }
+
+        public Risk EffectiveRisk => Risk ?? Target.Risk;
+    }
 
     public async Task ScanAsync(
         bool includeDependencies,
         Action<ScanProgress> onProgress,
         Action<IReadOnlyList<CleanupItem>> onItems,
-        CancellationToken ct)
+        CancellationToken ct,
+        double activeProjectDays = 10)
     {
         var targets = CleanupTarget.All(folders, includeDependencies);
         onProgress(new ScanProgress("Hunting for build caches", 0, 1));
 
-        var (live, candidates) = await Task.Run(() =>
+        var (context, candidates) = await Task.Run(() =>
         {
-            var liveDirectories = probe.LiveDirectories();
-            var matches = RunSearch(targets, ct);
-            var expanded = targets.SelectMany(t => Expand(t, matches)).ToList();
-            return (liveDirectories, Dedupe(expanded));
+            var ctx = new Context(
+                probe.LiveDirectories(),
+                probe.Running(),
+                new ProjectActivity(folders.Home, activeProjectDays, DateTime.UtcNow));
+            var matches = RunSearches(targets, ct);
+            onProgress(new ScanProgress("Checking emulators", 0, 1));
+            var expanded = targets.SelectMany(t => Expand(t, matches, ctx)).ToList();
+            var planned = ScanPlanning.Outermost(Dedupe(expanded), c => c.Path, c => c.EffectiveRisk.IsSelectable());
+            return (ctx, planned);
         }, ct).ConfigureAwait(false);
 
         var total = candidates.Count;
@@ -144,7 +118,7 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
         var options = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct };
         await Parallel.ForEachAsync(candidates, options, (candidate, token) =>
         {
-            var item = Measure(candidate, live, token);
+            var item = Measure(candidate, context, token);
             var done = Interlocked.Increment(ref completed);
             onProgress(new ScanProgress("Sizing things up", done, total));
             if (item is not null) onItems([item]);
@@ -171,28 +145,58 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
     {
         var specificity = candidate.Target.Shape switch
         {
-            ShapeKind.Directory or ShapeKind.Contents or ShapeKind.RecycleBin => 3,
+            ShapeKind.Inventory => 5,
+            ShapeKind.Directory or ShapeKind.File or ShapeKind.Contents or ShapeKind.RecycleBin => 4,
+            ShapeKind.Nested => 3,
             ShapeKind.Search => 2,
             _ => 1,
         };
-        return (int)candidate.Target.Risk * 10 + specificity;
+        return (int)candidate.EffectiveRisk * 10 + specificity;
     }
 
-    private Dictionary<string, List<string>> RunSearch(IReadOnlyList<CleanupTarget> targets, CancellationToken ct)
+    private Dictionary<string, List<string>> RunSearches(IReadOnlyList<CleanupTarget> targets, CancellationToken ct)
     {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var maxDepth = 0;
+        var patternsByRoot = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        var depthByRoot = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var target in targets.Where(t => t.Shape == ShapeKind.Search))
         {
-            names.UnionWith(target.SearchNames);
-            maxDepth = Math.Max(maxDepth, target.MaxDepth);
+            var root = WinPath.Normalize(target.Path);
+            if (!patternsByRoot.TryGetValue(root, out var patterns))
+            {
+                patterns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                patternsByRoot[root] = patterns;
+            }
+            patterns.UnionWith(target.SearchNames);
+            depthByRoot[root] = Math.Max(depthByRoot.GetValueOrDefault(root), target.MaxDepth);
         }
 
-        var found = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        if (names.Count == 0 || !Directory.Exists(folders.Home)) return found;
+        var grouped = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (root, patterns) in patternsByRoot)
+        {
+            foreach (var match in Search(root, patterns, depthByRoot[root], ct))
+            {
+                if (ScanPlanning.Classify(match, patterns) is not { } pattern) continue;
+                var key = ScanPlanning.PatternKey(root, pattern);
+                if (!grouped.TryGetValue(key, out var list))
+                {
+                    list = [];
+                    grouped[key] = list;
+                }
+                list.Add(match);
+            }
+        }
+        return grouped;
+    }
 
+    private List<string> Search(string root, IReadOnlyCollection<string> patterns, int maxDepth, CancellationToken ct)
+    {
+        var found = new List<string>();
+        if (patterns.Count == 0 || !Directory.Exists(root)) return found;
+
+        var isHome = WinPath.SameAs(root, folders.Home);
+        var pruneDependencies = !patterns.Contains("node_modules");
         var queue = new Queue<(string Path, int Depth)>();
-        queue.Enqueue((folders.Home, 0));
+        queue.Enqueue((root, 0));
 
         while (queue.Count > 0)
         {
@@ -212,94 +216,174 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
             foreach (var child in children)
             {
                 var name = WinPath.Leaf(child);
-                if (names.Contains(name))
+                if (isHome && depth == 0 && (SkipAtTop.Contains(name) || name.StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                if (AlwaysSkipped.Contains(name)) continue;
+                if (pruneDependencies && name.Equals("node_modules", StringComparison.OrdinalIgnoreCase)) continue;
+                if (ScanPlanning.Classify(child, patterns) is not null)
                 {
-                    if (!found.TryGetValue(name, out var list))
-                    {
-                        list = [];
-                        found[name] = list;
-                    }
-                    list.Add(child);
+                    found.Add(child);
                     continue;
                 }
-                if (depth == 0 && (SkipAtTop.Contains(name) || name.StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase)))
-                    continue;
-                if (SkipAnywhere.Contains(name)) continue;
                 if (depth + 1 < maxDepth) queue.Enqueue((child, depth + 1));
             }
         }
         return found;
     }
 
-    private IEnumerable<Candidate> Expand(CleanupTarget target, Dictionary<string, List<string>> matches)
+    private IReadOnlyList<Candidate> Expand(CleanupTarget target, Dictionary<string, List<string>> matches, Context context)
     {
         switch (target.Shape)
         {
             case ShapeKind.RecycleBin:
-                yield return new Candidate(target.Path, target, null);
-                break;
+                return [new Candidate(target.Path, target)];
 
             case ShapeKind.Directory:
             case ShapeKind.Contents:
-                if (Directory.Exists(target.Path) && !probe.IsLink(target.Path))
-                    yield return new Candidate(target.Path, target, null);
-                break;
+                return Directory.Exists(target.Path) && !probe.IsLink(target.Path) ? [new Candidate(target.Path, target)] : [];
+
+            case ShapeKind.File:
+                return File.Exists(target.Path) && !probe.IsLink(target.Path) ? [new Candidate(target.Path, target) { IsFile = true }] : [];
 
             case ShapeKind.Children:
-                IEnumerable<string> children;
-                try
-                {
-                    children = Directory.Exists(target.Path)
-                        ? Directory.EnumerateDirectories(target.Path, "*", DirectoryMeasure.Shallow).ToList()
-                        : [];
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    children = [];
-                }
-                foreach (var child in children) yield return new Candidate(child, target, null);
-                break;
+                return Subfolders(target.Path)
+                    .Where(child => !target.ExcludedChildren.Contains(WinPath.Leaf(child)))
+                    .Select(child => new Candidate(child, target) { Title = WinPath.Leaf(child) })
+                    .ToList();
+
+            case ShapeKind.Nested:
+                return NestedPaths(target.Path, target.NestedDepth, target.NestedLeaf)
+                    .Select(path => new Candidate(path, target) { Title = NestedTitle(path, target.Path, target.NestedLeaf) })
+                    .ToList();
 
             case ShapeKind.Search:
-                var rootDepth = WinPath.Components(target.Path).Length;
-                foreach (var name in target.SearchNames)
-                {
-                    if (!matches.TryGetValue(name, out var list)) continue;
-                    foreach (var match in list)
-                    {
-                        if (WinPath.Components(match).Length - rootDepth > target.MaxDepth) continue;
-                        var projectRoot = WinPath.Parent(match);
-                        if (target.StaleAfterDays is { } days && !IsStale(projectRoot, days)) continue;
+                return SearchCandidates(target, matches, context);
 
-                        if (target.SearchSubpaths.Count == 0)
-                        {
-                            yield return new Candidate(match, target, projectRoot);
-                            continue;
-                        }
-                        foreach (var sub in target.SearchSubpaths)
-                        {
-                            var path = WinPath.Join(match, sub);
-                            if (Directory.Exists(path)) yield return new Candidate(path, target, projectRoot);
-                        }
-                    }
-                }
-                break;
+            case ShapeKind.Inventory when target.Inventory == InventoryKind.AndroidVirtualDevices:
+                return VirtualDevices(target, context);
+
+            case ShapeKind.Inventory when target.Inventory == InventoryKind.AndroidSystemImages:
+                return SystemImages(target);
+
+            default:
+                return [];
         }
     }
 
-    private static bool IsStale(string path, int days)
+    private static List<Candidate> SearchCandidates(CleanupTarget target, Dictionary<string, List<string>> matches, Context context)
+    {
+        var found = new List<Candidate>();
+        var root = WinPath.Normalize(target.Path);
+        var rootDepth = WinPath.Components(root).Length;
+        foreach (var name in target.SearchNames)
+        {
+            if (!matches.TryGetValue(ScanPlanning.PatternKey(root, name), out var list)) continue;
+            foreach (var match in list)
+            {
+                if (WinPath.Components(match).Length - rootDepth > target.MaxDepth) continue;
+                if (target.RequiredSibling is { } sibling && !File.Exists(WinPath.Join(WinPath.Parent(match), sibling))) continue;
+
+                var candidate = new Candidate(match, target);
+                if (target.GuardAgainstLiveProjects)
+                {
+                    candidate = candidate with { ProjectRoot = context.Activity.Root(match) };
+                }
+                if (target.HeldByOwningApp)
+                {
+                    var relative = WinPath.RelativeComponents(match, root);
+                    if (relative.Length > 0)
+                    {
+                        candidate = candidate with
+                        {
+                            HoldPatterns = RunningProcesses.AppPatterns(relative[0]),
+                            Title = $"{relative[0]} · {string.Join("\\", relative.Skip(1))}",
+                        };
+                    }
+                }
+                found.Add(candidate);
+            }
+        }
+        return found;
+    }
+
+    private static List<string> Subfolders(string path)
     {
         try
         {
-            return DateTime.UtcNow - Directory.GetLastWriteTimeUtc(path) > TimeSpan.FromDays(days);
+            return Directory.Exists(path)
+                ? Directory.EnumerateDirectories(path, "*", DirectoryMeasure.Shallow).ToList()
+                : [];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return [];
         }
     }
 
-    private CleanupItem? Measure(Candidate candidate, IReadOnlyDictionary<string, string> live, CancellationToken ct)
+    private static List<string> NestedPaths(string basePath, int depth, string? leaf)
+    {
+        var level = new List<string> { basePath };
+        for (var step = 1; step <= Math.Max(depth, 1); step++)
+        {
+            var next = new List<string>();
+            foreach (var folder in level)
+            {
+                foreach (var child in Subfolders(folder))
+                {
+                    var name = WinPath.Leaf(child);
+                    if (name.StartsWith('.')) continue;
+                    if (step == depth && leaf is not null && !name.Equals(leaf, StringComparison.OrdinalIgnoreCase)) continue;
+                    next.Add(child);
+                }
+            }
+            level = next;
+        }
+        return level;
+    }
+
+    private static string NestedTitle(string path, string basePath, string? leaf)
+    {
+        var parts = WinPath.RelativeComponents(path, basePath);
+        var meaningful = leaf is null || parts.Length == 0 ? parts : parts[..^1];
+        return string.Join(" · ", meaningful.TakeLast(2));
+    }
+
+    private static List<Candidate> VirtualDevices(CleanupTarget target, Context context) =>
+        DeviceInventory.VirtualDevices(target.Path).Select(device => new Candidate(device.Folder, target)
+        {
+            Title = DeviceInventory.DisplayName(device.Name),
+            Category = "Android emulator",
+            Action = CleanupAction.AndroidVirtualDevice,
+            Companion = device.Ini,
+            HeldBy = context.Running.IsEmulatorRunning(device.Name) ? "Emulator" : null,
+            Reason = device.SystemImage is { } image
+                ? $"Emulator with its installed apps and data. Runs {DeviceInventory.ImageTitle(image)}."
+                : null,
+        }).ToList();
+
+    private List<Candidate> SystemImages(CleanupTarget target)
+    {
+        var sdk = WinPath.Parent(target.Path);
+        var images = DeviceInventory.SystemImages(sdk);
+        var users = DeviceInventory.ImageUsers(images, DeviceInventory.VirtualDevices(folders.AndroidAvd));
+        return images.Select(image =>
+        {
+            var candidate = new Candidate(WinPath.Join(sdk, image), target) { Title = DeviceInventory.ImageTitle(image) };
+            return users.TryGetValue(image, out var names)
+                ? candidate with
+                {
+                    Risk = Core.Risk.ReportOnly,
+                    Reason = $"Used by {DeviceInventory.Names(names.Select(DeviceInventory.DisplayName).ToList())}.",
+                }
+                : candidate with
+                {
+                    DormantAfterDays = 0,
+                    Reason = "No emulator uses it. Android Studio can download it again.",
+                };
+        }).ToList();
+    }
+
+    private CleanupItem? Measure(Candidate candidate, Context context, CancellationToken ct)
     {
         var target = candidate.Target;
         ulong size;
@@ -318,6 +402,18 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
                 size = entries.Aggregate(0UL, (sum, e) => sum + e.SizeBytes);
                 touched = entries.Count == 0 ? null : entries.Max(e => e.LastTouchedUtc);
                 break;
+            case ShapeKind.File:
+                try
+                {
+                    var file = new FileInfo(candidate.Path);
+                    size = file.Exists ? (ulong)Math.Max(file.Length, 0) : 0;
+                    touched = file.Exists ? file.LastWriteTimeUtc : null;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return null;
+                }
+                break;
             default:
                 size = DirectoryMeasure.Size(candidate.Path, ct);
                 touched = DirectoryMeasure.LastTouched(candidate.Path);
@@ -325,29 +421,48 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
         }
 
         if (size < MinimumSize) return null;
-        var guarded = target.GuardAgainstLiveProjects ? candidate.ProjectRoot : null;
 
-        var risk = target.Risk;
-        var reason = target.Reason;
-        if (risk.IsSelectable() && target.Shape != ShapeKind.RecycleBin && _guard.Rejection(candidate.Path) is { } refusal)
-        {
-            risk = Risk.ReportOnly;
-            reason = $"Shown so you know it's there, but Ballast won't clear it: {refusal}.";
-        }
+        var risk = candidate.EffectiveRisk;
+        var reason = candidate.Reason ?? target.Reason;
+        if (target.Shape != ShapeKind.RecycleBin) (risk, reason) = _guard.Offer(risk, reason, candidate.Path);
+
+        var projectRoot = target.GuardAgainstLiveProjects ? candidate.ProjectRoot : null;
+        var patterns = candidate.HoldPatterns.Count == 0 ? target.HeldWhileRunning : candidate.HoldPatterns;
+        var heldBy = candidate.HeldBy
+            ?? (projectRoot is null ? null : LiveProjects.Holder(projectRoot, context.Live))
+            ?? context.Running.Holder(patterns);
 
         return new CleanupItem
         {
             Path = candidate.Path,
-            Title = DisplayTitle(candidate),
-            Category = target.Category,
+            Title = candidate.Title ?? DisplayTitle(candidate),
+            Category = candidate.Category ?? target.Category,
             Risk = risk,
             Reason = reason,
             SizeBytes = size,
-            HeldBy = guarded is null ? null : LiveProjects.Holder(guarded, live),
+            HeldBy = heldBy,
             LastTouched = touched,
-            ProjectRoot = guarded,
+            ProjectRoot = projectRoot,
             MinimumAge = target.MinimumAge,
+            Group = target.Group,
+            Action = candidate.Action,
+            Companion = candidate.Companion,
+            Note = Note(candidate),
+            ProjectActive = projectRoot is null ? null : context.Activity.IsActive(projectRoot),
+            DormantAfterDays = candidate.DormantAfterDays ?? target.DormantAfterDays,
+            HoldPatterns = patterns,
+            IsFile = candidate.IsFile,
         };
+    }
+
+    private static string? Note(Candidate candidate)
+    {
+        if (WinPath.Leaf(candidate.Path).Equals("node_modules", StringComparison.OrdinalIgnoreCase)
+            && Directory.Exists(WinPath.Join(candidate.Path, ".pnpm")))
+        {
+            return "Mostly linked from the pnpm store, so the space you get back can be a lot smaller.";
+        }
+        return null;
     }
 
     private string DisplayTitle(Candidate candidate)
@@ -355,9 +470,10 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
         switch (candidate.Target.Shape)
         {
             case ShapeKind.Children:
+            case ShapeKind.Nested:
                 return WinPath.Leaf(candidate.Path);
             case ShapeKind.Search:
-                var root = candidate.ProjectRoot ?? "";
+                var root = candidate.ProjectRoot ?? WinPath.Parent(candidate.Path);
                 var leaf = string.Join("\\", WinPath.RelativeComponents(candidate.Path, root));
                 return $"{ProjectLabel(candidate.ProjectRoot)} · {leaf}";
             default:
@@ -368,11 +484,9 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
     private string ProjectLabel(string? projectRoot)
     {
         if (projectRoot is null) return "project";
-        var parts = WinPath.Components(projectRoot);
-        if (parts.Length == 0) return "project";
-        var last = parts[^1];
-        if (parts.Length < 2) return last;
-        var parent = parts[^2];
-        return parent.Equals(WinPath.Leaf(folders.Home), StringComparison.OrdinalIgnoreCase) ? last : $"{parent}/{last}";
+        var parts = WinPath.IsInside(projectRoot, folders.Home)
+            ? WinPath.RelativeComponents(projectRoot, folders.Home)
+            : WinPath.Components(projectRoot);
+        return parts.Length == 0 ? "project" : string.Join("/", parts.TakeLast(2));
     }
 }

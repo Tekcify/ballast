@@ -7,6 +7,8 @@
             <TextBlock DockPanel.Dock="Left" Text="STORAGE" Style="{StaticResource T.Section}" VerticalAlignment="Center" />
             <Button DockPanel.Dock="Right" Content="{Binding ScanButtonText}" Command="{Binding Scan}"
                     Style="{StaticResource B.Quiet}" Foreground="#FF7C8AF0" Background="#245B6CD6" />
+            <Button DockPanel.Dock="Right" Content="Open manager" Command="{Binding OpenManager}" Margin="0,0,6,0"
+                    Style="{StaticResource B.Quiet}" ToolTip="Grouped results, search and a closer look at each item" />
         </DockPanel>
 
         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
@@ -83,6 +85,19 @@
 
             <TextBlock Text="{Binding LeftAloneText}" Style="{StaticResource T.Body}" Margin="0,0,0,8"
                        Visibility="{Binding LeftAloneText, Converter={StaticResource Visible}}" />
+
+            <Border Style="{StaticResource Hairline}" Margin="0,4,0,10" />
+            <DockPanel LastChildFill="False" Visibility="{Binding Confirming, Converter={StaticResource Hidden}}">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding PickCountText}" Style="{StaticResource T.Caption}" VerticalAlignment="Center" />
+                <Button DockPanel.Dock="Right" Content="{Binding CleanButtonText}" Command="{Binding Clean}" Style="{StaticResource B.Primary}" />
+            </DockPanel>
+            <StackPanel Visibility="{Binding Confirming, Converter={StaticResource Visible}}">
+                <TextBlock Text="{Binding ConfirmText}" Style="{StaticResource T.Body}" Foreground="{DynamicResource Ink}" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                    <Button Content="Cancel" Command="{Binding Cancel}" Style="{StaticResource B.Quiet}" Margin="0,0,6,0" />
+                    <Button Content="Yes, clear it" Command="{Binding Confirm}" Style="{StaticResource B.Primary}" Background="#FFD0554B" />
+                </StackPanel>
+            </StackPanel>
         </StackPanel>
     </StackPanel>
 </UserControl>

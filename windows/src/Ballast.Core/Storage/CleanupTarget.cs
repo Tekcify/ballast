@@ -2,11 +2,28 @@ namespace Ballast.Core;
 
 public sealed record KnownFolders(string Home, string LocalAppData, string RoamingAppData, string Temp)
 {
-    public static KnownFolders ForHome(string home) => new(
-        home,
-        WinPath.Join(home, "AppData", "Local"),
-        WinPath.Join(home, "AppData", "Roaming"),
-        WinPath.Join(home, "AppData", "Local", "Temp"));
+    public string AndroidSdk { get; init; } = ResolveAndroidSdk(LocalAppData, Environment.GetEnvironmentVariable);
+
+    public string AndroidAvd => WinPath.Join(Home, ".android", "avd");
+
+    public static KnownFolders ForHome(string home)
+    {
+        var local = WinPath.Join(home, "AppData", "Local");
+        return new KnownFolders(home, local, WinPath.Join(home, "AppData", "Roaming"), WinPath.Join(local, "Temp"))
+        {
+            AndroidSdk = WinPath.Join(local, "Android", "Sdk"),
+        };
+    }
+
+    public static string ResolveAndroidSdk(string localAppData, Func<string, string?> environment)
+    {
+        foreach (var name in new[] { "ANDROID_HOME", "ANDROID_SDK_ROOT" })
+        {
+            var value = environment(name)?.Trim().Trim('"');
+            if (!string.IsNullOrEmpty(value) && WinPath.IsDriveRooted(value)) return WinPath.Normalize(value);
+        }
+        return WinPath.Join(localAppData, "Android", "Sdk");
+    }
 }
 
 public enum ShapeKind
@@ -16,27 +33,51 @@ public enum ShapeKind
     Search,
     Contents,
     RecycleBin,
+    File,
+    Nested,
+    Inventory,
+}
+
+public enum InventoryKind
+{
+    AndroidVirtualDevices,
+    AndroidSystemImages,
 }
 
 public sealed record CleanupTarget
 {
+    public static readonly IReadOnlyList<string> AppCacheNames =
+    [
+        "Cache", "Code Cache", "GPUCache", "CachedData", "CachedExtensionVSIXs",
+        "DawnGraphiteCache", "DawnWebGPUCache", "ShaderCache",
+    ];
+
+    public StorageGroup Group { get; init; } = StorageGroup.Caches;
     public required string Category { get; init; }
     public required string Title { get; init; }
     public required ShapeKind Shape { get; init; }
     public string Path { get; init; } = "";
     public IReadOnlyList<string> SearchNames { get; init; } = [];
     public int MaxDepth { get; init; }
+    public int NestedDepth { get; init; }
+    public string? NestedLeaf { get; init; }
+    public InventoryKind? Inventory { get; init; }
     public required Risk Risk { get; init; }
     public required string Reason { get; init; }
     public bool GuardAgainstLiveProjects { get; init; }
-    public IReadOnlyList<string> SearchSubpaths { get; init; } = [];
-    public int? StaleAfterDays { get; init; }
+    public string? RequiredSibling { get; init; }
+    public IReadOnlySet<string> ExcludedChildren { get; init; } = new HashSet<string>();
+    public double? DormantAfterDays { get; init; }
+    public IReadOnlyList<string> HeldWhileRunning { get; init; } = [];
+    public bool HeldByOwningApp { get; init; }
     public TimeSpan? MinimumAge { get; init; }
 
     public static IReadOnlyList<CleanupTarget> All(KnownFolders f, bool includeDependencies = false)
     {
         string H(params string[] p) => WinPath.Join(f.Home, p);
         string L(params string[] p) => WinPath.Join(f.LocalAppData, p);
+        string R(params string[] p) => WinPath.Join(f.RoamingAppData, p);
+        var sdk = f.AndroidSdk;
 
         var targets = new List<CleanupTarget>
         {
@@ -59,7 +100,10 @@ public sealed record CleanupTarget
             Dir("Package managers", "Cargo registry cache", H(".cargo", "registry", "cache"), Risk.Review,
                 "Crate archives. Re-downloaded on the next build."),
             Dir("Package managers", "Gradle caches", H(".gradle", "caches"), Risk.Review,
-                "Re-downloaded and rebuilt on the next Gradle run."),
+                "Re-downloaded and rebuilt on the next Gradle run.") with
+            {
+                HeldWhileRunning = ["GradleDaemon", "gradle-launcher"],
+            },
             Dir("Package managers", "Maven repository", H(".m2", "repository"), Risk.Review,
                 "Re-downloaded on the next Maven build."),
             Dir("Package managers", "NuGet packages", H(".nuget", "packages"), Risk.Review,
@@ -70,17 +114,8 @@ public sealed record CleanupTarget
                 "Browser binaries. Reinstall with playwright install."),
             Dir("Package managers", "Puppeteer browsers", H(".cache", "puppeteer"), Risk.Review,
                 "Browser binaries. Re-downloaded on the next install."),
-
-            Search("Project builds", "Next.js cache", f.Home, [".next"], Risk.Safe,
-                "Next.js rebuilds this. Covers both .next\\cache and .next\\dev\\cache.",
-                subpaths: ["cache", "dev\\cache"]),
-            Search("Project builds", "Turbo cache", f.Home, [".turbo"], Risk.Safe,
-                "Turborepo task cache. Rebuilt on the next run."),
-            Search("Project builds", "Vite and SvelteKit caches", f.Home,
-                [".svelte-kit", ".vite", ".parcel-cache", ".nuxt"], Risk.Safe,
-                "Dev server caches. Rebuilt on the next start."),
-            Search("Project builds", "Angular cache", f.Home, [".angular"], Risk.Safe,
-                "Angular rebuilds this cache."),
+            Dir("Expo", "Android APK downloads", H(".expo", "android-apk-cache"), Risk.Safe,
+                "Expo Go APKs. Downloaded again when you open an emulator."),
 
             new()
             {
@@ -96,22 +131,94 @@ public sealed record CleanupTarget
                 "Compiled shaders. Games and apps rebuild them on the next launch."),
             Dir("App caches", "NVIDIA shader cache", L("NVIDIA", "DXCache"), Risk.Safe,
                 "Compiled shaders. Rebuilt on the next launch."),
+            Search(StorageGroup.Caches, "App caches", "App web caches", f.RoamingAppData, AppCacheNames, Risk.Safe,
+                "Browser engine caches inside desktop apps. Rebuilt the next time the app opens.",
+                maxDepth: 2, guardProjects: false) with { HeldByOwningApp = true },
+
+            Search(StorageGroup.Builds, "Next.js", "Next.js build", f.Home, [".next"], Risk.Safe,
+                "Build output and cache. Next.js recreates it on the next dev or build."),
+            Search(StorageGroup.Builds, "Turborepo", "Turbo cache", f.Home, [".turbo"], Risk.Safe,
+                "Turborepo task cache. Rebuilt on the next run."),
+            Search(StorageGroup.Builds, "Web", "Dev server cache", f.Home,
+                [".svelte-kit", ".vite", ".parcel-cache", ".nuxt", ".angular"], Risk.Safe,
+                "Dev server caches. Rebuilt on the next start."),
+            Search(StorageGroup.Builds, "Android", "Android build", f.Home,
+                [@"android\app\build", @"android\app\.cxx", @"android\.gradle", @"android\build"], Risk.Safe,
+                "Gradle build output and native objects. The next build makes them again.", maxDepth: 8),
+            Search(StorageGroup.Builds, "Rust", "Rust target", f.Home, ["target"], Risk.Safe,
+                "Cargo build output. The next cargo build makes it again.") with { RequiredSibling = "Cargo.toml" },
 
             new()
             {
-                Category = "Reclaimable", Title = "Recycle Bin", Shape = ShapeKind.RecycleBin,
+                Group = StorageGroup.Devices, Category = "Android emulator", Title = "Emulators",
+                Shape = ShapeKind.Inventory, Inventory = InventoryKind.AndroidVirtualDevices, Path = f.AndroidAvd,
+                Risk = Risk.Caution, Reason = "An Android emulator with its installed apps and data.",
+            },
+            new()
+            {
+                Group = StorageGroup.Devices, Category = "Android SDK", Title = "System images",
+                Shape = ShapeKind.Inventory, Inventory = InventoryKind.AndroidSystemImages,
+                Path = WinPath.Join(sdk, "system-images"),
+                Risk = Risk.Review, Reason = "An emulator system image. Android Studio can download it again.",
+            },
+            new()
+            {
+                Group = StorageGroup.Devices, Category = "Android SDK", Title = "NDK", Shape = ShapeKind.Children,
+                Path = WinPath.Join(sdk, "ndk"), Risk = Risk.Caution,
+                Reason = "A native toolchain. Projects pin a version in build.gradle, so check before removing.",
+            },
+
+            Children(StorageGroup.Ai, "Codex", "Generated images", H(".codex", "generated_images"), Risk.Review,
+                "Images Codex made in a past thread.") with { DormantAfterDays = 7 },
+            Children(StorageGroup.Ai, "Codex", "Visualizations", H(".codex", "visualizations"), Risk.Review,
+                "Charts and pages Codex made in a past thread.") with { DormantAfterDays = 7 },
+            Children(StorageGroup.Ai, "Codex", "Temp files", H(".codex", "tmp"), Risk.Review,
+                "Scratch files from finished Codex tasks.") with
+            {
+                ExcludedChildren = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "arg0" },
+                DormantAfterDays = 3,
+            },
+            new()
+            {
+                Group = StorageGroup.Ai, Category = "Codex", Title = "Task scratch", Shape = ShapeKind.Nested,
+                Path = H("Documents", "Codex"), NestedDepth = 3, NestedLeaf = "work", Risk = Risk.Review,
+                Reason = "Working files from a Codex task. The task's outputs folder stays.", DormantAfterDays = 7,
+            },
+            new()
+            {
+                Group = StorageGroup.Ai, Category = "LM Studio", Title = "Models", Shape = ShapeKind.Nested,
+                Path = H(".lmstudio", "models"), NestedDepth = 2, Risk = Risk.Caution,
+                Reason = "A local model. Download it again in LM Studio if you need it.",
+                HeldWhileRunning = [@"\LM Studio.exe"],
+            },
+            Dir("Ollama", "Ollama models", H(".ollama", "models"), Risk.ReportOnly,
+                "Remove models with ollama rm so Ollama's index stays right.") with { Group = StorageGroup.Ai },
+
+            Dir("Cursor", "Cursor state", R("Cursor", "User", "globalStorage"), Risk.ReportOnly,
+                "Cursor's chat and agent history. Deleting it wipes that history.") with { Group = StorageGroup.Apps },
+            Dir("VS Code", "VS Code state", R("Code", "User", "globalStorage"), Risk.ReportOnly,
+                "Extension state for VS Code.") with { Group = StorageGroup.Apps },
+            Dir("Codex", "Codex history", H(".codex", "sessions"), Risk.ReportOnly,
+                "Your past Codex conversations.") with { Group = StorageGroup.Apps },
+            Children(StorageGroup.Apps, "Backups", "Device backups", R("Apple Computer", "MobileSync", "Backup"), Risk.ReportOnly,
+                "Local iPhone and iPad backups. Cannot be recovered from Apple."),
+            Children(StorageGroup.Apps, "Backups", "Device backups", H("Apple", "MobileSync", "Backup"), Risk.ReportOnly,
+                "Local iPhone and iPad backups. Cannot be recovered from Apple."),
+
+            new()
+            {
+                Group = StorageGroup.Files, Category = "Recycle Bin", Title = "Recycle Bin", Shape = ShapeKind.RecycleBin,
                 Path = CleanupItem.RecycleBinPath, Risk = Risk.Caution,
                 Reason = "Emptying this is final. Check it first.",
             },
-            Dir("Reclaimable", "Downloads", H("Downloads"), Risk.ReportOnly,
-                "Your own files. Shown so you know what the space is for."),
+            Dir("Downloads", "Downloads", H("Downloads"), Risk.ReportOnly,
+                "Your own files. Shown so you know what the space is for.") with { Group = StorageGroup.Files },
         };
 
         if (includeDependencies)
         {
-            targets.Add(Search("Reclaimable", "Dependencies in dormant projects", f.Home, ["node_modules"],
-                Risk.Caution, "Reinstall with your package manager before that project builds again.",
-                maxDepth: 4, staleAfterDays: 45));
+            targets.Add(Search(StorageGroup.Dependencies, "node_modules", "node_modules", f.Home, ["node_modules"], Risk.Review,
+                "Installed packages. Run your package manager's install before that project runs again."));
         }
 
         return targets;
@@ -122,10 +229,16 @@ public sealed record CleanupTarget
         Category = category, Title = title, Shape = ShapeKind.Directory, Path = path, Risk = risk, Reason = reason,
     };
 
-    private static CleanupTarget Search(
-        string category, string title, string root, string[] names, Risk risk, string reason,
-        string[]? subpaths = null, int maxDepth = 6, int? staleAfterDays = null) => new()
+    private static CleanupTarget Children(StorageGroup group, string category, string title, string path, Risk risk, string reason) => new()
     {
+        Group = group, Category = category, Title = title, Shape = ShapeKind.Children, Path = path, Risk = risk, Reason = reason,
+    };
+
+    private static CleanupTarget Search(
+        StorageGroup group, string category, string title, string root, IReadOnlyList<string> names, Risk risk, string reason,
+        int maxDepth = 7, bool guardProjects = true) => new()
+    {
+        Group = group,
         Category = category,
         Title = title,
         Shape = ShapeKind.Search,
@@ -134,8 +247,6 @@ public sealed record CleanupTarget
         MaxDepth = maxDepth,
         Risk = risk,
         Reason = reason,
-        GuardAgainstLiveProjects = true,
-        SearchSubpaths = subpaths ?? [],
-        StaleAfterDays = staleAfterDays,
+        GuardAgainstLiveProjects = guardProjects,
     };
 }

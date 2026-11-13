@@ -18,10 +18,39 @@ public sealed class DeletionGuard
         ".codex", ".claude", ".cursor", ".agents", ".openai",
     };
 
+    private enum Kind
+    {
+        Exact,
+        Children,
+        Nested,
+        Suffix,
+    }
+
+    private sealed record Rule(string Base, Kind Kind, int Depth = 0, string? Leaf = null, string Suffix = "")
+    {
+        public bool IsExplicit => Kind != Kind.Suffix;
+
+        public bool Matches(string path)
+        {
+            switch (Kind)
+            {
+                case Kind.Exact:
+                    return WinPath.SameAs(path, Base) || WinPath.SameAs(WinPath.Parent(path), Base);
+                case Kind.Children:
+                    return WinPath.IsInside(path, Base) && WinPath.SameAs(WinPath.Parent(path), Base);
+                case Kind.Nested:
+                    if (!WinPath.IsInside(path, Base)) return false;
+                    var parts = WinPath.RelativeComponents(path, Base);
+                    if (parts.Length != Depth) return false;
+                    return Leaf is null || parts[^1].Equals(Leaf, StringComparison.OrdinalIgnoreCase);
+                default:
+                    return WinPath.IsInside(path, Base) && path.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    }
+
     private readonly string _home;
-    private readonly HashSet<string> _exactRoots = new(Ci);
-    private readonly HashSet<string> _childBases = new(Ci);
-    private readonly List<string> _searchSuffixes = [];
+    private readonly List<Rule> _rules = [];
     private readonly Func<string, bool> _isLink;
 
     public DeletionGuard(string home, IEnumerable<CleanupTarget> targets, Func<string, bool> isLink)
@@ -31,30 +60,31 @@ public sealed class DeletionGuard
 
         foreach (var target in targets.Where(t => t.Risk.IsSelectable()))
         {
+            var basePath = WinPath.Normalize(target.Path);
             switch (target.Shape)
             {
                 case ShapeKind.Directory:
                 case ShapeKind.Contents:
-                    _exactRoots.Add(WinPath.Normalize(target.Path));
+                case ShapeKind.File:
+                    _rules.Add(new Rule(basePath, Kind.Exact));
                     break;
                 case ShapeKind.Children:
-                    _childBases.Add(WinPath.Normalize(target.Path));
+                    _rules.Add(new Rule(basePath, Kind.Children));
+                    break;
+                case ShapeKind.Nested:
+                    _rules.Add(new Rule(basePath, Kind.Nested, target.NestedDepth, target.NestedLeaf));
                     break;
                 case ShapeKind.Search:
                     foreach (var name in target.SearchNames)
                     {
-                        if (target.SearchSubpaths.Count == 0)
-                        {
-                            _searchSuffixes.Add("\\" + name);
-                        }
-                        else
-                        {
-                            foreach (var sub in target.SearchSubpaths)
-                            {
-                                _searchSuffixes.Add(WinPath.Join("\\" + name, sub));
-                            }
-                        }
+                        _rules.Add(new Rule(basePath, Kind.Suffix, Suffix: "\\" + WinPath.Normalize(name).Trim('\\')));
                     }
+                    break;
+                case ShapeKind.Inventory when target.Inventory == InventoryKind.AndroidVirtualDevices:
+                    _rules.Add(new Rule(basePath, Kind.Children));
+                    break;
+                case ShapeKind.Inventory when target.Inventory == InventoryKind.AndroidSystemImages:
+                    _rules.Add(new Rule(basePath, Kind.Nested, 3));
                     break;
             }
         }
@@ -79,15 +109,24 @@ public sealed class DeletionGuard
         var relative = WinPath.RelativeComponents(path, _home);
         if (relative.Length < 2) return "too close to the top of the home folder";
 
+        var matching = _rules.Where(r => r.Matches(path)).ToList();
+        var explicitRule = matching.FirstOrDefault(r => r.IsExplicit);
+
         var first = relative[0];
         var protectedTop = ProtectedTop.Contains(first) || first.StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase);
-        if (protectedTop && !(first.Equals("AppData", StringComparison.OrdinalIgnoreCase) && IsKnownTarget(path)))
-            return $"inside {first}, which Ballast never deletes from";
+        if (protectedTop)
+        {
+            var allowed = first.Equals("AppData", StringComparison.OrdinalIgnoreCase) ? matching.Count > 0 : explicitRule is not null;
+            if (!allowed) return $"inside {first}, which Ballast never deletes from";
+        }
 
-        var forbidden = relative.FirstOrDefault(ForbiddenComponents.Contains);
+        var checkedParts = explicitRule is not null && WinPath.IsInside(path, explicitRule.Base)
+            ? WinPath.RelativeComponents(path, explicitRule.Base)
+            : relative;
+        var forbidden = checkedParts.FirstOrDefault(ForbiddenComponents.Contains);
         if (forbidden is not null) return $"inside {forbidden}, which Ballast never deletes from";
 
-        if (!IsKnownTarget(path)) return "not a path Ballast knows how to clean";
+        if (matching.Count == 0) return "not a path Ballast knows how to clean";
 
         var cursor = path;
         while (WinPath.IsInside(cursor, _home))
@@ -98,12 +137,9 @@ public sealed class DeletionGuard
         return null;
     }
 
-    private bool IsKnownTarget(string path)
+    public (Risk Risk, string Reason) Offer(Risk risk, string reason, string path)
     {
-        if (_exactRoots.Contains(path)) return true;
-        var parent = WinPath.Parent(path);
-        if (_childBases.Contains(parent)) return true;
-        if (_searchSuffixes.Any(s => path.EndsWith(s, StringComparison.OrdinalIgnoreCase))) return true;
-        return _exactRoots.Contains(parent);
+        if (!risk.IsSelectable() || Rejection(path) is not { } refusal) return (risk, reason);
+        return (Risk.ReportOnly, $"Shown so you know it's there, but Ballast won't clear it: {refusal}.");
     }
 }

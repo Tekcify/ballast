@@ -41,6 +41,7 @@ public sealed class StorageRow : Observable
             var now = DateTime.UtcNow;
             var parts = new List<string> { Item.Category };
             if (Item.IsBusy(now)) parts.Add("busy rn, skipped by smart pick");
+            else if (Item.ProjectActive == true) parts.Add("active project, skipped by smart pick");
             else if (Item.Idle(now) is { } idle && idle >= TimeSpan.FromDays(1)) parts.Add($"untouched for {Fmt.Duration(idle)}");
             return string.Join(" · ", parts);
         }
@@ -72,12 +73,15 @@ public sealed class StorageViewModel : Observable
     private DateTime? _scanStartedAt;
     private TimeSpan? _lastScanTook;
     private bool _fromCache;
+    private ScanProgress? _progress;
+
+    public const double ActiveProjectDays = 10;
 
     public StorageViewModel(MonitorViewModel monitor)
     {
         _monitor = monitor;
         Scan = new Command(() => { if (IsScanning) StopScan(); else _ = ScanAsync(); });
-        SmartPick = new Command(ApplySmartPick, _ => !IsBusy && _items.Count > 0);
+        SmartPick = new Command(() => SmartPickIn(_items), _ => !IsBusy && _items.Count > 0);
         ClearPicks = new Command(() => { _picked.Clear(); Refresh(); }, _ => !IsBusy && _picked.Count > 0);
         Clean = new Command(() => Confirming = true, _ => !IsBusy && PickedBytes > 0);
         Confirm = new Command(() => _ = CleanAsync(), _ => !IsBusy && PickedBytes > 0);
@@ -86,8 +90,9 @@ public sealed class StorageViewModel : Observable
         {
             if (File.Exists(LogPath)) Process.Start(new ProcessStartInfo(LogPath) { UseShellExecute = true });
         });
+        OpenManager = new Command(() => StorageWindow.Open(this));
 
-        var cached = ScanCache.Load(CachePath, Directory.Exists);
+        var cached = ScanCache.Load(CachePath, p => Directory.Exists(p) || File.Exists(p));
         if (cached.Count > 0)
         {
             _items.AddRange(cached);
@@ -97,7 +102,7 @@ public sealed class StorageViewModel : Observable
         Refresh();
     }
 
-    public static string CachePath => System.IO.Path.Combine(Probes.DataFolder, "last-scan.json");
+    public static string CachePath => System.IO.Path.Combine(Probes.DataFolder, "last-scan-v2.json");
     public static string LogPath => System.IO.Path.Combine(Probes.DataFolder, "cleanup-log.jsonl");
 
     public ObservableCollection<StorageRow> Rows { get; } = [];
@@ -109,17 +114,38 @@ public sealed class StorageViewModel : Observable
     public Command Confirm { get; }
     public Command Cancel { get; }
     public Command OpenLog { get; }
+    public Command OpenManager { get; }
+
+    public event Action? Changed;
+    public event Action? ProgressChanged;
+
+    public IReadOnlyList<CleanupItem> Items => _items;
+    public bool IsPicked(CleanupItem item) => _picked.Contains(item.Path);
+    public IReadOnlyList<CleanupItem> PickedItems => _items.Where(i => _picked.Contains(i.Path) && i.IsSelectable).ToList();
+    public ScanProgress? Progress => IsBusy ? _progress : null;
+    public DateTime? LastScanAt => _monitor.Settings.LastScanAt;
+    public DiskSample? Disk => _monitor.Disk;
 
     public bool IsScanning
     {
         get => _isScanning;
-        private set { if (Set(ref _isScanning, value)) Raise(string.Empty); }
+        private set
+        {
+            if (!Set(ref _isScanning, value)) return;
+            Raise(string.Empty);
+            Changed?.Invoke();
+        }
     }
 
     public bool IsCleaning
     {
         get => _isCleaning;
-        private set { if (Set(ref _isCleaning, value)) Raise(string.Empty); }
+        private set
+        {
+            if (!Set(ref _isCleaning, value)) return;
+            Raise(string.Empty);
+            Changed?.Invoke();
+        }
     }
 
     public bool IsBusy => IsScanning || IsCleaning;
@@ -127,7 +153,12 @@ public sealed class StorageViewModel : Observable
     public bool Confirming
     {
         get => _confirming;
-        set { if (Set(ref _confirming, value)) Raise(string.Empty); }
+        set
+        {
+            if (!Set(ref _confirming, value)) return;
+            Raise(string.Empty);
+            Changed?.Invoke();
+        }
     }
 
     public string ProgressText
@@ -176,7 +207,7 @@ public sealed class StorageViewModel : Observable
     public string PickCountText => $"{Rows.Count(r => r.IsPicked)} of {Rows.Count(r => r.IsSelectable)} picked";
     public string CleanButtonText => PickedBytes == 0 ? "Pick something" : $"Clear {Fmt.Bytes(PickedBytes)}";
     public string ConfirmText => ConfirmSentence();
-    public bool HasRecycleBound => _items.Any(i => _picked.Contains(i.Path) && i.Risk.UsesRecycleBin() && !i.IsRecycleBin);
+    public bool HasRecycleBound => _items.Any(i => _picked.Contains(i.Path) && i.UsesRecycleBin);
 
     public IReadOnlyList<MeterSegment> DiskSegments
     {
@@ -222,8 +253,8 @@ public sealed class StorageViewModel : Observable
 
     private string ConfirmSentence()
     {
-        var picked = _items.Where(i => _picked.Contains(i.Path) && i.IsSelectable).ToList();
-        var recycled = picked.Where(i => i.Risk.UsesRecycleBin() && !i.IsRecycleBin).Aggregate(0UL, (s, i) => s + i.SizeBytes);
+        var picked = PickedItems;
+        var recycled = picked.Where(i => i.UsesRecycleBin).Aggregate(0UL, (s, i) => s + i.SizeBytes);
         var deleted = PickedBytes - recycled;
         if (recycled == 0) return $"Delete {Fmt.Bytes(deleted)}? This can't be undone.";
         if (deleted == 0) return $"Move {Fmt.Bytes(recycled)} to the Recycle Bin?";
@@ -258,6 +289,7 @@ public sealed class StorageViewModel : Observable
         Confirming = false;
         _scanStartedAt = DateTime.UtcNow;
         ProgressText = "Hunting for build caches";
+        _progress = new ScanProgress(ProgressText, 0, 1);
         IsScanning = true;
 
         try
@@ -268,14 +300,17 @@ public sealed class StorageViewModel : Observable
                 progress => dispatcher.BeginInvoke(() =>
                 {
                     ProgressText = progress.Total > 1 ? $"{progress.Stage} · {progress.Completed} of {progress.Total}" : progress.Stage;
+                    _progress = progress;
                     Raise(nameof(StatusText));
+                    ProgressChanged?.Invoke();
                 }),
                 items => dispatcher.BeginInvoke(() =>
                 {
                     found.AddRange(items);
                     Merge(found, final: false);
                 }),
-                token);
+                token,
+                ActiveProjectDays);
 
             await dispatcher.InvokeAsync(() => { });
             Merge(found, final: true);
@@ -326,21 +361,59 @@ public sealed class StorageViewModel : Observable
         Refresh();
     }
 
-    private void ApplySmartPick()
+    public void Toggle(CleanupItem item)
     {
-        var now = DateTime.UtcNow;
-        _picked.Clear();
-        foreach (var item in _items.Where(i => i.IsSmartPick(now))) _picked.Add(item.Path);
+        if (!item.IsSelectable || IsBusy) return;
+        if (!_picked.Remove(item.Path)) _picked.Add(item.Path);
+        Confirming = false;
         Refresh();
     }
 
-    private async Task CleanAsync()
+    public void SmartPickIn(IReadOnlyList<CleanupItem> items)
     {
-        var chosen = _items.Where(i => _picked.Contains(i.Path) && i.IsSelectable).ToList();
+        var now = DateTime.UtcNow;
+        var picks = items.Where(i => i.IsSmartPick(now)).ToList();
+        foreach (var item in items) _picked.Remove(item.Path);
+        foreach (var item in picks) _picked.Add(item.Path);
+
+        var dormant = picks.Count(i => i.Risk == Risk.Review);
+        var skippedActive = items.Count(i => i.IsSelectable && i.ProjectActive == true);
+        var line = picks.Count == 0
+            ? "Nothing's safe to auto pick rn. Tick what you want by hand."
+            : dormant > 0
+                ? $"Picked the safe stuff plus {Fmt.Plural(dormant, "rebuildable thing")} nobody's touched in a while."
+                : "Picked the safe stuff. Nothing else has been sitting long enough.";
+        if (skippedActive > 0) line += $" Left {skippedActive} alone in projects you worked on lately.";
+        ResultText = line;
+        Confirming = false;
+        Refresh();
+    }
+
+    public void PickSafeIn(IReadOnlyList<CleanupItem> items)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var item in items) _picked.Remove(item.Path);
+        foreach (var item in items.Where(i => i.IsDefaultPick(now))) _picked.Add(item.Path);
+        Confirming = false;
+        Refresh();
+    }
+
+    public void UnpickIn(IReadOnlyList<CleanupItem> items)
+    {
+        foreach (var item in items) _picked.Remove(item.Path);
+        Confirming = false;
+        Refresh();
+    }
+
+    public async Task CleanAsync()
+    {
+        if (IsBusy) return;
+        var chosen = PickedItems;
         if (chosen.Count == 0) return;
         var dispatcher = Application.Current.Dispatcher;
         Confirming = false;
         ResultText = null;
+        _progress = new ScanProgress("Clearing", 0, chosen.Count);
         IsCleaning = true;
         ProgressText = "Clearing";
 
@@ -351,7 +424,9 @@ public sealed class StorageViewModel : Observable
                 p => dispatcher.BeginInvoke(() =>
                 {
                     ProgressText = p.Stage == "Done" ? "Done" : $"Clearing {p.Stage} · {p.Completed + 1} of {p.Total}";
+                    _progress = p with { Stage = ProgressText };
                     Raise(nameof(StatusText));
+                    ProgressChanged?.Invoke();
                 }),
                 CancellationToken.None,
                 DateTime.UtcNow));
@@ -374,9 +449,8 @@ public sealed class StorageViewModel : Observable
     private void Refresh()
     {
         var largest = _items.Count == 0 ? 0 : _items.Max(i => i.SizeBytes);
-        var ordered = SortBySize
-            ? _items.OrderByDescending(i => i.SizeBytes)
-            : _items.OrderBy(i => CategoryOrder(i.Category)).ThenByDescending(i => i.SizeBytes);
+        var bySize = StorageOrdering.Sorted(_items, StorageSort.Size);
+        var ordered = SortBySize ? bySize : StorageOrdering.Sections(bySize).SelectMany(s => s.Items);
 
         Rows.Clear();
         foreach (var item in ordered)
@@ -385,6 +459,7 @@ public sealed class StorageViewModel : Observable
         }
         Raise(string.Empty);
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        Changed?.Invoke();
     }
 
     private void RaiseTotals()
@@ -396,19 +471,13 @@ public sealed class StorageViewModel : Observable
         Raise(nameof(DiskSegments));
         Raise(nameof(Confirming));
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        Changed?.Invoke();
     }
 
     public void DiskChanged()
     {
         Raise(nameof(DiskSegments));
         Raise(nameof(DiskText));
+        Changed?.Invoke();
     }
-
-    private static int CategoryOrder(string category) => category switch
-    {
-        "Package managers" => 0,
-        "Project builds" => 1,
-        "App caches" => 2,
-        _ => 3,
-    };
 }
