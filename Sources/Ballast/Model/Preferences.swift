@@ -119,9 +119,9 @@ final class Preferences {
     var islandHeight: Double {
         didSet { defaults.set(islandHeight, forKey: "islandHeight") }
     }
-    /// Space either side of the notch for the icon and the percentage.
-    var islandWingWidth: Double {
-        didSet { defaults.set(islandWingWidth, forKey: "islandWingWidth") }
+    /// Space around each readout beside the notch.
+    var islandReadoutPadding: Double {
+        didSet { defaults.set(islandReadoutPadding, forKey: "islandReadoutPadding") }
     }
     var islandExpandOnHover: Bool {
         didSet { defaults.set(islandExpandOnHover, forKey: "islandExpandOnHover") }
@@ -148,7 +148,7 @@ final class Preferences {
         islandMatchNotch = true
         islandWidth = Self.islandDefaults.width
         islandHeight = Self.islandDefaults.height
-        islandWingWidth = Double(IslandLayout.defaultWing)
+        islandReadoutPadding = Double(IslandLayout.defaultReadoutPadding)
         islandExpandOnHover = true
         islandAutoExpand = true
         islandLiveActivities = true
@@ -182,7 +182,8 @@ final class Preferences {
         islandMatchNotch = defaults.object(forKey: "islandMatchNotch") as? Bool ?? true
         islandWidth = defaults.object(forKey: "islandWidth") as? Double ?? Self.islandDefaults.width
         islandHeight = defaults.object(forKey: "islandHeight") as? Double ?? Self.islandDefaults.height
-        islandWingWidth = defaults.object(forKey: "islandWingWidth") as? Double ?? Double(IslandLayout.defaultWing)
+        islandReadoutPadding = defaults.object(forKey: "islandReadoutPadding") as? Double
+            ?? Double(IslandLayout.defaultReadoutPadding)
         islandExpandOnHover = defaults.object(forKey: "islandExpandOnHover") as? Bool ?? true
         islandAutoExpand = defaults.object(forKey: "islandAutoExpand") as? Bool ?? true
         islandLiveActivities = defaults.object(forKey: "islandLiveActivities") as? Bool ?? true

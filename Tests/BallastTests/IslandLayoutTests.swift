@@ -27,17 +27,45 @@ struct IslandLayoutTests {
         let notch = CGSize(width: 220, height: 38)
         let core = IslandLayout.core(notch: notch, matchNotch: false, custom: CGSize(width: 120, height: 38))
         #expect(core == notch)
-        let pill = IslandLayout.compactSize(core: core)
-        #expect((pill.width - notch.width) / 2 >= IslandLayout.defaultWing)
+        let pill = IslandLayout.compactSize(core: core, wing: IslandLayout.wing(content: 24))
+        #expect((pill.width - notch.width) / 2 >= 24)
         #expect(IslandLayout.core(notch: notch, matchNotch: false, custom: CGSize(width: 260, height: 30)) == CGSize(width: 260, height: 38))
     }
 
     @Test func restingPillWrapsTheCoreWithTwoWings() {
-        let size = IslandLayout.compactSize(core: CGSize(width: 220, height: 38))
-        #expect(size.width == 220 + 2 * (IslandLayout.defaultWing + IslandLayout.shoulder))
+        let size = IslandLayout.compactSize(core: CGSize(width: 220, height: 38), wing: 32)
+        #expect(size.width == 220 + 2 * (32 + IslandLayout.shoulder))
         #expect(size.height == 38)
-        let tight = IslandLayout.compactSize(core: CGSize(width: 220, height: 38), wing: 32)
-        #expect(tight.width == 220 + 2 * (32 + IslandLayout.shoulder))
+    }
+
+    @Test func wingsHugTheReadout() {
+        #expect(IslandLayout.wing(content: 23.4, padding: 6) == 30)
+        #expect(IslandLayout.wing(content: 23.4, padding: 0) == 24)
+        #expect(IslandLayout.wing(content: -4, padding: -1) == 0)
+        let snug = IslandLayout.compactSize(core: CGSize(width: 220, height: 38), wing: IslandLayout.wing(content: 24))
+        #expect(snug.width < 220 + 2 * (38 + IslandLayout.shoulder))
+    }
+
+    @Test func customSizeSlidersStartAtTheNotch() {
+        let notch = CGSize(width: 220, height: 38)
+        #expect(IslandLayout.widthRange(notch: notch).lowerBound == 220)
+        #expect(IslandLayout.heightRange(notch: notch).lowerBound == 38)
+        #expect(IslandLayout.widthRange(notch: CGSize(width: 260, height: 40)).upperBound == 360)
+        #expect(IslandLayout.widthRange(notch: nil) == 100...320)
+        #expect(IslandLayout.heightRange(notch: nil) == 22...48)
+        for step in 22...32 {
+            let width = CGFloat(step * 10)
+            let core = IslandLayout.core(notch: notch, matchNotch: false, custom: CGSize(width: width, height: 38))
+            #expect(core.width == width)
+        }
+    }
+
+    @Test func readoutWidthHoldsWhileTheNumberTicks() {
+        #expect(IslandLayout.sizingTemplate("9%") == "88%")
+        #expect(IslandLayout.sizingTemplate("23%") == "88%")
+        #expect(IslandLayout.sizingTemplate("100%") == "888%")
+        #expect(IslandLayout.sizingTemplate("1.2 GB") == "8.8 GB")
+        #expect(IslandLayout.sizingTemplate("…") == "…")
     }
 
     @Test func windowSitsFlushWithTheTopAndCentred() {

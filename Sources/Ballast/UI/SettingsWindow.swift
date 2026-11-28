@@ -237,13 +237,13 @@ struct SettingsSlider: View {
                 renderedSlider
             } else {
                 Slider(
-                    value: Binding(get: { value }, set: { value = ($0 / step).rounded() * step }),
+                    value: Binding(get: { shown }, set: { value = ($0 / step).rounded() * step }),
                     in: range
                 )
                 .tint(Theme.appMemory)
                 .controlSize(.small)
             }
-            Text("\(Int(value.rounded())) \(unit)")
+            Text("\(Int(shown.rounded())) \(unit)")
                 .font(Theme.number)
                 .frame(width: 52, alignment: .trailing)
         }
@@ -251,11 +251,14 @@ struct SettingsSlider: View {
         .disabled(!enabled)
     }
 
+    /// A stored value outside the range shows, and acts, as the nearest end.
+    private var shown: Double { min(max(value, range.lowerBound), range.upperBound) }
+
     /// Offscreen renders draw a stand-in, since the AppKit slider only draws once
     /// it is in a visible window.
     private var renderedSlider: some View {
         GeometryReader { proxy in
-            let fraction = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+            let fraction = (shown - range.lowerBound) / (range.upperBound - range.lowerBound)
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.track).frame(height: 4)
                 Capsule().fill(Theme.appMemory).frame(width: proxy.size.width * fraction, height: 4)
@@ -407,13 +410,15 @@ private struct HeadsUpSettings: View {
                         isOn: bind(\.islandMatchNotch)
                     )
                     SettingsDivider()
-                    SettingsSlider(title: "Width", value: bind(\.islandWidth), range: 100...320,
+                    SettingsSlider(title: "Width", value: bind(\.islandWidth),
+                                   range: IslandLayout.widthRange(notch: detectedNotch?.size),
                                    enabled: !prefs.islandMatchNotch)
-                    SettingsSlider(title: "Height", value: bind(\.islandHeight), range: 22...48,
+                    SettingsSlider(title: "Height", value: bind(\.islandHeight),
+                                   range: IslandLayout.heightRange(notch: detectedNotch?.size),
                                    enabled: !prefs.islandMatchNotch)
                     SettingsDivider()
-                    SettingsSlider(title: "Readout space", value: bind(\.islandWingWidth),
-                                   range: IslandLayout.wingRange)
+                    SettingsSlider(title: "Readout space", value: bind(\.islandReadoutPadding),
+                                   range: IslandLayout.readoutPaddingRange)
                     SettingsSlider(title: "Corner radius", value: bind(\.islandCornerRadius), range: 0...24)
                 }
 
@@ -586,7 +591,6 @@ struct IslandPreview: View {
     }
 
     var body: some View {
-        let size = IslandLayout.compactSize(core: core, wing: prefs.islandWingWidth)
         ZStack(alignment: .top) {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color(white: 0.14))
@@ -595,28 +599,22 @@ struct IslandPreview: View {
                 .frame(height: core.height)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 10, topTrailingRadius: 10))
-            IslandShape(shoulder: IslandLayout.shoulder, radius: prefs.islandCornerRadius)
-                .fill(Color.black)
-                .frame(width: size.width, height: core.height)
-                .overlay {
-                    HStack(spacing: 0) {
-                        Image(systemName: "flame.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Theme.warning)
-                            .frame(width: prefs.islandWingWidth)
-                        Color.clear.frame(width: core.width)
-                        Text("82%")
-                            .font(Theme.font(12, 600, tabular: true))
-                            .foregroundStyle(Theme.warning)
-                            .frame(width: prefs.islandWingWidth)
-                    }
-                    .padding(.horizontal, IslandLayout.shoulder)
-                }
-                .animation(.easeOut(duration: 0.15), value: prefs.islandCornerRadius)
-                .animation(.easeOut(duration: 0.15), value: core)
+            IslandWings(middle: core.width, padding: prefs.islandReadoutPadding) {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("82%")
+                    .font(Theme.font(12, 600, tabular: true))
+                    .fixedSize()
+            }
+            .foregroundStyle(Theme.warning)
+            .frame(height: core.height)
+            .background(IslandShape(shoulder: IslandLayout.shoulder, radius: prefs.islandCornerRadius).fill(Color.black))
+            .animation(.easeOut(duration: 0.15), value: prefs.islandCornerRadius)
+            .animation(.easeOut(duration: 0.15), value: core)
+            .animation(.easeOut(duration: 0.15), value: prefs.islandReadoutPadding)
         }
         .frame(height: max(core.height + 46, 90))
-        .accessibilityLabel("Preview of the island at \(Int(size.width)) by \(Int(core.height)) points")
+        .accessibilityLabel("Preview of the island, \(Int(core.height)) points tall")
     }
 }
 

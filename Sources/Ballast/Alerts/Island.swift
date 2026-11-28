@@ -4,10 +4,11 @@ import SwiftUI
 /// Geometry and priorities for the notch island, kept free of AppKit so the
 /// arithmetic can be tested.
 nonisolated enum IslandLayout {
-    /// Room either side of the notch for the live activity's icon and value.
-    /// This is what makes the island wider than the notch itself.
-    static let defaultWing: CGFloat = 48
-    static let wingRange: ClosedRange<Double> = 32...80
+    /// Space either side of each readout. The wings beside the notch are the
+    /// readout's own width plus this, so the island is never wider than it
+    /// has to be.
+    static let defaultReadoutPadding: CGFloat = 4
+    static let readoutPaddingRange: ClosedRange<Double> = 0...20
     /// Concave top corners that let the island flow out of the bezel.
     static let shoulder: CGFloat = 6
     static let expandedShoulder: CGFloat = 10
@@ -55,8 +56,32 @@ nonisolated enum IslandLayout {
         return CGSize(width: max(custom.width, notch.width), height: max(custom.height, notch.height))
     }
 
-    static func compactSize(core: CGSize, wing: CGFloat = defaultWing) -> CGSize {
+    static func compactSize(core: CGSize, wing: CGFloat) -> CGSize {
         CGSize(width: core.width + 2 * (wing + shoulder), height: core.height)
+    }
+
+    /// One wing: the wider of the two readouts plus the gap.
+    static func wing(content: CGFloat, padding: CGFloat = defaultReadoutPadding) -> CGFloat {
+        ceil(max(content, 0)) + max(padding, 0)
+    }
+
+    /// Custom sizes start at the notch, so every step of the slider changes the island.
+    static func widthRange(notch: CGSize?) -> ClosedRange<Double> {
+        let lower = Double(notch?.width ?? 100)
+        return lower...max(320, lower + 100)
+    }
+
+    static func heightRange(notch: CGSize?) -> ClosedRange<Double> {
+        let lower = Double(notch?.height ?? 22)
+        return lower...max(48, lower + 10)
+    }
+
+    /// The readout with every digit set to the widest one, and at least two of
+    /// them, so the island keeps its width while the number ticks.
+    static func sizingTemplate(_ value: String) -> String {
+        let digits = value.filter(\.isNumber).count
+        let template = String(value.map { $0.isNumber ? "8" : $0 })
+        return digits == 1 ? "8" + template : template
     }
 
     /// Flush with the top edge of the screen and centred on it, which is where
@@ -493,11 +518,12 @@ struct IslandView: View {
 
     private var isOpen: Bool { model.presented && (model.expanded || model.showingPanel) }
 
-    private var width: CGFloat {
+    /// Nil while resting, where the wings size themselves to the readouts.
+    private var width: CGFloat? {
         if !model.presented { return core.width }
         if model.showingPanel { return Theme.panelWidth + 2 * IslandLayout.expandedShoulder }
         if model.expanded { return IslandLayout.expandedWidth }
-        return IslandLayout.compactSize(core: core, wing: prefs.islandWingWidth).width
+        return nil
     }
 
     private var shape: IslandShape {
@@ -576,12 +602,10 @@ struct IslandView: View {
     }
 
     private func wings(leading: some View, trailing: some View) -> some View {
-        HStack(spacing: 0) {
-            leading.frame(width: prefs.islandWingWidth)
-            Color.clear.frame(width: core.width)
-            trailing.frame(width: prefs.islandWingWidth)
+        IslandWings(middle: core.width, padding: prefs.islandReadoutPadding) {
+            leading
+            trailing
         }
-        .padding(.horizontal, IslandLayout.shoulder)
         .font(Theme.font(12, 600, tabular: true))
         .foregroundStyle(.white)
     }
@@ -601,6 +625,7 @@ struct IslandView: View {
     private func readoutValue(_ readout: IslandLayout.Readout) -> some View {
         let value = readoutText(readout)
         return ZStack {
+            Text("888G").hidden()
             Text(value)
                 .foregroundStyle(readoutTint(readout))
                 .lineLimit(1)
@@ -622,7 +647,10 @@ struct IslandView: View {
         switch readout {
         case .memory: Fmt.percent(monitor.usedFraction)
         case .cpu: monitor.cpuUsage.map(Fmt.percent) ?? "…"
-        case .disk: monitor.disk.map { Fmt.bytes($0.available) } ?? "…"
+        case .disk:
+            monitor.disk.map {
+                Fmt.bytes($0.available).replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "B", with: "")
+            } ?? "…"
         }
     }
 
@@ -663,18 +691,28 @@ struct IslandView: View {
     private var trailing: some View {
         switch mode {
         case .alert:
-            Text(Fmt.percent(monitor.usedFraction)).foregroundStyle(pressureTint)
+            steady(Fmt.percent(monitor.usedFraction)).foregroundStyle(pressureTint)
         case .recovered:
-            Text("Chillin").font(Theme.font(11, 560)).foregroundStyle(Theme.positive)
+            Text("Chillin").font(Theme.font(11, 560)).foregroundStyle(Theme.positive).fixedSize()
         case .scanning, .cleaning:
             HStack(spacing: 4) {
                 ProgressRing(fraction: progressFraction, tint: mode == .cleaning ? Theme.positive : .white)
-                Text(Fmt.percent(progressFraction))
+                steady(Fmt.percent(progressFraction))
                     .font(Theme.font(10.5, 560, tabular: true))
             }
+            .fixedSize()
         case .glance, nil:
             readoutValue(.memory)
         }
+    }
+
+    private func steady(_ value: String) -> some View {
+        ZStack(alignment: .leading) {
+            Text(IslandLayout.sizingTemplate(value)).hidden()
+            Text(value)
+        }
+        .lineLimit(1)
+        .fixedSize()
     }
 
     private func symbol(_ name: String, tint: Color) -> some View {
@@ -727,6 +765,33 @@ extension IslandLayout.Readout {
 }
 
 /// Small determinate ring for the compact live activity.
+/// The resting island's two readouts, one either side of the notch. Both
+/// wings take the width of the wider readout so the notch stays centred.
+struct IslandWings: Layout {
+    var middle: CGFloat
+    var padding: CGFloat
+
+    private func wing(_ subviews: Subviews) -> CGFloat {
+        let content = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        return IslandLayout.wing(content: content, padding: padding)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let height = proposal.height ?? subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return IslandLayout.compactSize(core: CGSize(width: middle, height: height), wing: wing(subviews))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let wing = wing(subviews)
+        let offset = (middle + wing) / 2
+        let content = ProposedViewSize(width: max(wing - padding, 0), height: bounds.height)
+        for (index, subview) in subviews.prefix(2).enumerated() {
+            let x = bounds.midX + (index == 0 ? -offset : offset)
+            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .center, proposal: content)
+        }
+    }
+}
+
 private struct ProgressRing: View {
     var fraction: Double
     var tint: Color
