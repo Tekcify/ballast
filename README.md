@@ -14,11 +14,11 @@
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-lightgrey.svg)
 [![Website](https://img.shields.io/badge/website-ballast.tekcify.com-0e0f12.svg)](https://ballast.tekcify.com)
 
-<a href="https://ballast.tekcify.com"><img src="assets/preview.png" width="860" alt="Ballast RAM monitor for Mac and Windows: see where your memory goes, and get it back" /></a>
+<a href="https://ballast.tekcify.com"><img src="assets/preview.png" width="860" alt="Ballast RAM, CPU and disk monitor for Mac and Windows: see where your memory and storage go, and get it back" /></a>
 
 </div>
 
-Ballast lives in your Mac menu bar or Windows system tray. It shows which apps are using your memory, suggests what to quit when your computer slows down, and frees disk space by clearing caches you can safely lose, like Xcode DerivedData, `node_modules`, npm, Gradle and Homebrew.
+Ballast lives in your Mac menu bar or Windows system tray. It shows which apps are using your memory and CPU, suggests what to quit when your computer slows down, and frees disk space by clearing caches you can safely lose, like Xcode DerivedData, `node_modules`, npm, Gradle and Homebrew.
 
 <p align="center">
   <img src="assets/memory.png" alt="The Memory tab with a live memory graph, suggestions to quit and the last day of memory pressure" width="45%">
@@ -35,7 +35,21 @@ It never deletes anything you didn't tick and confirm.
 
 ## Install
 
-There are no prebuilt downloads yet, so you build it from source. It takes about a minute.
+Download it from [ballast.tekcify.com](https://ballast.tekcify.com), which picks the right file for your computer, or grab one here:
+
+| Your computer | Download |
+| --- | --- |
+| Mac, Apple silicon or Intel, macOS 14 or later | [Ballast.dmg](https://cdn.tekcify.com/ballast/Ballast.dmg) |
+| Windows 10 or 11, most PCs (beta) | [Ballast-windows-x64.exe](https://cdn.tekcify.com/ballast/Ballast-windows-x64.exe) |
+| Windows 11 on Arm (beta) | [Ballast-windows-arm64.exe](https://cdn.tekcify.com/ballast/Ballast-windows-arm64.exe) |
+
+The Mac app is signed by Tekcify Technologies and notarized by Apple, so it opens without a warning. Open the disk image and drag Ballast into Applications. The Windows build is in beta and not code-signed yet, so SmartScreen may ask you to confirm with **More info** then **Run anyway**. The exe runs from wherever you save it; turn on **Start Ballast when I sign in** in Settings if you want it at startup. You can check every file against [SHA256SUMS.txt](https://cdn.tekcify.com/ballast/SHA256SUMS.txt).
+
+There is no Linux version yet.
+
+### Build it yourself
+
+It takes about a minute.
 
 | | Windows | Mac |
 | --- | --- | --- |
@@ -110,6 +124,10 @@ BALLAST_DIAGNOSTIC=scan /Applications/Ballast.app/Contents/MacOS/Ballast
 ```
 
 ## FAQ
+
+### What's the difference between memory, CPU and storage?
+
+Memory (RAM) is what open apps are holding right now; when it fills up, your computer slows down. CPU is how hard the processor is working at this moment. Storage is your disk, where files and caches stay until something deletes them. Ballast shows all three: quitting or restarting a heavy app gives memory and CPU back, and clearing caches gives disk space back.
 
 ### Why is my computer slow when it has plenty of RAM?
 
