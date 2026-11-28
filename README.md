@@ -1,11 +1,24 @@
+<div align="center">
+
+<a href="https://ballast.tekcify.com"><img src="assets/logo.png" width="76" alt="Ballast app icon" /></a>
+
 # Ballast
+
+**A free, open-source RAM monitor and developer cache cleaner for macOS and Windows.**
+
+[Website](https://ballast.tekcify.com) · [Install](#install) · [What you get](#what-you-get) · [FAQ](#faq) · [Contributing](#contributing)
 
 [![CI](https://github.com/tekcify/ballast/actions/workflows/ci.yml/badge.svg)](https://github.com/tekcify/ballast/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-lightgrey.svg)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-lightgrey.svg)
+[![Website](https://img.shields.io/badge/website-ballast.tekcify.com-0e0f12.svg)](https://ballast.tekcify.com)
 
-A small app for Windows and Mac that shows where your memory goes and clears the caches you can safely lose.
+<a href="https://ballast.tekcify.com"><img src="assets/preview.png" width="860" alt="Ballast RAM monitor for Mac and Windows: see where your memory goes, and get it back" /></a>
+
+</div>
+
+Ballast lives in your Mac menu bar or Windows system tray. It shows which apps are using your memory, suggests what to quit when your computer slows down, and frees disk space by clearing caches you can safely lose, like Xcode DerivedData, `node_modules`, npm, Gradle and Homebrew.
 
 <p align="center">
   <img src="assets/memory.png" alt="The Memory tab with a live memory graph, suggestions to quit and the last day of memory pressure" width="45%">
@@ -44,21 +57,21 @@ Quitting asks nicely first: apps get their windows closed so they can save, and 
 
 **Storage.** One scan finds developer caches and ranks them biggest first: npm, pnpm, Yarn, Bun, pip, uv, Go, Cargo, Gradle, Maven, NuGet, Playwright, Xcode, Next.js, Turbo, Vite and more, plus temp files and the Recycle Bin or Trash. **Smart pick** ticks the safe ones for you.
 
-On the Mac, **Open manager** gives the scan a window of its own. Results are sorted into caches, build output, dependencies, simulators and emulators, AI tool files, app data and your own files. Pick any row to see what clearing it does, when you last used it and the biggest things inside it.
+**Open manager** gives the scan a window of its own. Results are sorted into caches, build output, dependencies, simulators and emulators, AI tool files, app data and your own files. Windows lists Android emulators and system images; simulators are Mac only. Pick any row to see what clearing it does, when you last used it and the biggest things inside it.
 
 <p align="center">
   <img src="assets/storage-window.png" alt="The storage manager window with groups on the left, results in the middle and details for the picked item on the right" width="90%">
 </p>
 
-**On the Mac, a few extras:**
+**A few extras:**
 
-- A live graph of memory over the last 20 minutes, tinted where it got cooked. Put a small version of it in the menu bar if you like.
+- A live graph of memory over the last 20 minutes, tinted where it got cooked. Put a small version of it in the menu bar or the tray icon if you like.
 - **Make room** quits every app Ballast suggests in one go and tells you how much came back.
 - An app that keeps leaking gets **Restart** instead of Quit, so you get the memory back without losing the app.
 - **Last 24 hours** logs every time memory got cooked and which apps were heaviest, so the usual suspect stands out.
 - Right-click any app to restart it, copy its process IDs or tell Ballast to never suggest quitting it.
 - Ballast keeps an hourly record of free disk space and warns you when the disk is on track to fill up within two weeks.
-- `⌘1` `⌘2` `⌘3` switch tabs, `⌘F` filters apps and `⌘R` refreshes or rescans.
+- `⌘1` `⌘2` `⌘3` switch tabs, `⌘F` filters apps and `⌘R` refreshes or rescans. On Windows it's `Ctrl` instead of `⌘`, and `F5` refreshes too.
 
 ## How it keeps your files safe
 
@@ -95,6 +108,32 @@ Mac (Terminal):
 BALLAST_DIAGNOSTIC=1    /Applications/Ballast.app/Contents/MacOS/Ballast
 BALLAST_DIAGNOSTIC=scan /Applications/Ballast.app/Contents/MacOS/Ballast
 ```
+
+## FAQ
+
+### Why is my computer slow when it has plenty of RAM?
+
+Total RAM matters less than what's using it. A browser with dozens of tabs, a few Electron apps and a forgotten dev server can fill memory until the system starts compressing and swapping. Ballast groups each app's helper processes into one row, so you can see the real cost of Chrome, Slack or VS Code and quit the one you aren't using.
+
+### How is Ballast different from Activity Monitor or Task Manager?
+
+Activity Monitor and Task Manager list every process. Ballast groups them by app, suggests what to quit based on size, idle time and steady growth, quits apps gently so they can save, and adds a disk cleanup for developer caches that neither tool offers.
+
+### Is it safe to delete Xcode DerivedData?
+
+Yes. DerivedData is build output that Xcode recreates on the next build, so Ballast marks it Safe. The same goes for the npm, Yarn, Bun, pip, uv, Go, Homebrew and CocoaPods caches.
+
+### How do I find which node_modules folders are using the most space?
+
+Run a storage scan and open the Dependencies group. Ballast finds `node_modules` folders across your projects and ranks them by size. They're marked Rebuilds, so clearing one moves it to the Recycle Bin or Trash, and you get it back with `npm install`.
+
+### Can it clean Docker, Android emulators or iOS simulators?
+
+Yes, with care. Simulator caches are Safe. iOS simulator runtimes and Android system images can be downloaded again, so they're marked Rebuilds and go to the Trash or Recycle Bin. Android emulators and the Docker disk image hold your apps, images, containers and volumes, so they're marked Careful and never picked for you.
+
+### Is Ballast free?
+
+Yes. It's MIT licensed, needs no account and has no paid tier.
 
 ## Contributing
 
