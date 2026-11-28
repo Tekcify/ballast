@@ -1,6 +1,15 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Ballast.Core;
+
+[JsonConverter(typeof(JsonStringEnumConverter<TrayStyle>))]
+public enum TrayStyle
+{
+    Gauge,
+    Graph,
+    Percent,
+}
 
 public sealed class Settings
 {
@@ -15,8 +24,20 @@ public sealed class Settings
     public bool AutoScanEnabled { get; set; } = true;
     public double AutoScanHours { get; set; } = 24;
     public bool RankStorageBySize { get; set; } = true;
+    public double ActiveProjectDays { get; set; } = 10;
     public bool StartAtLoginDecided { get; set; }
     public DateTime? LastScanAt { get; set; }
+    public TrayStyle TrayStyle { get; set; } = TrayStyle.Gauge;
+    public List<string> IgnoredApps { get; set; } = [];
+
+    public bool IsIgnored(string name) => IgnoredApps.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    public void SetIgnored(string name, bool ignored)
+    {
+        IgnoredApps.RemoveAll(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+        if (ignored) IgnoredApps.Add(name);
+        IgnoredApps.Sort(StringComparer.OrdinalIgnoreCase);
+    }
 
     public ulong PerAppThresholdBytes => (ulong)(PerAppThresholdGB * 1_073_741_824);
     public ulong LowDiskBytes => (ulong)(LowDiskGB * 1_073_741_824);

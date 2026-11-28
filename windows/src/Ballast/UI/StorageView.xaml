@@ -18,6 +18,8 @@
 
         <ui:MeterBar Height="8" Margin="0,10,0,0" Segments="{Binding DiskSegments}" Track="{DynamicResource Track}" />
         <TextBlock Text="{Binding DiskText}" Style="{StaticResource T.Caption}" Margin="0,6,0,0" />
+        <TextBlock Text="{Binding DiskForecastText}" Style="{StaticResource T.Caption}" Foreground="{Binding DiskForecastBrush}" Margin="0,3,0,0"
+                   Visibility="{Binding DiskForecastText, Converter={StaticResource Visible}}" />
 
         <CheckBox Style="{StaticResource C.Switch}" Margin="0,12,0,0" IsChecked="{Binding IncludeDependencies}"
                   IsEnabled="{Binding IsBusy, Converter={x:Static ui:Not.Instance}}">

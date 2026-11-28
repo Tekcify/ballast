@@ -253,7 +253,7 @@ public sealed class StorageInspector : Observable
         {
             if (Item.ProjectRoot is not { } root) return null;
             var name = WinPath.IsInside(root, Probes.Home) ? string.Join("\\", WinPath.RelativeComponents(root, Probes.Home)) : root;
-            var days = (int)StorageViewModel.ActiveProjectDays;
+            var days = (int)_owner.ActiveProjectDays;
             return Item.ProjectActive switch
             {
                 true => $"{name}, worked on in the last {days} days",
@@ -299,6 +299,8 @@ public sealed class StorageInspector : Observable
 
 public sealed class StorageManagerViewModel : Observable, IDisposable
 {
+    public double ActiveProjectDays => _storage.ActiveProjectDays;
+
     private readonly StorageViewModel _storage;
     private StorageGroupRow _selectedGroup;
     private string _query = "";

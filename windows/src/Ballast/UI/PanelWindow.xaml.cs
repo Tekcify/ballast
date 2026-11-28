@@ -26,7 +26,8 @@ public partial class PanelWindow : Window
         SourceInitialized += (_, _) => WindowStyling.Apply(this, noActivate: false);
         Deactivated += (_, _) => HideNow();
         SizeChanged += (_, _) => { if (IsVisible) Place(); };
-        PreviewKeyDown += (_, e) =>
+        PreviewKeyDown += (_, e) => OnShortcut(monitor, e);
+        KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)
             {
@@ -37,6 +38,43 @@ public partial class PanelWindow : Window
     }
 
     public event Action? QuitRequested;
+
+    private void OnShortcut(MonitorViewModel monitor, KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key == Key.F5)
+        {
+            monitor.Refresh.Execute(null);
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        switch (key)
+        {
+            case Key.D1 or Key.NumPad1:
+                ShowPane(Pane.Memory);
+                break;
+            case Key.D2 or Key.NumPad2:
+                ShowPane(Pane.Storage);
+                break;
+            case Key.D3 or Key.NumPad3:
+                ShowPane(Pane.Settings);
+                break;
+            case Key.F:
+                ShowPane(Pane.Memory);
+                Dispatcher.BeginInvoke(_memory.FocusFilter, System.Windows.Threading.DispatcherPriority.Input);
+                break;
+            case Key.R when CurrentPane == Pane.Storage:
+                if (monitor.Storage.Scan.CanExecute(null)) monitor.Storage.Scan.Execute(null);
+                break;
+            case Key.R:
+                monitor.Refresh.Execute(null);
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+    }
 
     public Pane CurrentPane { get; private set; }
 

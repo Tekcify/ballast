@@ -1,8 +1,11 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Reflection;
 using Ballast.Platform;
 
 namespace Ballast.UI;
+
+public sealed record IgnoredItem(string Name, Command Remove);
 
 public sealed class SettingsViewModel : Observable
 {
@@ -17,7 +20,59 @@ public sealed class SettingsViewModel : Observable
             Directory.CreateDirectory(Probes.DataFolder);
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Probes.DataFolder}\"") { UseShellExecute = true });
         });
+        monitor.WinsChanged += () =>
+        {
+            Raise(nameof(HasWins));
+            Raise(nameof(WinsText));
+            Raise(nameof(WinsSinceText));
+        };
+        IgnoredChanged();
     }
+
+    public ObservableCollection<IgnoredItem> Ignored { get; } = [];
+
+    public bool HasIgnored => Ignored.Count > 0;
+
+    public void IgnoredChanged()
+    {
+        Ignored.Clear();
+        foreach (var name in S.IgnoredApps)
+        {
+            Ignored.Add(new IgnoredItem(name, new Command(() => _monitor.SetIgnored(name, false))));
+        }
+        Raise(nameof(HasIgnored));
+    }
+
+    public string TrayStyleName
+    {
+        get => S.TrayStyle.ToString();
+        set
+        {
+            if (!Enum.TryParse<TrayStyle>(value, out var style) || style == S.TrayStyle) return;
+            S.TrayStyle = style;
+            Save();
+            _monitor.RedrawTray();
+            Raise();
+        }
+    }
+
+    public bool HasWins => !_monitor.Wins.IsEmpty;
+
+    public string WinsText
+    {
+        get
+        {
+            var w = _monitor.Wins;
+            var parts = new List<string>();
+            if (w.Quits > 0) parts.Add($"{Fmt.Bytes(w.MemoryBytes)} of memory from {Fmt.Plural(w.Quits, "quit")}");
+            if (w.Cleans > 0) parts.Add($"{Fmt.Bytes(w.DiskBytes)} of disk from {Fmt.Plural(w.Cleans, "cleanup")}");
+            return parts.Count == 0 ? "" : string.Join(", ", parts) + ".";
+        }
+    }
+
+    public string WinsSinceText => _monitor.Wins.Since is { } since
+        ? $"Counting since {since.ToLocalTime():d MMM yyyy}."
+        : "";
 
     public static string SettingsPath => Path.Combine(Probes.DataFolder, "settings.json");
 
@@ -81,6 +136,12 @@ public sealed class SettingsViewModel : Observable
     {
         get => S.IdleMinutes;
         set { S.IdleMinutes = value; Save(); Raise(); }
+    }
+
+    public double ActiveProjectDays
+    {
+        get => S.ActiveProjectDays;
+        set { S.ActiveProjectDays = value; Save(); Raise(); }
     }
 
     public bool AutoScanEnabled

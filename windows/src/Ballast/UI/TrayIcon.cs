@@ -9,7 +9,7 @@ public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
     private readonly MonitorViewModel _monitor;
-    private (int Percent, Pressure Pressure, bool Light) _drawn = (-1, Pressure.Normal, false);
+    private (int Percent, Pressure Pressure, bool Light, TrayStyle Style, int Points) _drawn = (-1, Pressure.Normal, false, TrayStyle.Gauge, 0);
 
     public TrayIcon(MonitorViewModel monitor)
     {
@@ -41,12 +41,20 @@ public sealed class TrayIcon : IDisposable
         var tip = _monitor.Tooltip;
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;
 
-        var state = ((int)Math.Round(_monitor.UsedFraction * 100), _monitor.Pressure, Theme.TaskbarIsLight);
+        var style = _monitor.Settings.TrayStyle;
+        var points = _monitor.History.Points;
+        var stamp = style == TrayStyle.Graph && points.Count > 0 ? (int)(points[^1].At.Ticks % int.MaxValue) : 0;
+        var state = ((int)Math.Round(_monitor.UsedFraction * 100), _monitor.Pressure, Theme.TaskbarIsLight, style, stamp);
         if (state == _drawn) return;
         _drawn = state;
 
-        var size = Forms.SystemInformation.SmallIconSize.Width;
-        using var bitmap = Draw(Math.Max(size, 16), _monitor.UsedFraction, _monitor.Pressure, state.Item3);
+        var size = Math.Max(Forms.SystemInformation.SmallIconSize.Width, 16);
+        using var bitmap = style switch
+        {
+            TrayStyle.Graph when points.Count >= 2 => DrawGraph(size, _monitor.History.Recent(GraphBars), _monitor.Pressure, state.Item3),
+            TrayStyle.Percent when _monitor.HasMemory => DrawPercent(size, _monitor.UsedFraction, _monitor.Pressure, state.Item3),
+            _ => Draw(size, _monitor.UsedFraction, _monitor.Pressure, state.Item3),
+        };
         var handle = bitmap.GetHicon();
         var previous = _icon.Icon;
         using (var icon = Icon.FromHandle(handle))
@@ -88,6 +96,58 @@ public sealed class TrayIcon : IDisposable
         {
             g.FillPath(brush, path);
         }
+        return bitmap;
+    }
+
+    private const int GraphBars = 8;
+
+    private static Color Ink(bool lightTaskbar) =>
+        lightTaskbar ? Color.FromArgb(255, 28, 28, 30) : Color.FromArgb(255, 245, 245, 247);
+
+    private static Color Tint(Pressure pressure, Color ink) => pressure switch
+    {
+        Pressure.Critical => Color.FromArgb(255, 226, 92, 80),
+        Pressure.Warning => Color.FromArgb(255, 232, 145, 60),
+        _ => ink,
+    };
+
+    private static Bitmap DrawGraph(int size, IReadOnlyList<HistoryPoint> points, Pressure pressure, bool lightTaskbar)
+    {
+        var bitmap = new Bitmap(size, size);
+        using var g = Graphics.FromImage(bitmap);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(Color.Transparent);
+
+        var color = Tint(pressure, Ink(lightTaskbar));
+        var (lower, upper) = MemoryHistory.Range(points);
+        var slot = size / (float)GraphBars;
+        var width = Math.Max(slot * 0.62f, 1);
+        var offset = GraphBars - points.Count;
+        for (var i = 0; i < GraphBars; i++)
+        {
+            var x = i * slot + (slot - width) / 2;
+            var present = i >= offset;
+            var fraction = present ? Math.Clamp((points[i - offset].UsedFraction - lower) / (upper - lower), 0, 1) : 0;
+            var height = present ? Math.Max(size * 0.2f, (size - 2) * (float)fraction) : 1;
+            using var brush = new SolidBrush(present ? color : Color.FromArgb(64, color));
+            using var path = Rounded(new RectangleF(x, size - 1 - height, width, height), width / 2);
+            g.FillPath(brush, path);
+        }
+        return bitmap;
+    }
+
+    private static Bitmap DrawPercent(int size, double fraction, Pressure pressure, bool lightTaskbar)
+    {
+        var bitmap = new Bitmap(size, size);
+        using var g = Graphics.FromImage(bitmap);
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        g.Clear(Color.Transparent);
+
+        var value = Math.Clamp((int)Math.Round(fraction * 100), 0, 99).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        using var font = new Font("Segoe UI", size * 0.62f, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
+        using var brush = new SolidBrush(Tint(pressure, Ink(lightTaskbar)));
+        using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString(value, font, brush, new RectangleF(-1, 0, size + 2, size), format);
         return bitmap;
     }
 

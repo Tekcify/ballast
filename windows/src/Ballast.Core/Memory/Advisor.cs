@@ -8,6 +8,7 @@ public sealed record AdvisorInput
     public GrowthTracker Growth { get; init; } = new();
     public IReadOnlyDictionary<string, DateTime> LastActive { get; init; } = new Dictionary<string, DateTime>();
     public ulong? ReclaimableStorage { get; init; }
+    public DiskForecast? DiskForecast { get; init; }
 }
 
 public static class Advisor
@@ -62,16 +63,35 @@ public static class Advisor
                 IsSystemWide = true,
             };
         }
+
+        var lowDisk = input.Disk is { } d && d.AvailableBytes <= settings.LowDiskBytes;
+        if (!lowDisk && input.DiskForecast is { DaysUntilFull: { } days } forecast && days < 14)
+        {
+            var when = days < 1.5 ? "about a day" : $"about {Math.Round(days):0} days";
+            var reclaim = input.ReclaimableStorage;
+            yield return new Advice
+            {
+                Id = "disk-forecast",
+                Headline = $"Disk fills up in {when} at this rate",
+                Detail = $"You're losing {Fmt.Bytes(forecast.BytesPerDay)} a day. "
+                    + (reclaim is { } r ? $"A scan found {Fmt.Bytes(r)} you can clear." : "A storage scan shows what can go."),
+                Severity = days < 3 ? Severity.Warning : Severity.Info,
+                Kind = AdviceKind.OpenStorage,
+                ReclaimBytes = reclaim ?? 0,
+                IsSystemWide = true,
+            };
+        }
     }
 
     private static IEnumerable<Advice> ProcessAdvice(AdvisorInput input, Settings settings, DateTime now)
     {
         var pressure = input.Memory.Pressure;
-        var candidates = new List<(AppGroup Group, double Score, List<string> Clauses, bool IsLeak)>();
+        var candidates = new List<(AppGroup Group, double Score, List<string> Clauses, bool IsLeak, bool LivesInside)>();
 
         foreach (var group in input.Groups)
         {
             if (Grouping.IsEssential(group)) continue;
+            if (settings.IsIgnored(group.Name)) continue;
             if (group.MemoryBytes <= 512 * Megabyte) continue;
 
             var growth = input.Growth.GrowthRate(group.Id);
@@ -133,28 +153,35 @@ public static class Advisor
                 clauses.Add("it runs as a Windows service, so stop it from the Services app if you don't need it");
             }
 
-            if (Grouping.HoldsLiveState.Contains(group.ProcessName))
+            var livesInside = Grouping.HoldsLiveState.Contains(group.ProcessName);
+            if (livesInside)
             {
                 score *= 0.5;
                 clauses.Add("it holds live state, so shut it down from inside instead of force quitting");
             }
 
-            candidates.Add((group, score, clauses, isLeak));
+            candidates.Add((group, score, clauses, isLeak, livesInside));
         }
 
         return candidates
             .OrderByDescending(c => c.Score)
             .Take(3)
-            .Select(c => new Advice
+            .Select(c =>
             {
-                Id = "quit:" + c.Group.Id,
-                Headline = c.IsLeak ? $"{c.Group.Name} keeps growing, kinda sus" : $"{c.Group.Name} is hogging RAM",
-                Detail = Sentence(c.Clauses) + (c.IsLeak ? ". Restart it and you get that memory back." : "."),
-                Severity = c.IsLeak || pressure > Pressure.Normal ? Severity.Warning : Severity.Info,
-                Kind = c.Group.CanQuit ? AdviceKind.Quit : AdviceKind.None,
-                QuitName = c.Group.Name,
-                QuitProcesses = c.Group.Processes,
-                ReclaimBytes = c.Group.MemoryBytes,
+                var canRestart = c.IsLeak && c.Group.IsRunningApp && !c.LivesInside && c.Group.CanQuit;
+                return new Advice
+                {
+                    Id = "quit:" + c.Group.Id,
+                    Headline = c.IsLeak ? $"{c.Group.Name} keeps growing, kinda sus" : $"{c.Group.Name} is hogging RAM",
+                    Detail = Sentence(c.Clauses) + (c.IsLeak ? ". Restart it and you get that memory back." : "."),
+                    Severity = c.IsLeak || pressure > Pressure.Normal ? Severity.Warning : Severity.Info,
+                    Kind = !c.Group.CanQuit ? AdviceKind.None : canRestart ? AdviceKind.Restart : AdviceKind.Quit,
+                    QuitName = c.Group.Name,
+                    QuitProcesses = c.Group.Processes,
+                    RestartPath = canRestart ? c.Group.ExecutablePath : null,
+                    ReclaimBytes = c.Group.MemoryBytes,
+                    HoldsLiveState = c.LivesInside,
+                };
             })
             .ToArray();
     }

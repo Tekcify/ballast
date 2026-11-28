@@ -47,6 +47,17 @@
             </StackPanel>
         </Border>
 
+        <TextBlock Text="A project counts as active for" Style="{StaticResource Label}" />
+        <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal">
+                <RadioButton Style="{StaticResource R.Segment}" GroupName="Active" Content="5 days" IsChecked="{Binding ActiveProjectDays, Converter={StaticResource Equals}, ConverterParameter=5}" />
+                <RadioButton Style="{StaticResource R.Segment}" GroupName="Active" Content="10 days" IsChecked="{Binding ActiveProjectDays, Converter={StaticResource Equals}, ConverterParameter=10}" />
+                <RadioButton Style="{StaticResource R.Segment}" GroupName="Active" Content="30 days" IsChecked="{Binding ActiveProjectDays, Converter={StaticResource Equals}, ConverterParameter=30}" />
+            </StackPanel>
+        </Border>
+        <TextBlock Text="Smart pick leaves build output and node_modules alone in projects you worked on within this window."
+                   Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,6,0,0" />
+
         <TextBlock Text="Check memory every" Style="{StaticResource Label}" />
         <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left">
             <StackPanel Orientation="Horizontal">
@@ -55,6 +66,41 @@
                 <RadioButton Style="{StaticResource R.Segment}" GroupName="Refresh" Content="10 sec" IsChecked="{Binding RefreshSeconds, Converter={StaticResource Equals}, ConverterParameter=10}" />
             </StackPanel>
         </Border>
+
+        <TextBlock Text="Tray icon shows" Style="{StaticResource Label}" />
+        <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal">
+                <RadioButton Style="{StaticResource R.Segment}" GroupName="Tray" Content="Gauge" IsChecked="{Binding TrayStyleName, Converter={StaticResource Equals}, ConverterParameter=Gauge}" />
+                <RadioButton Style="{StaticResource R.Segment}" GroupName="Tray" Content="Graph" IsChecked="{Binding TrayStyleName, Converter={StaticResource Equals}, ConverterParameter=Graph}" />
+                <RadioButton Style="{StaticResource R.Segment}" GroupName="Tray" Content="Percent" IsChecked="{Binding TrayStyleName, Converter={StaticResource Equals}, ConverterParameter=Percent}" />
+            </StackPanel>
+        </Border>
+        <TextBlock Text="The graph draws the last 8 readings, newest on the right." Style="{StaticResource T.Caption}" Margin="0,6,0,0" />
+
+        <Border Style="{StaticResource Hairline}" Margin="0,16,0,12" />
+        <TextBlock Text="NEVER SUGGEST" Style="{StaticResource T.Section}" />
+        <TextBlock Text="Right-click an app in Memory and pick Never suggest quitting. It still shows in the list."
+                   Style="{StaticResource T.Body}" Margin="0,6,0,0"
+                   Visibility="{Binding HasIgnored, Converter={StaticResource Hidden}}" />
+        <ItemsControl ItemsSource="{Binding Ignored}" Focusable="False" Margin="0,6,0,0">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="0,2">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource B.Quiet}" Content="Remove" Command="{Binding Remove}"
+                                AutomationProperties.Name="{Binding Name, StringFormat=Suggest quitting {0} again}" />
+                        <TextBlock Text="{Binding Name}" FontSize="12.5" Foreground="{DynamicResource Ink}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <StackPanel Visibility="{Binding HasWins, Converter={StaticResource Visible}}">
+            <Border Style="{StaticResource Hairline}" Margin="0,16,0,12" />
+            <TextBlock Text="FREED SO FAR" Style="{StaticResource T.Section}" />
+            <TextBlock Text="{Binding WinsText}" FontSize="12.5" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,6,0,0" />
+            <TextBlock Text="{Binding WinsSinceText}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        </StackPanel>
 
         <Border Style="{StaticResource Hairline}" Margin="0,16,0,12" />
         <DockPanel LastChildFill="False">

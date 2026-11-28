@@ -50,7 +50,8 @@ internal static class Diagnostics
 
     private static async Task Snapshot(StringBuilder o)
     {
-        var monitor = new MonitorViewModel(new Settings());
+        var scratch = Path.Combine(Path.GetTempPath(), "ballast-diagnostic-" + Guid.NewGuid().ToString("N"));
+        var monitor = new MonitorViewModel(new Settings(), new Ledger(scratch));
         await monitor.SampleAsync();
         await Task.Delay(1500);
         await monitor.SampleAsync();
@@ -60,6 +61,8 @@ internal static class Diagnostics
         o.AppendLine($"         apps {Fmt.Bytes(m.AppBytes)}, kernel {Fmt.Bytes(m.KernelBytes)}, compressed {Fmt.Bytes(m.CompressedBytes)}, cached {Fmt.Bytes(m.CachedBytes)}");
         o.AppendLine($"Commit   {Fmt.Bytes(m.CommitBytes)} of {Fmt.Bytes(m.CommitLimitBytes)} ({Fmt.Percent(m.CommitFraction)}), low memory signal {(m.LowMemorySignaled ? "on" : "off")}");
         if (monitor.Disk is { } d) o.AppendLine($"Disk     {Fmt.Bytes(d.AvailableBytes)} free of {Fmt.Bytes(d.TotalBytes)}");
+        o.AppendLine($"History  {monitor.History.Points.Count} points over {Fmt.Duration(monitor.History.Span)}, journal {monitor.Journal.Episodes.Count} episodes");
+        o.AppendLine($"Vitals   {string.Join(", ", monitor.Vitals.Select(v => $"{v.Label} {v.Value}"))}");
         o.AppendLine();
         o.AppendLine("Top apps");
         foreach (var g in monitor.AllGroups.Take(12))
@@ -157,7 +160,8 @@ internal static class Diagnostics
 
     private static async Task HeadsUp(StringBuilder o)
     {
-        var monitor = new MonitorViewModel(new Settings());
+        var scratch = Path.Combine(Path.GetTempPath(), "ballast-diagnostic-" + Guid.NewGuid().ToString("N"));
+        var monitor = new MonitorViewModel(new Settings(), new Ledger(scratch));
         monitor.FakePressure(Pressure.Warning);
         await monitor.SampleAsync();
         var window = new HeadsUpWindow(monitor);

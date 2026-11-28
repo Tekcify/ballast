@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -15,15 +16,26 @@ public enum Pane
     Settings,
 }
 
+public enum ToastTone
+{
+    Neutral,
+    Good,
+    Bad,
+}
+
 public sealed record LegendItem(Brush Brush, string Label, string Value);
+
+public sealed record Vital(string Label, string Value, Brush Brush);
 
 public sealed class AdviceItem : Observable
 {
+    private readonly MonitorViewModel _monitor;
     private Advice _advice = null!;
 
-    public AdviceItem(Advice advice, Action<Advice> act)
+    public AdviceItem(Advice advice, MonitorViewModel monitor)
     {
-        Act = new Command(() => act(_advice));
+        _monitor = monitor;
+        Act = new Command(() => monitor.Act(_advice));
         Update(advice);
     }
 
@@ -32,8 +44,23 @@ public sealed class AdviceItem : Observable
     public string Detail => _advice.Detail;
     public Brush SeverityBrush => Palette.Severity(_advice.Severity);
     public bool HasAction => _advice.Kind != AdviceKind.None;
-    public string ActionText => _advice.Kind == AdviceKind.OpenStorage ? "Storage" : "Quit";
-    public Brush ActionBrush => _advice.Kind == AdviceKind.OpenStorage ? Palette.AppMemory : Palette.Critical;
+    public bool IsBusy => _advice.QuitName is { } name && _monitor.IsBusy(name);
+    public bool ShowAction => HasAction && !IsBusy;
+
+    public string ActionText => _advice.Kind switch
+    {
+        AdviceKind.OpenStorage => "Storage",
+        AdviceKind.Restart => "Restart",
+        _ => "Quit",
+    };
+
+    public Brush ActionBrush => _advice.Kind switch
+    {
+        AdviceKind.OpenStorage => Palette.AppMemory,
+        AdviceKind.Restart => Palette.Warning,
+        _ => Palette.Critical,
+    };
+
     public Brush ActionFill => Palette.Tint((SolidColorBrush)ActionBrush, 0x24);
     public Command Act { get; }
 
@@ -42,28 +69,54 @@ public sealed class AdviceItem : Observable
         _advice = advice;
         Raise(string.Empty);
     }
+
+    public void Refresh() => Raise(string.Empty);
 }
 
 public sealed class GroupItem : Observable
 {
+    private readonly MonitorViewModel _monitor;
     private AppGroup _group = null!;
+    private double _share;
 
-    public GroupItem(AppGroup group, Action<AppGroup> quit)
+    public GroupItem(AppGroup group, double share, MonitorViewModel monitor)
     {
-        Quit = new Command(() => quit(_group));
-        Update(group);
+        _monitor = monitor;
+        Quit = new Command(() => _ = monitor.QuitAsync(_group.Name, _group.Processes), _ => CanQuit);
+        Restart = new Command(() => _ = monitor.RestartAsync(_group.Name, _group.Processes, _group.ExecutablePath!), _ => CanRestart && !IsBusy);
+        ToggleIgnored = new Command(() => monitor.SetIgnored(_group.Name, !IsIgnored));
+        OpenLocation = new Command(() => SystemShell.Reveal(_group.ExecutablePath!), _ => _group.ExecutablePath is not null);
+        CopyIds = new Command(() => SystemShell.Copy(string.Join(" ", _group.Pids)));
+        Update(group, share);
     }
 
     public string Id => _group.Id;
     public string Name => _group.Name;
     public ImageSource? Icon => IconCache.For(_group.ExecutablePath);
-    public bool CanQuit => _group.CanQuit;
+    public bool CanQuit => _group.CanQuit && !IsBusy;
+    public bool CanRestart => _group.CanQuit && _group.IsRunningApp && _group.ExecutablePath is not null
+        && !Grouping.HoldsLiveState.Contains(_group.ProcessName);
     public bool IsSystem => Grouping.IsEssential(_group);
+    public bool IsBusy => _monitor.IsBusy(_group.Name);
+    public bool IsIgnored => _monitor.Settings.IsIgnored(_group.Name);
+    public string IgnoreText => IsIgnored ? "Suggest quitting again" : "Never suggest quitting";
     public string MemoryText => Fmt.Bytes(_group.MemoryBytes);
+    public double Share => _share;
+    public IReadOnlyList<MeterSegment> ShareSegments => [new(Palette.Tint(Palette.AppMemory, 0xB0), _share)];
     public bool ShowCpu => _group.CpuPercent >= 15;
     public string CpuText => $"{_group.CpuPercent:0}% CPU";
     public Brush CpuBrush => _group.CpuPercent >= 90 ? Palette.Warning : Palette.Neutral;
+    public string QuitLabel => $"Quit {_group.Name}";
+    public string RestartLabel => $"Restart {_group.Name}";
+    public bool HasLocation => _group.ExecutablePath is not null;
     public Command Quit { get; }
+    public Command Restart { get; }
+    public Command ToggleIgnored { get; }
+    public Command OpenLocation { get; }
+    public Command CopyIds { get; }
+
+    public string? GrowthText =>
+        _monitor.GrowthRate(_group.Id) is { } rate && rate * 60 >= 20 * 1_048_576 ? $"+{Fmt.Rate(rate)}" : null;
 
     public string? Subtitle
     {
@@ -72,16 +125,22 @@ public sealed class GroupItem : Observable
             var parts = new List<string>();
             if (_group.ProcessCount > 1) parts.Add(Fmt.Plural(_group.ProcessCount, "process", "processes"));
             if (_group.IsApproximate) parts.Add("working set");
+            if (IsIgnored) parts.Add("never suggested");
             return parts.Count == 0 ? null : string.Join(" · ", parts);
         }
     }
 
-    public void Update(AppGroup group)
+    public void Update(AppGroup group, double share)
     {
         _group = group;
+        _share = share;
         Raise(string.Empty);
     }
+
+    public void Refresh() => Raise(string.Empty);
 }
+
+public sealed record EpisodeItem(DateTime Start, string TimeText, string DurationText, string PeakText, Brush PeakBrush, string CulpritsText);
 
 public static class IconCache
 {
@@ -110,35 +169,114 @@ public static class IconCache
     }
 }
 
+public static class SystemShell
+{
+    public static void Reveal(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+        }
+    }
+
+    public static void Copy(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+        }
+    }
+
+    public static bool Launch(string path)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(path)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = Path.GetDirectoryName(path) ?? "",
+            });
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
+        {
+            return false;
+        }
+    }
+}
+
 public sealed class MonitorViewModel : Observable
 {
     private const ulong ListFloor = 50UL << 20;
+    private const int TopCount = 10;
 
     private readonly ProcessSampler _sampler = new();
     private readonly GrowthTracker _growth = new();
     private readonly Dictionary<string, DateTime> _lastActive = [];
     private readonly HeadsUpPolicy _policy = new();
     private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer _toastTimer;
+    private readonly Ledger _ledger;
+    private readonly MemoryHistory _history = new();
+    private readonly PressureJournal _journal;
+    private readonly DiskHistory _diskHistory;
+    private readonly HashSet<string> _busy = new(StringComparer.OrdinalIgnoreCase);
     private bool _sampling;
+    private DateTime _journalSavedAt = DateTime.MinValue;
 
     private MemorySample? _memory;
     private DiskSample? _disk;
     private IReadOnlyList<AppGroup> _groups = [];
     private IReadOnlyList<MeterSegment> _segments = [];
     private IReadOnlyList<LegendItem> _legend = [];
+    private IReadOnlyList<Vital> _vitals = [];
+    private IReadOnlyList<Advice> _advice = [];
     private string _lastSampledText = "";
-    private string? _quitStatus;
     private Pressure? _pressureOverride;
+    private Wins _wins;
+    private string? _toast;
+    private ToastTone _toastTone;
+    private bool _makingRoom;
+    private bool _confirmingRoom;
+    private bool _logExpanded;
+    private bool _showAll;
+    private string _query = "";
+    private int _listedCount;
 
-    public MonitorViewModel(Settings settings)
+    public MonitorViewModel(Settings settings, Ledger? ledger = null)
     {
         Settings = settings;
         Grouping.WindowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        _ledger = ledger ?? new Ledger(Probes.DataFolder);
+        _journal = _ledger.Journal();
+        _journal.CloseDangling();
+        _diskHistory = _ledger.DiskHistory();
+        _wins = _ledger.Wins();
         Storage = new StorageViewModel(this);
         Preferences = new SettingsViewModel(this);
         _policy.Cooldown = TimeSpan.FromMinutes(settings.CooldownMinutes);
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Max(settings.RefreshSeconds, 1)) };
         _timer.Tick += async (_, _) => await SampleAsync();
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _toastTimer.Tick += (_, _) => DismissToast();
+
+        MakeRoom = new Command(() => ConfirmingRoom = true, _ => CanMakeRoom);
+        ConfirmRoom = new Command(() => _ = MakeRoomAsync());
+        CancelRoom = new Command(() => ConfirmingRoom = false);
+        CloseToast = new Command(DismissToast);
+        ToggleLog = new Command(() => LogExpanded = !LogExpanded);
+        ToggleShowAll = new Command(() =>
+        {
+            _showAll = !_showAll;
+            SyncGroups();
+        });
+        Refresh = new Command(() => _ = SampleAsync());
     }
 
     public Settings Settings { get; }
@@ -147,16 +285,30 @@ public sealed class MonitorViewModel : Observable
 
     public ObservableCollection<AdviceItem> Advice { get; } = [];
     public ObservableCollection<GroupItem> Groups { get; } = [];
+    public ObservableCollection<EpisodeItem> Episodes { get; } = [];
+
+    public Command MakeRoom { get; }
+    public Command ConfirmRoom { get; }
+    public Command CancelRoom { get; }
+    public Command CloseToast { get; }
+    public Command ToggleLog { get; }
+    public Command ToggleShowAll { get; }
+    public Command Refresh { get; }
 
     public event Action<Pane>? OpenPaneRequested;
     public event Action<HeadsUpDecision>? HeadsUpRequested;
     public event Action? Sampled;
+    public event Action? WinsChanged;
+    public event Action? TrayChanged;
 
     public Func<bool> IsHeadsUpVisible { get; set; } = () => false;
 
     public MemorySample? Memory => _memory;
     public DiskSample? Disk => _disk;
     public IReadOnlyList<AppGroup> AllGroups => _groups;
+    public MemoryHistory History => _history;
+    public PressureJournal Journal => _journal;
+    public Wins Wins => _wins;
     public Pressure Pressure => _pressureOverride ?? _memory?.Pressure ?? Pressure.Normal;
     public string PressureLabel => Pressure.Label();
     public Brush PressureBrush => Palette.Pressure(Pressure);
@@ -164,19 +316,116 @@ public sealed class MonitorViewModel : Observable
     public bool HasMemory => _memory is not null;
     public string UsedText => _memory is null ? "" : Fmt.Bytes(_memory.UsedBytes);
     public string OfText => _memory is null ? "" : $"of {Fmt.Bytes(_memory.TotalBytes)} in use";
-    public string CommitText => _memory is null ? "" : $"Committed {Fmt.Bytes(_memory.CommitBytes)} of {Fmt.Bytes(_memory.CommitLimitBytes)}";
     public IReadOnlyList<MeterSegment> Segments => _segments;
     public IReadOnlyList<LegendItem> Legend => _legend;
+    public IReadOnlyList<Vital> Vitals => _vitals;
     public bool HasAdvice => Advice.Count > 0;
-    public string ListedText => $"{Groups.Count} over 50 MB";
     public string LastSampledText => _lastSampledText;
     public double UsedFraction => _memory?.UsedFraction ?? 0;
 
-    public string? QuitStatus
+    public IReadOnlyList<HistoryPoint> ChartPoints => _history.Points.ToArray();
+    public bool IsChartable => _history.IsChartable;
+    public string ChartSpanText => $"Last {Fmt.Duration(_history.Span)}";
+
+    public string ChartPeakText => _history.Peak is { } peak
+        ? $"Peak {Fmt.Percent(peak.UsedFraction)} at {peak.At.ToLocalTime():t}"
+        : "";
+
+    public DiskForecast? DiskForecast => _diskHistory.Forecast(DateTime.UtcNow, floor: 2UL << 30);
+    public string? DiskForecastText => DiskForecast is { } f ? ForecastText.Line(f) : null;
+
+    public Brush DiskForecastBrush => DiskForecast?.DaysUntilFull switch
     {
-        get => _quitStatus;
-        private set => Set(ref _quitStatus, value);
+        < 7 => Palette.Critical,
+        < 21 => Palette.Warning,
+        _ => Palette.Neutral,
+    };
+
+    public string? Toast
+    {
+        get => _toast;
+        private set => Set(ref _toast, value);
     }
+
+    public Brush ToastBrush => _toastTone switch
+    {
+        ToastTone.Good => Palette.Positive,
+        ToastTone.Bad => Palette.Critical,
+        _ => Palette.AppMemory,
+    };
+
+    public Brush ToastFill => Palette.Tint((SolidColorBrush)ToastBrush, 0x1F);
+
+    public IReadOnlyList<Advice> RoomTargets => _advice.Where(a => a.IsAppTarget && !a.HoldsLiveState).ToArray();
+    public ulong RoomBytes => RoomTargets.Aggregate(0UL, (sum, a) => sum + a.ReclaimBytes);
+    public bool CanMakeRoom => RoomTargets.Count >= 2 && !_makingRoom;
+    public bool ShowMakeRoom => CanMakeRoom || _makingRoom;
+    public string MakeRoomText => _makingRoom ? "Making room…" : $"Make room · {Fmt.Bytes(RoomBytes)}";
+
+    public string ConfirmRoomText =>
+        $"Quit {ListOf(RoomTargets.Select(a => a.QuitName!).ToList())}? Anything unsaved in them could be lost.";
+
+    public string ConfirmRoomButton => $"Quit {Fmt.Plural(RoomTargets.Count, "app")}";
+
+    public bool ConfirmingRoom
+    {
+        get => _confirmingRoom && CanMakeRoom;
+        private set
+        {
+            _confirmingRoom = value;
+            Raise();
+        }
+    }
+
+    public bool LogExpanded
+    {
+        get => _logExpanded;
+        private set
+        {
+            _logExpanded = value;
+            Raise();
+            Raise(nameof(LogChevron));
+        }
+    }
+
+    public string LogChevron => _logExpanded ? "" : "";
+
+    public PressureSummary? RecentPressure => _journal.Summary(DateTime.UtcNow.AddDays(-1), DateTime.UtcNow);
+    public bool HasRecentPressure => RecentPressure is not null;
+
+    public string RecentPressureText
+    {
+        get
+        {
+            if (RecentPressure is not { } s) return "";
+            var times = s.Count == 1 ? "Once" : $"{s.Count} times";
+            var line = $"{times}, {Fmt.Duration(s.Total)} in total";
+            if (s.Critical > 0) line += $", {s.Critical} fully cooked";
+            line += ".";
+            if (s.UsualSuspect is { } who)
+                line += s.Count == 1 ? $" {who} was the biggest." : $" {who} was the biggest in {s.SuspectCount}.";
+            return line;
+        }
+    }
+
+    public string Query
+    {
+        get => _query;
+        set
+        {
+            if (!Set(ref _query, value ?? "")) return;
+            SyncGroups();
+        }
+    }
+
+    public bool ShowAllVisible => string.IsNullOrWhiteSpace(_query) && _listedCount > TopCount;
+    public string ShowAllText => _showAll ? "Show top 10" : $"Show all {_listedCount} over 50 MB";
+    public bool NoMatches => !string.IsNullOrWhiteSpace(_query) && Groups.Count == 0;
+    public string NoMatchesText => $"Nothing over 50 MB matches \"{_query.Trim()}\".";
+
+    public string ListedText => string.IsNullOrWhiteSpace(_query)
+        ? $"{_listedCount} over 50 MB"
+        : $"{Groups.Count} of {_listedCount}";
 
     public string Tooltip => _memory is null
         ? "Ballast"
@@ -201,6 +450,45 @@ public sealed class MonitorViewModel : Observable
     public void Snooze(TimeSpan duration) => _policy.Snooze(duration, DateTime.UtcNow);
 
     public void HeadsUpDismissed() => _policy.Dismissed(Pressure, DateTime.UtcNow);
+
+    public bool IsBusy(string name) => _busy.Contains(name);
+
+    public void RedrawTray() => TrayChanged?.Invoke();
+
+    public double? GrowthRate(string groupId) => _growth.GrowthRate(groupId);
+
+    public void ShowToast(string message, ToastTone tone = ToastTone.Neutral)
+    {
+        _toastTone = tone;
+        Toast = message;
+        Raise(nameof(ToastBrush));
+        Raise(nameof(ToastFill));
+        _toastTimer.Stop();
+        _toastTimer.Start();
+    }
+
+    public void DismissToast()
+    {
+        _toastTimer.Stop();
+        Toast = null;
+    }
+
+    public void AddCleanWin(ulong deletedBytes)
+    {
+        _wins = _wins.AddClean(deletedBytes, DateTime.UtcNow);
+        _ledger.Save(_wins);
+        WinsChanged?.Invoke();
+    }
+
+    public void SetIgnored(string name, bool ignored)
+    {
+        Settings.SetIgnored(name, ignored);
+        Preferences.Save();
+        Preferences.IgnoredChanged();
+        if (ignored) ShowToast($"Won't suggest quitting {name} again. Undo in Settings.");
+        RebuildAdvice(DateTime.UtcNow);
+        SyncGroups();
+    }
 
     public async Task SampleAsync()
     {
@@ -236,6 +524,8 @@ public sealed class MonitorViewModel : Observable
 
         if (memory is not null)
         {
+            RecordTimeline(memory, disk, groups, now);
+
             var total = (double)Math.Max(memory.TotalBytes, 1);
             _segments =
             [
@@ -251,26 +541,13 @@ public sealed class MonitorViewModel : Observable
                 new(Palette.Compressed, "Compressed", Fmt.Bytes(memory.CompressedBytes)),
                 new(Palette.Cached, "Cached", Fmt.Bytes(memory.VisibleCachedBytes)),
             ];
-
-            var effective = _pressureOverride is { } forced
-                ? memory with { AvailableBytes = forced == Pressure.Critical ? memory.TotalBytes / 50 : memory.TotalBytes / 10 }
-                : memory;
-
-            var advice = Advisor.Advise(new AdvisorInput
-            {
-                Memory = effective,
-                Disk = disk,
-                Groups = groups,
-                Growth = _growth,
-                LastActive = _lastActive,
-                ReclaimableStorage = Storage.Reclaimable,
-            }, Settings, now);
-
-            CollectionSync.Sync(Advice, advice, a => a.Id, vm => vm.Id, a => new AdviceItem(a, Act), (vm, a) => vm.Update(a));
+            _vitals = BuildVitals(memory, disk, groups);
+            RebuildAdvice(now);
         }
 
-        var listed = groups.Where(g => g.MemoryBytes >= ListFloor).Take(40).ToList();
-        CollectionSync.Sync(Groups, listed, g => g.Id, vm => vm.Id, g => new GroupItem(g, QuitGroup), (vm, g) => vm.Update(g));
+        SyncGroups();
+        RebuildEpisodes(now);
+        Storage.DiskSampled();
 
         _lastSampledText = DateTime.Now.ToShortTimeString();
         Raise(string.Empty);
@@ -283,12 +560,140 @@ public sealed class MonitorViewModel : Observable
         }
     }
 
-    private void Act(Advice advice)
+    private void RecordTimeline(MemorySample memory, DiskSample? disk, IReadOnlyList<AppGroup> groups, DateTime now)
+    {
+        var cpu = Math.Min(groups.Sum(g => g.CpuPercent), 100);
+        var pressure = Pressure;
+        _history.Record(new HistoryPoint(now, Math.Min(memory.UsedFraction, 1), pressure, memory.CommitFraction, cpu));
+
+        var culprits = groups
+            .Where(g => !Grouping.IsEssential(g))
+            .Take(3)
+            .Select(g => new Culprit(g.Name, g.ExecutablePath, g.MemoryBytes))
+            .ToArray();
+        var changed = _journal.Observe(pressure, memory.UsedFraction, culprits, now);
+        var stale = _journal.Open is not null && now - _journalSavedAt > TimeSpan.FromSeconds(60);
+        if (changed || stale)
+        {
+            _ledger.Save(_journal);
+            _journalSavedAt = now;
+        }
+
+        if (disk is not null && _diskHistory.Record(disk.AvailableBytes, now)) _ledger.Save(_diskHistory);
+    }
+
+    private IReadOnlyList<Vital> BuildVitals(MemorySample memory, DiskSample? disk, IReadOnlyList<AppGroup> groups)
+    {
+        var cpu = Math.Min(groups.Sum(g => g.CpuPercent), 100);
+        var vitals = new List<Vital>
+        {
+            new("CPU", Fmt.Percent(cpu / 100), cpu >= 90 ? Palette.Warning : Palette.Neutral),
+            new("Commit", Fmt.Percent(memory.CommitFraction),
+                memory.CommitFraction >= MemorySample.CriticalCommit ? Palette.Critical
+                : memory.CommitFraction >= MemorySample.WarningCommit ? Palette.Warning : Palette.Neutral),
+        };
+        if (disk is not null)
+        {
+            var low = disk.AvailableBytes <= Settings.LowDiskBytes;
+            vitals.Add(new("Disk", $"{Fmt.Bytes(disk.AvailableBytes)} free", low ? Palette.Warning : Palette.Neutral));
+        }
+        return vitals;
+    }
+
+    private void RebuildAdvice(DateTime now)
+    {
+        if (_memory is not { } memory) return;
+        var effective = _pressureOverride is { } forced
+            ? memory with { AvailableBytes = forced == Pressure.Critical ? memory.TotalBytes / 50 : memory.TotalBytes / 10 }
+            : memory;
+
+        _advice = Advisor.Advise(new AdvisorInput
+        {
+            Memory = effective,
+            Disk = _disk,
+            Groups = _groups,
+            Growth = _growth,
+            LastActive = _lastActive,
+            ReclaimableStorage = Storage.Reclaimable,
+            DiskForecast = DiskForecast,
+        }, Settings, now);
+
+        CollectionSync.Sync(Advice, _advice, a => a.Id, vm => vm.Id, a => new AdviceItem(a, this), (vm, a) => vm.Update(a));
+        RaiseRoom();
+    }
+
+    private void SyncGroups()
+    {
+        var listed = _groups.Where(g => g.MemoryBytes >= ListFloor).ToList();
+        _listedCount = listed.Count;
+        var query = _query.Trim();
+        IEnumerable<AppGroup> shown = listed;
+        if (query.Length > 0)
+        {
+            shown = listed.Where(g =>
+                g.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || g.ProcessName.Contains(query, StringComparison.OrdinalIgnoreCase));
+        }
+        else if (!_showAll)
+        {
+            shown = listed.Take(TopCount);
+        }
+        var rows = shown.Take(80).ToList();
+        var top = (double)Math.Max(listed.Count > 0 ? listed[0].MemoryBytes : 1, 1);
+        CollectionSync.Sync(Groups, rows, g => g.Id, vm => vm.Id,
+            g => new GroupItem(g, g.MemoryBytes / top, this), (vm, g) => vm.Update(g, g.MemoryBytes / top));
+        Raise(nameof(ListedText));
+        Raise(nameof(ShowAllVisible));
+        Raise(nameof(ShowAllText));
+        Raise(nameof(NoMatches));
+        Raise(nameof(NoMatchesText));
+    }
+
+    private void RebuildEpisodes(DateTime now)
+    {
+        var since = now.AddDays(-1);
+        var today = DateTime.Now.Date;
+        var items = _journal.Episodes
+            .Where(e => (e.End ?? now) >= since)
+            .OrderByDescending(e => e.Start)
+            .Select(e =>
+            {
+                var local = e.Start.ToLocalTime();
+                var time = local.Date == today ? local.ToString("t") : $"{local:ddd} {local:t}";
+                var duration = e.End is null ? $"{Fmt.Duration(e.Duration(now))} so far" : Fmt.Duration(e.Duration(now));
+                var culprits = e.Culprits.Count == 0
+                    ? "No one app stood out"
+                    : string.Join(", ", e.Culprits.Select(c => $"{c.Name} {Fmt.Bytes(c.Bytes)}"));
+                return new EpisodeItem(e.Start, time, duration, e.Peak.Label(), Palette.Pressure(e.Peak), culprits);
+            })
+            .ToList();
+        CollectionSync.Sync(Episodes, items, e => e.Start.Ticks.ToString(), vm => vm.Start.Ticks.ToString(),
+            e => e, (_, _) => { });
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (Episodes[i] != items[i]) Episodes[i] = items[i];
+        }
+    }
+
+    private void RaiseRoom()
+    {
+        Raise(nameof(CanMakeRoom));
+        Raise(nameof(ShowMakeRoom));
+        Raise(nameof(MakeRoomText));
+        Raise(nameof(ConfirmRoomText));
+        Raise(nameof(ConfirmRoomButton));
+        Raise(nameof(ConfirmingRoom));
+    }
+
+    public void Act(Advice advice)
     {
         switch (advice.Kind)
         {
             case AdviceKind.Quit:
                 _ = QuitAsync(advice.QuitName ?? "That app", advice.QuitProcesses);
+                break;
+            case AdviceKind.Restart when advice.RestartPath is { } path:
+                _ = RestartAsync(advice.QuitName ?? "That app", advice.QuitProcesses, path);
                 break;
             case AdviceKind.OpenStorage:
                 RequestPane(Pane.Storage);
@@ -296,13 +701,136 @@ public sealed class MonitorViewModel : Observable
         }
     }
 
-    private void QuitGroup(AppGroup group) => _ = QuitAsync(group.Name, group.Processes);
+    private ulong Footprint(IReadOnlyList<ProcessRef> processes)
+    {
+        var wanted = processes.Select(p => p.Pid).ToHashSet();
+        return _groups.Where(g => g.Pids.Any(wanted.Contains)).Aggregate(0UL, (sum, g) => sum + g.MemoryBytes);
+    }
+
+    private void SetBusy(IEnumerable<string> names, bool busy)
+    {
+        foreach (var name in names)
+        {
+            if (busy) _busy.Add(name);
+            else _busy.Remove(name);
+        }
+        foreach (var item in Groups) item.Refresh();
+        foreach (var item in Advice) item.Refresh();
+    }
 
     public async Task QuitAsync(string name, IReadOnlyList<ProcessRef> processes)
     {
-        QuitStatus = $"Asking {name} to quit…";
-        var outcome = await Quitter.QuitAsync(name, processes, TimeSpan.FromSeconds(6));
-        QuitStatus = outcome.Summary;
+        if (_busy.Contains(name)) return;
+        SetBusy([name], true);
+        try
+        {
+            var holding = Footprint(processes);
+            ShowToast($"Asking {name} to dip…");
+            var outcome = await Quitter.QuitAsync(name, processes, TimeSpan.FromSeconds(6));
+            if (outcome.StillRunning == 0)
+            {
+                RecordQuit(holding, 1);
+                ShowToast(holding > 0 ? $"{outcome.Summary} Got back {Fmt.Bytes(holding)}." : outcome.Summary, ToastTone.Good);
+            }
+            else
+            {
+                ShowToast(outcome.Summary, ToastTone.Bad);
+            }
+        }
+        finally
+        {
+            SetBusy([name], false);
+        }
         await SampleAsync();
     }
+
+    public async Task RestartAsync(string name, IReadOnlyList<ProcessRef> processes, string path)
+    {
+        if (_busy.Contains(name)) return;
+        SetBusy([name], true);
+        try
+        {
+            var holding = Footprint(processes);
+            ShowToast($"Restarting {name}…");
+            var outcome = await Quitter.QuitAsync(name, processes, TimeSpan.FromSeconds(6));
+            if (outcome.StillRunning > 0)
+            {
+                ShowToast(outcome.Summary, ToastTone.Bad);
+                return;
+            }
+            if (!SystemShell.Launch(path))
+            {
+                RecordQuit(holding, 1);
+                ShowToast($"{name} quit, but Windows wouldn't open it again. Start it yourself when you need it.", ToastTone.Bad);
+                return;
+            }
+            ShowToast($"{name} restarted fresh. It was holding {Fmt.Bytes(holding)}.", ToastTone.Good);
+            await Task.Delay(TimeSpan.FromSeconds(8));
+            await SampleAsync();
+            var now = _groups
+                .Where(g => string.Equals(g.ExecutablePath, path, StringComparison.OrdinalIgnoreCase))
+                .Aggregate(0UL, (sum, g) => sum + g.MemoryBytes);
+            RecordQuit(holding > now ? holding - now : 0, 1);
+        }
+        finally
+        {
+            SetBusy([name], false);
+        }
+        await SampleAsync();
+    }
+
+    private async Task MakeRoomAsync()
+    {
+        var targets = RoomTargets;
+        if (_makingRoom || targets.Count == 0) return;
+        _makingRoom = true;
+        _confirmingRoom = false;
+        RaiseRoom();
+        var names = targets.Select(t => t.QuitName!).ToList();
+        SetBusy(names, true);
+        try
+        {
+            var usedBefore = _memory?.UsedBytes ?? 0;
+            var holding = targets.ToDictionary(t => t.QuitName!, t => Footprint(t.QuitProcesses), StringComparer.OrdinalIgnoreCase);
+            ShowToast($"Clearing out {ListOf(names)}…");
+
+            var outcomes = await Task.WhenAll(targets.Select(t => Quitter.QuitAsync(t.QuitName!, t.QuitProcesses, TimeSpan.FromSeconds(6))));
+
+            var gone = outcomes.Where(o => o.StillRunning == 0).Select(o => o.Name).ToList();
+            var freed = gone.Aggregate(0UL, (sum, n) => sum + holding.GetValueOrDefault(n));
+            if (gone.Count > 0) RecordQuit(freed, gone.Count);
+
+            SetBusy(names, false);
+            await SampleAsync();
+            var usedAfter = _memory?.UsedBytes ?? usedBefore;
+            var measured = usedBefore > usedAfter ? usedBefore - usedAfter : 0;
+            var stubborn = outcomes.Where(o => o.StillRunning > 0).Select(o => o.Name).ToList();
+            var line = gone.Count == 0
+                ? "Nobody left."
+                : $"Made room. Got back {Fmt.Bytes(Math.Max(freed, measured))} from {Fmt.Plural(gone.Count, "app")}.";
+            if (stubborn.Count > 0) line += $" {ListOf(stubborn)} wouldn't leave.";
+            ShowToast(line, stubborn.Count == 0 ? ToastTone.Good : ToastTone.Bad);
+        }
+        finally
+        {
+            SetBusy(names, false);
+            _makingRoom = false;
+            RaiseRoom();
+        }
+    }
+
+    private void RecordQuit(ulong freed, int apps)
+    {
+        _wins = _wins.AddQuit(freed, apps, DateTime.UtcNow);
+        _ledger.Save(_wins);
+        WinsChanged?.Invoke();
+    }
+
+    private static string ListOf(IReadOnlyList<string> names) => names.Count switch
+    {
+        0 => "",
+        1 => names[0],
+        2 => $"{names[0]} and {names[1]}",
+        _ => string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1],
+    };
 }

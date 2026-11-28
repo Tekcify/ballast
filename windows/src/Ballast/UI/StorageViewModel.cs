@@ -75,7 +75,7 @@ public sealed class StorageViewModel : Observable
     private bool _fromCache;
     private ScanProgress? _progress;
 
-    public const double ActiveProjectDays = 10;
+    public double ActiveProjectDays => Math.Clamp(_monitor.Settings.ActiveProjectDays, 1, 60);
 
     public StorageViewModel(MonitorViewModel monitor)
     {
@@ -437,6 +437,7 @@ public sealed class StorageViewModel : Observable
             var note = report.Failures.Count > 0 ? $" Skipped: {report.Failures[0].Reason}." : "";
             ResultText = report.Summary + "." + note;
             ScanCache.Save(_items, CachePath);
+            _monitor.AddCleanWin(report.FreedBytes - Math.Min(report.RecycledBytes, report.FreedBytes));
         }
         finally
         {
@@ -474,10 +475,23 @@ public sealed class StorageViewModel : Observable
         Changed?.Invoke();
     }
 
+    public string? DiskForecastText => _monitor.DiskForecastText;
+    public Brush DiskForecastBrush => _monitor.DiskForecastBrush;
+
+    public void DiskSampled()
+    {
+        Raise(nameof(DiskSegments));
+        Raise(nameof(DiskText));
+        Raise(nameof(DiskForecastText));
+        Raise(nameof(DiskForecastBrush));
+    }
+
     public void DiskChanged()
     {
         Raise(nameof(DiskSegments));
         Raise(nameof(DiskText));
+        Raise(nameof(DiskForecastText));
+        Raise(nameof(DiskForecastBrush));
         Changed?.Invoke();
     }
 }

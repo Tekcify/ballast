@@ -66,6 +66,7 @@ public partial class App : Application
 
         _monitor.IsHeadsUpVisible = () => _headsUp.IsAlertVisible;
         _monitor.Sampled += () => _tray.Update();
+        _monitor.TrayChanged += () => _tray.Update();
         _monitor.OpenPaneRequested += pane => _panel.Open(pane);
         _monitor.HeadsUpRequested += decision =>
         {

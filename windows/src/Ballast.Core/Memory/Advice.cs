@@ -11,6 +11,7 @@ public enum AdviceKind
 {
     None,
     Quit,
+    Restart,
     OpenStorage,
 }
 
@@ -25,6 +26,10 @@ public sealed record Advice
     public IReadOnlyList<ProcessRef> QuitProcesses { get; init; } = [];
     public ulong ReclaimBytes { get; init; }
     public bool IsSystemWide { get; init; }
+    public string? RestartPath { get; init; }
+    public bool HoldsLiveState { get; init; }
+
+    public bool IsAppTarget => Kind is AdviceKind.Quit or AdviceKind.Restart && QuitName is not null && QuitProcesses.Count > 0;
 }
 
 public sealed class GrowthTracker
