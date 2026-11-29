@@ -311,6 +311,16 @@ private struct GeneralSettings: View {
                 }
             }
 
+            SettingsGroup(title: "Updates") {
+                UpdateRow(updater: monitor.updater)
+                SettingsDivider()
+                SettingsToggle(
+                    title: "Check for updates automatically",
+                    detail: "Ballast looks once at launch and every few hours, and asks before installing.",
+                    isOn: Binding(get: { prefs.checkForUpdates }, set: { monitor.updater.setAutomatic($0) })
+                )
+            }
+
             SettingsGroup(title: "Menu bar") {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {

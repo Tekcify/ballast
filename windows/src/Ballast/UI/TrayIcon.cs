@@ -9,6 +9,8 @@ public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
     private readonly MonitorViewModel _monitor;
+    private readonly Forms.ToolStripMenuItem _update;
+    private readonly Forms.ToolStripSeparator _updateSeparator;
     private (int Percent, Pressure Pressure, bool Light, TrayStyle Style, int Points) _drawn = (-1, Pressure.Normal, false, TrayStyle.Gauge, 0);
 
     public TrayIcon(MonitorViewModel monitor)
@@ -17,16 +19,29 @@ public sealed class TrayIcon : IDisposable
         _icon = new Forms.NotifyIcon { Text = "Ballast", Visible = true };
 
         var menu = new Forms.ContextMenuStrip();
+        _update = new Forms.ToolStripMenuItem("Update Ballast", null, (_, _) => UpdateRequested?.Invoke()) { Visible = false };
+        _updateSeparator = new Forms.ToolStripSeparator { Visible = false };
+        menu.Items.Add(_update);
+        menu.Items.Add(_updateSeparator);
         menu.Items.Add("Open Ballast", null, (_, _) => OpenRequested?.Invoke(Pane.Memory));
         menu.Items.Add("Storage", null, (_, _) => OpenRequested?.Invoke(Pane.Storage));
         menu.Items.Add("Settings", null, (_, _) => OpenRequested?.Invoke(Pane.Settings));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit Ballast", null, (_, _) => QuitRequested?.Invoke());
         _icon.ContextMenuStrip = menu;
+        _icon.BalloonTipClicked += (_, _) => OpenRequested?.Invoke(Pane.Settings);
 
         _icon.MouseClick += (_, e) =>
         {
-            if (e.Button == Forms.MouseButtons.Left) ToggleRequested?.Invoke();
+            if (e.Button != Forms.MouseButtons.Left) return;
+            try
+            {
+                ToggleRequested?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("tray click", ex);
+            }
         };
 
         Update();
@@ -35,8 +50,37 @@ public sealed class TrayIcon : IDisposable
     public event Action? ToggleRequested;
     public event Action<Pane>? OpenRequested;
     public event Action? QuitRequested;
+    public event Action? UpdateRequested;
+
+    public void ShowUpdate(string? text)
+    {
+        _update.Visible = text is not null;
+        _updateSeparator.Visible = text is not null;
+        if (text is not null) _update.Text = text;
+    }
+
+    public void Announce(UpdateRelease release)
+    {
+        var body = string.IsNullOrEmpty(release.Notes)
+            ? "Click to see what's new and update."
+            : release.Notes + " Click to update.";
+        _icon.ShowBalloonTip(10_000, $"Ballast {release.Label} is ready", body, Forms.ToolTipIcon.None);
+    }
 
     public void Update()
+    {
+        try
+        {
+            Redraw();
+        }
+        catch (Exception ex) when (ex is ExternalException or ArgumentException or OverflowException or InvalidOperationException)
+        {
+            _drawn = (-1, Pressure.Normal, false, TrayStyle.Gauge, 0);
+            CrashLog.Write("tray icon", ex);
+        }
+    }
+
+    private void Redraw()
     {
         var tip = _monitor.Tooltip;
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;

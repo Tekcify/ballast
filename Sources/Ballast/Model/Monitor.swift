@@ -61,6 +61,7 @@ final class Monitor {
 
     init(prefs: Preferences = Preferences()) {
         self.prefs = prefs
+        updater = Updater(prefs: prefs)
         ledger = Ledger(defaults: prefs.defaults)
         var journal = ledger.journal()
         journal.closeDangling()
@@ -72,6 +73,7 @@ final class Monitor {
     }
 
     let alerter = Alerter()
+    let updater: Updater
     private let scanner = StorageScanner()
     private let cleaner = Cleaner()
     private(set) var growth = GrowthTracker()
@@ -97,6 +99,17 @@ final class Monitor {
         alerter.start { [weak self] name, pids in
             Task { @MainActor in await self?.quit(name: name, pids: pids) }
         }
+        updater.onToast = { [weak self] message, isError in self?.show(message, tone: isError ? .bad : .good) }
+        updater.onAnnounce = { [weak self] release in
+            guard let self, self.prefs.notificationsEnabled else { return }
+            self.alerter.post(
+                title: "Ballast \(release.label) is ready",
+                body: release.notes.isEmpty ? "Open Ballast to update." : "\(release.notes) Open Ballast to update.",
+                subject: "update:\(release.label)",
+                cooldown: .infinity
+            )
+        }
+        updater.start()
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()

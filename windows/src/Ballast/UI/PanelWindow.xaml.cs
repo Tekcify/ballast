@@ -12,6 +12,7 @@ public partial class PanelWindow : Window
     private readonly StorageView _storage;
     private readonly SettingsView _settings;
     private DateTime _hiddenAt = DateTime.MinValue;
+    private DateTime _openedAt = DateTime.MinValue;
     private bool _placed;
 
     public PanelWindow(MonitorViewModel monitor)
@@ -24,7 +25,7 @@ public partial class PanelWindow : Window
         ShowPane(Pane.Memory);
 
         SourceInitialized += (_, _) => WindowStyling.Apply(this, noActivate: false);
-        Deactivated += (_, _) => HideNow();
+        Deactivated += (_, _) => OnDeactivated();
         SizeChanged += (_, _) => { if (IsVisible) Place(); };
         PreviewKeyDown += (_, e) => OnShortcut(monitor, e);
         KeyDown += (_, e) =>
@@ -102,10 +103,31 @@ public partial class PanelWindow : Window
     public void Open(Pane? pane = null)
     {
         if (pane is { } p) ShowPane(p);
+        _openedAt = DateTime.UtcNow;
         if (!IsVisible) Show();
         Place();
+        BringForward();
+    }
+
+    private void BringForward()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != 0) Platform.Native.SetForegroundWindow(hwnd);
         Activate();
         Focus();
+    }
+
+    private void OnDeactivated()
+    {
+        if (DateTime.UtcNow - _openedAt < TimeSpan.FromMilliseconds(600))
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (IsVisible && !IsActive) BringForward();
+            }, System.Windows.Threading.DispatcherPriority.Background);
+            return;
+        }
+        HideNow();
     }
 
     public void Toggle()

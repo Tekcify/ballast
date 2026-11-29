@@ -105,6 +105,10 @@ struct PanelView: View {
                     .help("\(item.rawValue) (⌘\((Pane.allCases.firstIndex(of: item) ?? 0) + 1))")
             }
             Spacer(minLength: 4)
+            if monitor.updater.release != nil {
+                UpdatePill(updater: monitor.updater)
+                    .padding(.trailing, 4)
+            }
             if let at = monitor.lastSampledAt {
                 Text(Fmt.shortTime(at))
                     .font(Theme.font(9.5, 420, tabular: true))
@@ -145,6 +149,50 @@ private struct WindowFitter: NSViewRepresentable {
             frame.origin.y = frame.maxY - target.height
             frame.size.height = target.height
             window.setFrame(frame, display: true)
+        }
+    }
+}
+
+struct UpdatePill: View {
+    var updater: Updater
+    @State private var hovering = false
+
+    var body: some View {
+        Button { Task { await updater.install() } } label: {
+            Text(updater.buttonTitle)
+                .font(Theme.font(10.5, 580, tabular: true))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Theme.appMemory.opacity(hovering ? 1 : 0.88)))
+        }
+        .buttonStyle(.plain)
+        .disabled(updater.isWorking)
+        .onHover { hovering = $0 }
+        .help(updater.statusText)
+        .accessibilityLabel(updater.buttonTitle)
+    }
+}
+
+struct UpdateRow: View {
+    var updater: Updater
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(updater.statusText)
+                .font(Theme.font(12, 480))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.updatesFrequently)
+            Spacer(minLength: 6)
+            if updater.release != nil {
+                PrimaryButton(title: updater.buttonTitle, enabled: !updater.isWorking) {
+                    Task { await updater.install() }
+                }
+            } else {
+                QuietButton(title: "Check now") { Task { await updater.check(manual: true) } }
+                    .disabled(updater.isWorking)
+            }
         }
     }
 }

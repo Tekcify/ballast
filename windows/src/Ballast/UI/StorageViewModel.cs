@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Ballast.Platform;
 
 namespace Ballast.UI;
@@ -295,24 +296,63 @@ public sealed class StorageViewModel : Observable
         try
         {
             var scanner = new StorageScanner(Probes.Folders, _system);
+            var gate = new object();
+            ScanProgress? latest = null;
+            var pending = new List<CleanupItem>();
+            var progressQueued = false;
+            var itemsQueued = false;
             await scanner.ScanAsync(
                 IncludeDependencies,
-                progress => dispatcher.BeginInvoke(() =>
+                progress =>
                 {
-                    ProgressText = progress.Total > 1 ? $"{progress.Stage} · {progress.Completed} of {progress.Total}" : progress.Stage;
-                    _progress = progress;
-                    Raise(nameof(StatusText));
-                    ProgressChanged?.Invoke();
-                }),
-                items => dispatcher.BeginInvoke(() =>
+                    lock (gate)
+                    {
+                        latest = progress;
+                        if (progressQueued) return;
+                        progressQueued = true;
+                    }
+                    dispatcher.BeginInvoke(() =>
+                    {
+                        ScanProgress current;
+                        lock (gate)
+                        {
+                            current = latest.GetValueOrDefault();
+                            progressQueued = false;
+                        }
+                        ProgressText = current.Total > 1 ? $"{current.Stage} · {current.Completed} of {current.Total}" : current.Stage;
+                        _progress = current;
+                        Raise(nameof(StatusText));
+                        ProgressChanged?.Invoke();
+                    }, DispatcherPriority.Background);
+                },
+                items =>
                 {
-                    found.AddRange(items);
-                    Merge(found, final: false);
-                }),
+                    lock (gate)
+                    {
+                        pending.AddRange(items);
+                        if (itemsQueued) return;
+                        itemsQueued = true;
+                    }
+                    dispatcher.BeginInvoke(() =>
+                    {
+                        lock (gate)
+                        {
+                            found.AddRange(pending);
+                            pending.Clear();
+                            itemsQueued = false;
+                        }
+                        Merge(found, final: false);
+                    }, DispatcherPriority.Background);
+                },
                 token,
                 ActiveProjectDays);
 
-            await dispatcher.InvokeAsync(() => { });
+            await dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+            lock (gate)
+            {
+                found.AddRange(pending);
+                pending.Clear();
+            }
             Merge(found, final: true);
             _lastScanTook = DateTime.UtcNow - _scanStartedAt;
             _monitor.Settings.LastScanAt = DateTime.UtcNow;
@@ -352,8 +392,10 @@ public sealed class StorageViewModel : Observable
         }
         else
         {
-            foreach (var item in found.Where(f => !_items.Any(i => string.Equals(i.Path, f.Path, StringComparison.OrdinalIgnoreCase))))
+            var known = _items.Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in found)
             {
+                if (!known.Add(item.Path)) continue;
                 _items.Add(item);
                 if (item.IsDefaultPick(now)) _picked.Add(item.Path);
             }

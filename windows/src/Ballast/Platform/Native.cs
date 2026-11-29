@@ -211,8 +211,11 @@ internal static unsafe class Native
     [DllImport("user32.dll")]
     public static extern nint GetWindow(nint hwnd, int command);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int InternalGetWindowText(nint hwnd, char* buffer, int maxCount);
+
     [DllImport("user32.dll")]
-    public static extern int GetWindowTextLength(nint hwnd);
+    public static extern bool SetForegroundWindow(nint hwnd);
 
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(nint hwnd, out int pid);

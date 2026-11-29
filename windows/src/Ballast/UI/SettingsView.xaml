@@ -11,6 +11,22 @@
     <StackPanel>
         <TextBlock Text="SETTINGS" Style="{StaticResource T.Section}" />
 
+        <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="8" Background="{DynamicResource Fill}"
+                DataContext="{Binding Updates}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Button Style="{StaticResource B.Primary}" Padding="10,5" FontSize="11.5" Content="{Binding ButtonText}"
+                            Command="{Binding Install}" Visibility="{Binding HasUpdate, Converter={StaticResource Visible}}" />
+                    <Button Style="{StaticResource B.Quiet}" Content="Check now" Command="{Binding Check}"
+                            Visibility="{Binding HasUpdate, Converter={StaticResource Hidden}}" />
+                </StackPanel>
+                <TextBlock Text="{Binding StatusText}" FontSize="12.5" Foreground="{DynamicResource Ink}"
+                           TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+        </Border>
+        <CheckBox Style="{StaticResource C.Switch}" Margin="0,10,0,0" DataContext="{Binding Updates}"
+                  IsChecked="{Binding CheckAutomatically}" Content="Check for updates automatically" />
+
         <CheckBox Style="{StaticResource C.Switch}" Margin="0,12,0,0" IsChecked="{Binding StartAtLogin}" Content="Start Ballast when I sign in" />
         <TextBlock Text="{Binding LoginNote}" Style="{StaticResource T.Caption}" Foreground="#FFC67A2E" Margin="44,4,0,0"
                    Visibility="{Binding LoginNote, Converter={StaticResource Visible}}" />

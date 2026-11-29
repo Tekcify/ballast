@@ -109,7 +109,7 @@ internal static class Probes
         return owners;
     }
 
-    private static bool IsAppWindow(nint hwnd)
+    private static unsafe bool IsAppWindow(nint hwnd)
     {
         if (!Native.IsWindowVisible(hwnd)) return false;
         if (Native.GetWindow(hwnd, Native.GwOwner) != 0) return false;
@@ -117,7 +117,8 @@ internal static class Probes
         if ((exStyle & Native.WsExToolWindow) != 0 && (exStyle & Native.WsExAppWindow) == 0) return false;
         if (Native.DwmGetWindowAttribute(hwnd, Native.DwmwaCloaked, out var cloaked, sizeof(int)) == 0 && cloaked != 0)
             return false;
-        return Native.GetWindowTextLength(hwnd) > 0;
+        var title = stackalloc char[2];
+        return Native.InternalGetWindowText(hwnd, title, 2) > 0;
     }
 
     public static ulong? RecycleBinSize()

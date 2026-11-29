@@ -19,6 +19,7 @@ enum Diagnostic {
             exit(0)
         }
         if mode == "login-roundtrip" { runLoginRoundTrip() }
+        if mode == "update" { runUpdate() }
         guard mode == "1" else { return }
 
         guard let vm = Probes.vmSample() else {
@@ -88,6 +89,21 @@ enum Diagnostic {
 
     /// Dry run of the storage scan. Measures and prints every item and whether
     /// it would be selected, and deletes nothing.
+    private static func runUpdate() {
+        let updater = Updater(prefs: Preferences())
+        updater.onToast = { message, _ in print("TOAST \(message)") }
+        let task = Task {
+            await updater.check(manual: true)
+            print("CHECK \(updater.statusText)")
+            guard updater.release != nil else { exit(updater.state == .upToDate ? 0 : 1) }
+            await updater.install(relaunch: false)
+            print("INSTALL \(updater.statusText)")
+            exit(updater.state == .installing ? 0 : 1)
+        }
+        _ = task
+        RunLoop.main.run()
+    }
+
     private static func runScan() {
         let scanner = StorageScanner()
         let deep = ProcessInfo.processInfo.environment["BALLAST_DEEP"] == "1"

@@ -18,6 +18,11 @@ internal sealed class ProcessSampler
         {
             if (_descriptions.TryGetValue(path, out var cached)) return cached;
             string? name = null;
+            if (!IsLocalFixedPath(path))
+            {
+                _descriptions[path] = null;
+                return null;
+            }
             try
             {
                 var info = FileVersionInfo.GetVersionInfo(path);
@@ -29,6 +34,20 @@ internal sealed class ProcessSampler
             }
             _descriptions[path] = name?.Trim();
             return _descriptions[path];
+        }
+    }
+
+    private static bool IsLocalFixedPath(string path)
+    {
+        if (path.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+        try
+        {
+            var root = Path.GetPathRoot(path);
+            return !string.IsNullOrEmpty(root) && new DriveInfo(root).DriveType == DriveType.Fixed;
+        }
+        catch (ArgumentException)
+        {
+            return false;
         }
     }
 

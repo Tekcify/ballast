@@ -29,6 +29,8 @@ public sealed class Settings
     public DateTime? LastScanAt { get; set; }
     public TrayStyle TrayStyle { get; set; } = TrayStyle.Gauge;
     public List<string> IgnoredApps { get; set; } = [];
+    public bool CheckForUpdates { get; set; } = true;
+    public string? AnnouncedUpdate { get; set; }
 
     public bool IsIgnored(string name) => IgnoredApps.Contains(name, StringComparer.OrdinalIgnoreCase);
 

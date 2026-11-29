@@ -260,6 +260,7 @@ public sealed class MonitorViewModel : Observable
         _wins = _ledger.Wins();
         Storage = new StorageViewModel(this);
         Preferences = new SettingsViewModel(this);
+        Updates = new UpdateViewModel(this);
         _policy.Cooldown = TimeSpan.FromMinutes(settings.CooldownMinutes);
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Max(settings.RefreshSeconds, 1)) };
         _timer.Tick += async (_, _) => await SampleAsync();
@@ -282,6 +283,7 @@ public sealed class MonitorViewModel : Observable
     public Settings Settings { get; }
     public StorageViewModel Storage { get; }
     public SettingsViewModel Preferences { get; }
+    public UpdateViewModel Updates { get; }
 
     public ObservableCollection<AdviceItem> Advice { get; } = [];
     public ObservableCollection<GroupItem> Groups { get; } = [];
@@ -505,6 +507,10 @@ public sealed class MonitorViewModel : Observable
                 return (Memory: Probes.Memory(_sampler.CompressedBytes), Disk: Probes.Disk(), Groups: groups, At: now);
             });
             Apply(snapshot.Memory, snapshot.Disk, snapshot.Groups, snapshot.At);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("sample", ex);
         }
         finally
         {

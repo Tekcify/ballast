@@ -8,6 +8,14 @@ struct SettingsPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if Updater.bundleURL != nil {
+                UpdateRow(updater: monitor.updater)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.fill))
+                    .padding(.bottom, 12)
+            }
+
             SectionHeader("Quick settings")
                 .padding(.bottom, 9)
 

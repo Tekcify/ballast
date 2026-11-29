@@ -25,6 +25,15 @@ enum RenderPreview {
             render(PanelHost(monitor: monitor, pane: .memory), to: "/tmp/ballast-memory-toast.png", appearance: .darkAqua)
             monitor.dismissToast()
 
+            if let url = URL(string: "https://cdn.tekcify.com/ballast/1.1/Ballast-1.1-mac.dmg") {
+                monitor.updater.preview(UpdateRelease(
+                    version: [1, 1, 0, 0], label: "1.1", notes: "Tray fixes and update checks.",
+                    url: url, sha256: String(repeating: "0", count: 64)
+                ))
+                render(PanelHost(monitor: monitor, pane: .settings), to: "/tmp/ballast-settings-update.png")
+                render(PanelHost(monitor: monitor, pane: .memory), to: "/tmp/ballast-memory-update.png", appearance: .darkAqua)
+            }
+
             monitor.prefs.rankStorageBySize.toggle()
             render(PanelHost(monitor: monitor, pane: .storage), to: "/tmp/ballast-storage-bytype.png")
             monitor.prefs.rankStorageBySize.toggle()
@@ -322,6 +331,9 @@ struct PanelHost: View {
                         )
                 }
                 Spacer(minLength: 4)
+                if monitor.updater.release != nil {
+                    UpdatePill(updater: monitor.updater).padding(.trailing, 4)
+                }
                 Text(Fmt.shortTime(Date()))
                     .font(Theme.font(9.5, 420, tabular: true))
                     .foregroundStyle(.tertiary)

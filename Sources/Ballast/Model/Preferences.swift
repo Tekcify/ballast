@@ -72,6 +72,9 @@ final class Preferences {
     var autoScanHours: Double {
         didSet { defaults.set(autoScanHours, forKey: "autoScanHours") }
     }
+    var checkForUpdates: Bool {
+        didSet { defaults.set(checkForUpdates, forKey: "checkForUpdates") }
+    }
     var headsUpEnabled: Bool {
         didSet { defaults.set(headsUpEnabled, forKey: "headsUpEnabled") }
     }
@@ -174,6 +177,7 @@ final class Preferences {
         autoScanEnabled = defaults.object(forKey: "autoScanEnabled") as? Bool ?? true
         autoScanHours = defaults.object(forKey: "autoScanHours") as? Double ?? 24
         headsUpEnabled = defaults.object(forKey: "headsUpEnabled") as? Bool ?? true
+        checkForUpdates = defaults.object(forKey: "checkForUpdates") as? Bool ?? true
         rankStorageBySize = defaults.object(forKey: "rankStorageBySize") as? Bool ?? true
         activeProjectDays = defaults.object(forKey: "activeProjectDays") as? Double ?? 10
         headsUpStyle = (defaults.string(forKey: "headsUpStyle")).flatMap(HeadsUpStyle.init) ?? .island

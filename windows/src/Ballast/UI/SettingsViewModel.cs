@@ -80,6 +80,8 @@ public sealed class SettingsViewModel : Observable
 
     public Command OpenData { get; }
 
+    public UpdateViewModel Updates => _monitor.Updates;
+
     public string Version => "Version " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0");
 
     public string? LoginNote

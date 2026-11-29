@@ -15,6 +15,10 @@ the build and uploads what is already in build/release.
   BALLAST_R2_ENV          env file with R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
                           R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_DOMAIN
                           (required with --upload)
+  BALLAST_NOTES           one line shown with the update prompt in the apps
+
+Uploading publishes ballast/latest.json last, which is what the apps check
+to offer the update, so a half finished upload never offers a missing file.
 EOF
 }
 
@@ -83,7 +87,7 @@ spctl -a -t open --context context:primary-signature -vv "$DMG"
 spctl -a -t exec -vv "$APP"
 
 for RID in win-x64 win-arm64; do
-  dotnet publish windows/src/Ballast/Ballast.csproj -c Release -r "$RID" -o "$WORK/$RID"
+  dotnet publish windows/src/Ballast/Ballast.csproj -c Release -r "$RID" -o "$WORK/$RID" -p:Version="$VERSION"
   cp "$WORK/$RID/Ballast.exe" "$OUT/Ballast-$VERSION-windows-${RID#win-}.exe"
 done
 
@@ -111,6 +115,7 @@ if [ "$UPLOAD" = 1 ]; then
 
   for f in "$OUT"/*; do
     name=$(basename "$f")
+    [ "$name" = "latest.json" ] && continue
     case "$name" in
       *.dmg) type="application/x-apple-diskimage"; stable="Ballast.dmg" ;;
       *-windows-x64.exe) type="application/vnd.microsoft.portable-executable"; stable="Ballast-windows-x64.exe" ;;
@@ -121,6 +126,34 @@ if [ "$UPLOAD" = 1 ]; then
     put "$f" "ballast/$VERSION/$name" "$type" "public, max-age=31536000, immutable" "$how"
     put "$f" "ballast/$stable" "$type" "public, max-age=300" "$how"
   done
+
+  BALLAST_VERSION="$VERSION" BALLAST_BASE="https://$R2_PUBLIC_DOMAIN/ballast/$VERSION" \
+    python3 - "$OUT/SHA256SUMS.txt" "$OUT/latest.json" <<'PY'
+import datetime, json, os, sys
+sums = {}
+for line in open(sys.argv[1]):
+    digest, name = line.split()
+    sums[name] = digest
+version = os.environ["BALLAST_VERSION"]
+base = os.environ["BALLAST_BASE"]
+assets = {
+    "mac": f"Ballast-{version}-mac.dmg",
+    "windows-x64": f"Ballast-{version}-windows-x64.exe",
+    "windows-arm64": f"Ballast-{version}-windows-arm64.exe",
+}
+manifest = {
+    "version": version,
+    "notes": os.environ.get("BALLAST_NOTES", "Fixes and improvements."),
+    "published": datetime.date.today().isoformat(),
+}
+for key, name in assets.items():
+    if name not in sums:
+        sys.exit(f"{name} is missing from SHA256SUMS.txt")
+    manifest[key] = {"url": f"{base}/{name}", "sha256": sums[name]}
+json.dump(manifest, open(sys.argv[2], "w"), indent=2)
+PY
+  cat "$OUT/latest.json"
+  put "$OUT/latest.json" "ballast/latest.json" "application/json" "public, max-age=60" "inline"
 fi
 
 echo "== done: $OUT"

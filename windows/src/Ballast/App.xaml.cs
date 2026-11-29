@@ -16,11 +16,14 @@ public partial class App : Application
     private PanelWindow? _panel;
     private HeadsUpWindow? _headsUp;
     private TrayIcon? _tray;
+    private const int RenderThreadFailed = unchecked((int)0x88980406);
+    private readonly Queue<DateTime> _recentErrors = new();
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         var args = e.Args;
+        WatchForCrashes();
 
         // A short-lived copy started by Quitter to send Ctrl+C to a console app.
         if (args.Contains(ConsoleInterrupt.Flag))
@@ -39,6 +42,7 @@ public partial class App : Application
         }
 
         _single = new Mutex(true, MutexName, out var first);
+        if (!first && args.Contains(UpdatedFlag)) first = WaitForPreviousCopy(_single);
         if (!first)
         {
             if (EventWaitHandle.TryOpenExisting(OpenEventName, out var existing))
@@ -78,6 +82,10 @@ public partial class App : Application
         _tray.QuitRequested += Quit;
         _tray.ToggleRequested += () => _panel.Toggle();
         _tray.OpenRequested += pane => _panel.Open(pane);
+        _tray.UpdateRequested += () => _ = _monitor.Updates.InstallAsync();
+        _monitor.Updates.Announced += release => _tray.Announce(release);
+        _monitor.Updates.RestartRequested += Restart;
+        _monitor.Updates.PropertyChanged += (_, _) => _tray.ShowUpdate(_monitor.Updates.HasUpdate ? _monitor.Updates.ButtonText : null);
 
         _openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, OpenEventName);
         var signal = _openSignal;
@@ -97,12 +105,15 @@ public partial class App : Application
         }
 
         _monitor.Start();
+        _monitor.Updates.Start();
         if (!args.Contains("--background"))
         {
             Dispatcher.BeginInvoke(async () =>
             {
                 await _monitor.SampleAsync();
                 _panel.Open();
+                if (args.Contains(UpdatedFlag))
+                    _monitor.ShowToast($"Updated to Ballast {_monitor.Updates.CurrentLabel}.", ToastTone.Good);
             });
         }
 
@@ -113,6 +124,95 @@ public partial class App : Application
             _monitor.Storage.MaybeAutoScan();
         };
         autoScan.Start();
+    }
+
+    private void WatchForCrashes()
+    {
+        CrashLog.Folder = Probes.DataFolder;
+
+        DispatcherUnhandledException += (_, e) =>
+        {
+            CrashLog.Write("ui", e.Exception);
+            e.Handled = true;
+            if (e.Exception is System.Runtime.InteropServices.COMException { HResult: RenderThreadFailed })
+                System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+            if (TooManyErrors()) Quit();
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception ex) CrashLog.Write("fatal", ex);
+            try
+            {
+                _tray?.Dispose();
+            }
+            catch (Exception)
+            {
+            }
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            CrashLog.Write("task", e.Exception);
+            e.SetObserved();
+        };
+
+        try
+        {
+            System.Windows.Forms.Application.SetUnhandledExceptionMode(System.Windows.Forms.UnhandledExceptionMode.CatchException);
+            System.Windows.Forms.Application.ThreadException += (_, e) =>
+            {
+                CrashLog.Write("tray", e.Exception);
+                if (TooManyErrors()) Dispatcher.BeginInvoke(Quit);
+            };
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private bool TooManyErrors()
+    {
+        var now = DateTime.UtcNow;
+        lock (_recentErrors)
+        {
+            _recentErrors.Enqueue(now);
+            while (_recentErrors.Count > 0 && now - _recentErrors.Peek() > TimeSpan.FromMinutes(1)) _recentErrors.Dequeue();
+            return _recentErrors.Count > 30;
+        }
+    }
+
+    private const string UpdatedFlag = "--updated";
+
+    private static bool WaitForPreviousCopy(Mutex mutex)
+    {
+        try
+        {
+            return mutex.WaitOne(TimeSpan.FromSeconds(20));
+        }
+        catch (AbandonedMutexException)
+        {
+            return true;
+        }
+    }
+
+    private void Restart()
+    {
+        var exe = Platform.Updater.ExePath;
+        _tray?.Dispose();
+        _tray = null;
+        try
+        {
+            _single?.ReleaseMutex();
+        }
+        catch (ApplicationException)
+        {
+        }
+        if (exe is not null)
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, UpdatedFlag) { UseShellExecute = false });
+        }
+        Shutdown();
     }
 
     private void Quit()
