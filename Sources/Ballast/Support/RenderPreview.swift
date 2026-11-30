@@ -21,6 +21,20 @@ enum RenderPreview {
             render(PanelHost(monitor: monitor, pane: .memory), to: "/tmp/ballast-memory.png")
             render(PanelHost(monitor: monitor, pane: .storage), to: "/tmp/ballast-storage.png")
             render(PanelHost(monitor: monitor, pane: .settings), to: "/tmp/ballast-settings.png")
+            monitor.appsModel.apps = AppCatalog.scan(progress: { _, _, _ in })
+            monitor.appsModel.expanded = monitor.appsModel.visible.first?.id
+            render(PanelHost(monitor: monitor, pane: .apps), to: "/tmp/ballast-apps.png")
+            render(PanelHost(monitor: monitor, pane: .apps), to: "/tmp/ballast-apps-dark.png", appearance: .darkAqua)
+            let counters = ScanCounters()
+            if let analysis = DiskAnalyzer.scan(counters: counters) {
+                monitor.analyzeModel.root = analysis.root
+                monitor.analyzeModel.large = analysis.large
+                render(PanelHost(monitor: monitor, pane: .analyze), to: "/tmp/ballast-analyze.png")
+                monitor.analyzeModel.mode = .large
+                render(PanelHost(monitor: monitor, pane: .analyze), to: "/tmp/ballast-analyze-large.png")
+            }
+            render(PanelHost(monitor: monitor, pane: .battery), to: "/tmp/ballast-battery.png")
+            render(PanelHost(monitor: monitor, pane: .battery), to: "/tmp/ballast-battery-dark.png", appearance: .darkAqua)
             monitor.show("Cursor has left the chat. Got back 6.9 GB.", tone: .good)
             render(PanelHost(monitor: monitor, pane: .memory), to: "/tmp/ballast-memory-toast.png", appearance: .darkAqua)
             monitor.dismissToast()
@@ -304,6 +318,9 @@ struct PanelHost: View {
                 case .memory:
                     MemoryPane(monitor: monitor, openStorage: {}, query: .constant(""), searchFocus: $searchFocused)
                 case .storage: StoragePane(monitor: monitor)
+                case .apps: AppsPane(model: monitor.appsModel)
+                case .analyze: AnalyzePane(model: monitor.analyzeModel)
+                case .battery: BatteryPane(monitor: monitor)
                 case .settings: SettingsPane(monitor: monitor)
                 }
             }
@@ -319,11 +336,11 @@ struct PanelHost: View {
 
             Hairline()
             HStack(spacing: 2) {
-                ForEach(Pane.allCases) { item in
+                ForEach(Pane.allCases.filter { $0 != .battery || monitor.battery != nil }) { item in
                     Text(item.rawValue)
                         .font(Theme.font(11, pane == item ? 580 : 460))
                         .foregroundStyle(pane == item ? .primary : .secondary)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 7)
                         .padding(.vertical, 4)
                         .background(
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -334,9 +351,6 @@ struct PanelHost: View {
                 if monitor.updater.release != nil {
                     UpdatePill(updater: monitor.updater).padding(.trailing, 4)
                 }
-                Text(Fmt.shortTime(Date()))
-                    .font(Theme.font(9.5, 420, tabular: true))
-                    .foregroundStyle(.tertiary)
                 Image(systemName: "power")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)

@@ -26,16 +26,19 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal">
-                <RadioButton x:Name="MemoryTab" Style="{StaticResource R.Tab}" GroupName="Pane" Content="Memory" Checked="OnTab" ToolTip="Ctrl+1" />
-                <RadioButton x:Name="StorageTab" Style="{StaticResource R.Tab}" GroupName="Pane" Content="Storage" Checked="OnTab" Margin="2,0" ToolTip="Ctrl+2" />
-                <RadioButton x:Name="SettingsTab" Style="{StaticResource R.Tab}" GroupName="Pane" Content="Settings" Checked="OnTab" ToolTip="Ctrl+3" />
+                <RadioButton x:Name="MemoryTab" Tag="Memory" Style="{StaticResource R.Tab}" Padding="8,5" GroupName="Pane" Content="Memory" Checked="OnTab" />
+                <RadioButton x:Name="StorageTab" Tag="Storage" Style="{StaticResource R.Tab}" Padding="8,5" GroupName="Pane" Content="Storage" Checked="OnTab" />
+                <RadioButton x:Name="AppsTab" Tag="Apps" Style="{StaticResource R.Tab}" Padding="8,5" GroupName="Pane" Content="Apps" Checked="OnTab" />
+                <RadioButton x:Name="AnalyzeTab" Tag="Analyze" Style="{StaticResource R.Tab}" Padding="8,5" GroupName="Pane" Content="Analyze" Checked="OnTab" />
+                <RadioButton x:Name="BatteryTab" Tag="Battery" Style="{StaticResource R.Tab}" Padding="8,5" GroupName="Pane" Content="Battery" Checked="OnTab"
+                             Visibility="{Binding Battery.Available, Converter={StaticResource Visible}}" />
+                <RadioButton x:Name="SettingsTab" Tag="Settings" Style="{StaticResource R.Tab}" Padding="8,5" GroupName="Pane" Content="Settings" Checked="OnTab" />
             </StackPanel>
             <Button Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
                     Style="{StaticResource B.Primary}" Padding="10,4" FontSize="11.5"
                     Content="{Binding Updates.ButtonText}" Command="{Binding Updates.Install}"
                     Visibility="{Binding Updates.HasUpdate, Converter={StaticResource Visible}}"
                     ToolTip="{Binding Updates.StatusText}" AutomationProperties.Name="{Binding Updates.ButtonText}" />
-            <TextBlock Grid.Column="2" Text="{Binding LastSampledText}" Style="{StaticResource T.Faint}" VerticalAlignment="Center" Margin="0,0,6,0" />
             <Button Grid.Column="3" Style="{StaticResource B.Icon}" Content="&#xE7E8;" Click="OnQuit"
                     ToolTip="Quit Ballast" AutomationProperties.Name="Quit Ballast" Foreground="{DynamicResource Ink2}" />
         </Grid>

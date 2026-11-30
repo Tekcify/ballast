@@ -55,6 +55,60 @@
                 <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             </Style>
 
+
+            <Style x:Key="Card" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource Fill}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="ClipToBounds" Value="True" />
+            </Style>
+            <Style x:Key="Gap" TargetType="Border">
+                <Setter Property="Height" Value="20" />
+                <Setter Property="Background" Value="Transparent" />
+            </Style>
+            <Style x:Key="RowLine" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+                <Setter Property="BorderThickness" Value="0,0,0,1" />
+            </Style>
+
+            <Style x:Key="FilterBox" TargetType="TextBox">
+                <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                <Setter Property="CaretBrush" Value="{DynamicResource Ink}" />
+                <Setter Property="Background" Value="{DynamicResource Fill}" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="6"
+                                    BorderThickness="1" BorderBrush="Transparent" Padding="8,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
+                                               Foreground="{DynamicResource Ink3}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                    <TextBlock x:Name="Hint" Grid.Column="1" Text="{TemplateBinding Tag}" Foreground="{DynamicResource Ink3}"
+                                               VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False" />
+                                    <ScrollViewer x:Name="PART_ContentHost" Grid.Column="1" VerticalAlignment="Center" Focusable="False" />
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Text" Value="">
+                                    <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Chrome" Property="BorderBrush" Value="#FF7C8AF0" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style x:Key="Hairline" TargetType="Border">
                 <Setter Property="Height" Value="1" />
                 <Setter Property="Background" Value="{DynamicResource Hairline}" />
@@ -124,10 +178,11 @@
                 <Setter Property="Foreground" Value="{DynamicResource Ink2}" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+                <Setter Property="Padding" Value="11,5" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="RadioButton">
-                            <Border x:Name="Chrome" Background="Transparent" CornerRadius="6" Padding="11,5">
+                            <Border x:Name="Chrome" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
                                 <ContentPresenter VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>

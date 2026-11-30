@@ -1,0 +1,96 @@
+<UserControl x:Class="Ballast.UI.AppsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Ballast.UI">
+    <StackPanel>
+        <DockPanel LastChildFill="False">
+            <TextBlock DockPanel.Dock="Left" Text="APPS" Style="{StaticResource T.Section}" VerticalAlignment="Center" />
+            <Button DockPanel.Dock="Right" Content="{Binding ScanButtonText}" Command="{Binding Scan}"
+                    Style="{StaticResource B.Quiet}" Foreground="#FF7C8AF0" Background="#245B6CD6" />
+        </DockPanel>
+
+        <TextBlock Text="Finding your apps…" Style="{StaticResource T.Body}" Margin="0,10,0,0"
+                   Visibility="{Binding ShowScanning, Converter={StaticResource Visible}}" />
+
+        <StackPanel Visibility="{Binding HasApps, Converter={StaticResource Visible}}">
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                <TextBlock Text="{Binding TotalText}" Style="{StaticResource T.Display}" />
+                <TextBlock Text="{Binding CountText}" Style="{StaticResource T.Body}" VerticalAlignment="Bottom" Margin="8,0,0,8" />
+            </StackPanel>
+
+            <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left" Margin="0,14,0,8">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Style="{StaticResource R.Segment}" Content="Size" GroupName="AppSort"
+                                 IsChecked="{Binding SortKey, Converter={StaticResource Equals}, ConverterParameter=size}" />
+                    <RadioButton Style="{StaticResource R.Segment}" Content="Recent" GroupName="AppSort"
+                                 IsChecked="{Binding SortKey, Converter={StaticResource Equals}, ConverterParameter=recent}" />
+                    <RadioButton Style="{StaticResource R.Segment}" Content="A–Z" GroupName="AppSort"
+                                 IsChecked="{Binding SortKey, Converter={StaticResource Equals}, ConverterParameter=name}" />
+                </StackPanel>
+            </Border>
+
+            <TextBox Style="{StaticResource FilterBox}" Margin="0,0,0,10" Tag="Find an app"
+                     Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Find an app" />
+
+            <TextBlock Text="Nothing matches." Style="{StaticResource T.Body}"
+                       Visibility="{Binding NoMatches, Converter={StaticResource Visible}}" />
+
+            <Border Style="{StaticResource Card}">
+                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Margin="0,0,0,-1">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource RowLine}">
+                                <StackPanel>
+                                    <Border x:Name="Head" Background="Transparent" Padding="10,7" Cursor="Hand" Focusable="True"
+                                            FocusVisualStyle="{StaticResource FocusRing}" AutomationProperties.Name="{Binding Name}">
+                                        <Border.InputBindings>
+                                            <MouseBinding MouseAction="LeftClick" Command="{Binding Toggle}" />
+                                        </Border.InputBindings>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="26" Height="26" CornerRadius="6" Background="{DynamicResource Fill}" VerticalAlignment="Center">
+                                                <Image Source="{Binding Icon}" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="9,0,8,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource T.Row}" />
+                                                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource T.Caption}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="{Binding SizeText}" Style="{StaticResource T.Number}" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Margin="45,0,10,10" Visibility="{Binding IsOpen, Converter={StaticResource Visible}}">
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource T.Faint}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Caution}" Style="{StaticResource T.Caption}" Foreground="{x:Static ui:Palette.Warning}" Margin="0,4,0,0"
+                                                   Visibility="{Binding Caution, Converter={StaticResource Visible}}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding ShowActions, Converter={StaticResource Visible}}">
+                                            <Button Content="Show in Explorer" Command="{Binding Reveal}" Style="{StaticResource B.Quiet}" Foreground="#FF7C8AF0" Background="#245B6CD6"
+                                                    Visibility="{Binding CanReveal, Converter={StaticResource Visible}}" Margin="0,0,6,0" />
+                                            <Button Content="Uninstall" Command="{Binding AskUninstall}" Style="{StaticResource B.Quiet}" Foreground="#FFD0554B" Background="#24D0554B"
+                                                    Visibility="{Binding CanUninstall, Converter={StaticResource Visible}}" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,8,0,0" Visibility="{Binding Confirming, Converter={StaticResource Visible}}">
+                                            <TextBlock Text="{Binding ConfirmText}" Style="{StaticResource T.Body}" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                <Button Content="Open uninstaller" Command="{Binding ConfirmUninstall}" Style="{StaticResource B.Primary}" Background="#FFD0554B" />
+                                                <Button Content="Cancel" Command="{Binding CancelUninstall}" Style="{StaticResource B.Quiet}" Margin="6,0,0,0" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <Trigger SourceName="Head" Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Head" Property="Background" Value="{DynamicResource FillHover}" />
+                                </Trigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

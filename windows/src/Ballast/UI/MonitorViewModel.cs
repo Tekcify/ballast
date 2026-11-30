@@ -13,6 +13,9 @@ public enum Pane
 {
     Memory,
     Storage,
+    Apps,
+    Analyze,
+    Battery,
     Settings,
 }
 
@@ -259,6 +262,9 @@ public sealed class MonitorViewModel : Observable
         _diskHistory = _ledger.DiskHistory();
         _wins = _ledger.Wins();
         Storage = new StorageViewModel(this);
+        Apps = new AppsViewModel(this);
+        Analyze = new AnalyzeViewModel(this);
+        Battery = new BatteryViewModel();
         Preferences = new SettingsViewModel(this);
         Updates = new UpdateViewModel(this);
         _policy.Cooldown = TimeSpan.FromMinutes(settings.CooldownMinutes);
@@ -282,6 +288,12 @@ public sealed class MonitorViewModel : Observable
 
     public Settings Settings { get; }
     public StorageViewModel Storage { get; }
+
+    public AppsViewModel Apps { get; }
+
+    public AnalyzeViewModel Analyze { get; }
+
+    public BatteryViewModel Battery { get; }
     public SettingsViewModel Preferences { get; }
     public UpdateViewModel Updates { get; }
 
@@ -554,6 +566,7 @@ public sealed class MonitorViewModel : Observable
         SyncGroups();
         RebuildEpisodes(now);
         Storage.DiskSampled();
+        Battery.Update(BatteryProbe.Read(), _groups, now);
 
         _lastSampledText = DateTime.Now.ToShortTimeString();
         Raise(string.Empty);

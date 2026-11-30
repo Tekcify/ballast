@@ -2,44 +2,6 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="clr-namespace:Ballast.UI">
-    <UserControl.Resources>
-        <Style x:Key="FilterBox" TargetType="TextBox">
-            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
-            <Setter Property="CaretBrush" Value="{DynamicResource Ink}" />
-            <Setter Property="Background" Value="{DynamicResource Fill}" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="6"
-                                BorderThickness="1" BorderBrush="Transparent" Padding="8,4">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
-                                           Foreground="{DynamicResource Ink3}" VerticalAlignment="Center" Margin="0,0,7,0" />
-                                <TextBlock x:Name="Hint" Grid.Column="1" Text="Filter apps  (Ctrl+F)" Foreground="{DynamicResource Ink3}"
-                                           VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False" />
-                                <ScrollViewer x:Name="PART_ContentHost" Grid.Column="1" VerticalAlignment="Center" Focusable="False" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="Text" Value="">
-                                <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#FF7C8AF0" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </UserControl.Resources>
 
     <StackPanel>
         <DockPanel LastChildFill="False">
@@ -83,19 +45,21 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <ItemsControl ItemsSource="{Binding Vitals}" Margin="0,8,0,0" Focusable="False">
+            <ItemsControl ItemsSource="{Binding Vitals}" Margin="0,14,0,0" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" />
+                        <UniformGrid Rows="1" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
-                            <TextBlock Text="{Binding Label}" Style="{StaticResource T.Caption}" />
-                            <TextBlock Text="{Binding Value}" Style="{StaticResource T.Caption}" FontWeight="SemiBold" Margin="4,0,0,0"
-                                       Foreground="{Binding Brush}" />
-                        </StackPanel>
+                        <Border Style="{StaticResource Card}" Padding="10,9" Margin="0,0,8,0">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Label}" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink2}" />
+                                <TextBlock Text="{Binding Value}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold"
+                                           Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -105,12 +69,14 @@
                    Visibility="{Binding HasMemory, Converter={StaticResource Hidden}}" />
 
         <StackPanel Visibility="{Binding HasAdvice, Converter={StaticResource Visible}}">
-            <Border Style="{StaticResource Hairline}" />
+            <Border Style="{StaticResource Gap}" />
             <TextBlock Text="THE MOVE" Style="{StaticResource T.Section}" Margin="0,0,0,8" />
-            <ItemsControl ItemsSource="{Binding Advice}" Focusable="False">
+            <Border Style="{StaticResource Card}">
+            <ItemsControl ItemsSource="{Binding Advice}" Focusable="False" Margin="0,0,0,-1">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Grid Margin="0,0,0,10">
+                        <Border Style="{StaticResource RowLine}" Padding="10,9">
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="2" />
                                 <ColumnDefinition Width="*" />
@@ -130,11 +96,13 @@
                                            Visibility="{Binding IsBusy, Converter={StaticResource Visible}}" />
                             </Grid>
                         </Grid>
+                        </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </Border>
 
-            <Grid Visibility="{Binding ShowMakeRoom, Converter={StaticResource Visible}}" Margin="12,0,0,2">
+            <Grid Margin="0,10,0,0" Visibility="{Binding ShowMakeRoom, Converter={StaticResource Visible}}">
                 <Button HorizontalAlignment="Left" Style="{StaticResource B.Quiet}" Content="{Binding MakeRoomText}"
                         Foreground="{x:Static ui:Palette.Critical}" Background="#24D0554B" Command="{Binding MakeRoom}"
                         ToolTip="Quit every app suggested above in one go"
@@ -154,7 +122,7 @@
         </StackPanel>
 
         <StackPanel Visibility="{Binding HasRecentPressure, Converter={StaticResource Visible}}">
-            <Border Style="{StaticResource Hairline}" />
+            <Border Style="{StaticResource Gap}" />
             <Button Command="{Binding ToggleLog}" Cursor="Hand" Focusable="True" FocusVisualStyle="{StaticResource FocusRing}"
                     AutomationProperties.Name="Last 24 hours of memory pressure" Background="Transparent">
                 <Button.Template>
@@ -197,23 +165,25 @@
             </ItemsControl>
         </StackPanel>
 
-        <Border Style="{StaticResource Hairline}" />
+        <Border Style="{StaticResource Gap}" />
         <DockPanel LastChildFill="False" Margin="0,0,0,8">
             <TextBlock DockPanel.Dock="Left" Text="WHO'S EATING RAM" Style="{StaticResource T.Section}" />
             <TextBlock DockPanel.Dock="Right" Text="{Binding ListedText}" Style="{StaticResource T.Caption}" />
         </DockPanel>
 
-        <TextBox x:Name="Filter" Style="{StaticResource FilterBox}" Margin="0,0,0,6"
+        <TextBox x:Name="Filter" Style="{StaticResource FilterBox}" Margin="0,0,0,6" Tag="Filter apps  (Ctrl+F)"
                  Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}"
                  AutomationProperties.Name="Filter apps" PreviewKeyDown="OnFilterKey" />
 
         <TextBlock Text="{Binding NoMatchesText}" Style="{StaticResource T.Caption}" Margin="6,6,0,4"
                    Visibility="{Binding NoMatches, Converter={StaticResource Visible}}" />
 
-        <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
+        <Border Style="{StaticResource Card}">
+        <ItemsControl ItemsSource="{Binding Groups}" Focusable="False" Margin="0,0,0,-1">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Border x:Name="Row" CornerRadius="6" Padding="6,5" Background="Transparent" Focusable="True"
+                    <Border Style="{StaticResource RowLine}">
+                    <Border x:Name="Row" CornerRadius="0" Padding="10,8" Background="Transparent" Focusable="True"
                             FocusVisualStyle="{StaticResource FocusRing}" AutomationProperties.Name="{Binding Name}">
                         <Border.ContextMenu>
                             <ContextMenu>
@@ -266,6 +236,7 @@
                                     AutomationProperties.Name="{Binding QuitLabel}" />
                         </Grid>
                     </Border>
+                    </Border>
                     <DataTemplate.Triggers>
                         <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
                             <Setter TargetName="Row" Property="Background" Value="{DynamicResource Fill}" />
@@ -288,8 +259,9 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+        </Border>
 
-        <Button HorizontalAlignment="Left" Margin="0,6,0,0" Style="{StaticResource B.Quiet}" Content="{Binding ShowAllText}"
+        <Button HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource B.Quiet}" Content="{Binding ShowAllText}"
                 Command="{Binding ToggleShowAll}" Visibility="{Binding ShowAllVisible, Converter={StaticResource Visible}}" />
     </StackPanel>
 </UserControl>

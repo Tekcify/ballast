@@ -222,17 +222,30 @@ struct QuietButton: View {
     var tint: Color = .secondary
     var action: () -> Void
     @State private var hovering = false
+    @Environment(\.colorScheme) private var scheme
+
+    private var isNeutral: Bool { tint == .secondary }
+
+    /// Reds and blues drawn at low opacity vanish on the translucent popover, so in
+    /// dark mode the label is lifted toward white and the fill is stronger.
+    private var label: Color {
+        if isNeutral { return hovering ? .primary : .secondary }
+        guard scheme == .dark, let lifted = NSColor(tint).blended(withFraction: 0.4, of: .white) else { return tint }
+        return Color(nsColor: lifted)
+    }
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(Theme.caption)
-                .foregroundStyle(hovering ? tint : tint.opacity(0.75))
+                .font(Theme.font(10.5, 560, tabular: true))
+                .foregroundStyle(label)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3.5)
                 .background(
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(hovering ? tint.opacity(0.13) : Theme.fill)
+                        .fill(isNeutral
+                              ? (hovering ? Theme.fill.opacity(1.4) : Theme.fill)
+                              : tint.opacity(hovering ? 0.32 : 0.22))
                 )
         }
         .buttonStyle(.plain)
@@ -387,5 +400,64 @@ struct ListContainer<Content: View>: View {
             .frame(maxHeight: maxHeight)
             .scrollIndicators(.automatic)
         }
+    }
+}
+
+
+// MARK: Grouped list pieces
+
+extension View {
+    /// A rounded surface that rows sit in, separated by hairlines, like a group in System Settings.
+    func card(radius: CGFloat = 10) -> some View {
+        background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.fill))
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
+    }
+}
+
+/// Space between sections. Replaces the full-width rules, which made every pane read as one long list.
+struct SectionGap: View {
+    var body: some View { Color.clear.frame(height: 20) }
+}
+
+/// A coloured rounded square holding a symbol, used to mark a category or a row.
+struct IconSquare: View {
+    var symbol: String
+    var color: Color
+    var size: CGFloat = 22
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .fill(color)
+            .frame(width: size, height: size)
+            .overlay(
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.5, weight: .semibold))
+                    .foregroundStyle(.white)
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+struct StatCard: View {
+    var label: String
+    var value: String
+    var note: String
+    var tint: Color?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label.uppercased())
+                .font(Theme.font(9.5, 580)).tracking(0.5).foregroundStyle(.secondary)
+            Text(value)
+                .font(Theme.font(19, 600, tabular: true)).foregroundStyle(tint ?? .primary)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Text(note).font(Theme.caption).foregroundStyle(tint ?? .secondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .card()
+        .accessibilityElement(children: .combine)
     }
 }

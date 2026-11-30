@@ -14,6 +14,11 @@ final class Monitor {
     var advice: [Advice] = []
     var lastSampledAt: Date?
     var approximateCount = 0
+    var battery: BatteryReading?
+    var batteryHistory = BatteryHistory()
+    var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+    let appsModel = AppsModel()
+    let analyzeModel = AnalyzeModel()
 
     // MARK: Storage state
     var storageItems: [CleanupItem] = []
@@ -110,6 +115,8 @@ final class Monitor {
             )
         }
         updater.start()
+        appsModel.onToast = { [weak self] message, tone in self?.show(message, tone: tone) }
+        analyzeModel.onToast = { [weak self] message, tone in self?.show(message, tone: tone) }
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -134,6 +141,7 @@ final class Monitor {
         var cpu: Probes.CPUTicks?
         var processes: [Probes.RawProcess]
         var workingDirectories: [pid_t: String]
+        var battery: BatteryReading?
         var at: Date
     }
 
@@ -161,6 +169,7 @@ final class Monitor {
             cpu: Probes.cpuTicks(),
             processes: processes,
             workingDirectories: directories,
+            battery: BatteryProbe.read(),
             at: Date()
         )
     }
@@ -173,6 +182,9 @@ final class Monitor {
         pressure = (previewUntil.map { sample.at < $0 } ?? false) ? .warning : sample.pressure
         disk = sample.disk
         lastSampledAt = sample.at
+        battery = sample.battery
+        lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+        if let reading = sample.battery { batteryHistory.record(reading, at: sample.at) }
         if let ticks = sample.cpu {
             if let previous = previousTicks { cpuUsage = ticks.usage(since: previous) ?? cpuUsage }
             previousTicks = ticks

@@ -7,7 +7,7 @@ struct StoragePane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            Hairline().padding(.vertical, 12)
+            SectionGap()
             content
         }
     }
@@ -148,7 +148,8 @@ struct StoragePane: View {
                     ListContainer(maxHeight: 280) {
                         if monitor.prefs.rankStorageBySize {
                             let largest = monitor.storageItems.first?.sizeBytes ?? 1
-                            ForEach(monitor.storageItems) { item in
+                            ForEach(Array(monitor.storageItems.enumerated()), id: \.element.id) { index, item in
+                                if index > 0 { Hairline() }
                                 ItemRow(item: item, monitor: monitor,
                                         rank: Double(item.sizeBytes) / Double(max(largest, 1)))
                             }
@@ -158,6 +159,7 @@ struct StoragePane: View {
                             }
                         }
                     }
+                    .card()
                 }
                 footer
             }
@@ -278,20 +280,24 @@ private struct CategoryBlock: View {
             Button {
                 expanded.toggle()
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    IconSquare(symbol: category.items.first?.group.symbol ?? "folder", color: Theme.appMemory, size: 20)
+                    Text(category.name).font(Theme.font(11.5, 580))
+                    Spacer(minLength: 4)
+                    Text(Fmt.bytes(category.total)).font(Theme.number).foregroundStyle(.secondary)
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(.tertiary)
                         .frame(width: 8)
-                    Text(category.name).font(Theme.font(11, 560)).foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
-                    Text(Fmt.bytes(category.total)).font(Theme.caption).foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 5)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             ForEach(visible) { item in
+                Hairline()
                 ItemRow(item: item, monitor: monitor)
             }
         }
@@ -383,14 +389,11 @@ private struct ItemRow: View {
                 }
             }
         }
-        .padding(.vertical, 5)
-        .padding(.horizontal, 6)
+        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
         .opacity(item.isSelectable ? 1 : 0.7)
-        .background(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(hovering ? Theme.fill : .clear)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .background(hovering ? Theme.fill : .clear)
+        .contentShape(Rectangle())
         .onTapGesture { monitor.toggle(item) }
         .onHover { hovering = $0 }
     }

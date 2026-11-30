@@ -77,6 +77,12 @@ Quitting asks nicely first: apps get their windows closed so they can save, and 
   <img src="assets/storage-window.png" alt="The storage manager window with groups on the left, results in the middle and details for the picked item on the right" width="90%">
 </p>
 
+**Apps.** Every installed app with its size and when you last opened it. On a Mac it also finds the data each app keeps in your Library, flags apps you haven't opened in months, and uninstalls to the Trash so you can put anything back. On Windows, Uninstall opens the app's own uninstaller.
+
+**Analyze.** A map of your home folder, biggest first. Drill into any folder, see your largest files, and move things to the Trash or Recycle Bin. Essential folders like Documents, Library and AppData are never offered.
+
+**Battery.** Charge, time left, health, cycles, power draw and a graph of the charge, plus the apps working hardest. The tab only appears on a computer with a battery.
+
 **A few extras:**
 
 - A live graph of memory over the last 20 minutes, tinted where it got cooked. Put a small version of it in the menu bar or the tray icon if you like.
@@ -85,7 +91,7 @@ Quitting asks nicely first: apps get their windows closed so they can save, and 
 - **Last 24 hours** logs every time memory got cooked and which apps were heaviest, so the usual suspect stands out.
 - Right-click any app to restart it, copy its process IDs or tell Ballast to never suggest quitting it.
 - Ballast keeps an hourly record of free disk space and warns you when the disk is on track to fill up within two weeks.
-- `⌘1` `⌘2` `⌘3` switch tabs, `⌘F` filters apps and `⌘R` refreshes or rescans. On Windows it's `Ctrl` instead of `⌘`, and `F5` refreshes too.
+- `⌘1` to `⌘6` switch tabs, `⌘F` filters apps and `⌘R` refreshes or rescans. On Windows it's `Ctrl` instead of `⌘`, and `F5` refreshes too.
 
 ## How it keeps your files safe
 

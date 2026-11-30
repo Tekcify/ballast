@@ -11,6 +11,10 @@ public partial class PanelWindow : Window
     private readonly MemoryView _memory;
     private readonly StorageView _storage;
     private readonly SettingsView _settings;
+    private readonly AppsView _apps;
+    private readonly AnalyzeView _analyze;
+    private readonly BatteryView _battery;
+    private readonly MonitorViewModel _monitor;
     private DateTime _hiddenAt = DateTime.MinValue;
     private DateTime _openedAt = DateTime.MinValue;
     private bool _placed;
@@ -22,6 +26,10 @@ public partial class PanelWindow : Window
         _memory = new MemoryView { DataContext = monitor };
         _storage = new StorageView { DataContext = monitor.Storage };
         _settings = new SettingsView { DataContext = monitor.Preferences };
+        _apps = new AppsView { DataContext = monitor.Apps };
+        _analyze = new AnalyzeView { DataContext = monitor.Analyze };
+        _battery = new BatteryView { DataContext = monitor.Battery };
+        _monitor = monitor;
         ShowPane(Pane.Memory);
 
         SourceInitialized += (_, _) => WindowStyling.Apply(this, noActivate: false);
@@ -50,17 +58,16 @@ public partial class PanelWindow : Window
             return;
         }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (key is >= Key.D1 and <= Key.D6 or >= Key.NumPad1 and <= Key.NumPad6)
+        {
+            var number = key >= Key.NumPad1 ? key - Key.NumPad1 : key - Key.D1;
+            var panes = VisiblePanes();
+            if (number < panes.Count) ShowPane(panes[number]);
+            e.Handled = true;
+            return;
+        }
         switch (key)
         {
-            case Key.D1 or Key.NumPad1:
-                ShowPane(Pane.Memory);
-                break;
-            case Key.D2 or Key.NumPad2:
-                ShowPane(Pane.Storage);
-                break;
-            case Key.D3 or Key.NumPad3:
-                ShowPane(Pane.Settings);
-                break;
             case Key.F:
                 ShowPane(Pane.Memory);
                 Dispatcher.BeginInvoke(_memory.FocusFilter, System.Windows.Threading.DispatcherPriority.Input);
@@ -79,6 +86,9 @@ public partial class PanelWindow : Window
 
     public Pane CurrentPane { get; private set; }
 
+    private List<Pane> VisiblePanes() =>
+        Enum.GetValues<Pane>().Where(p => p != Pane.Battery || _monitor.Battery.Available).ToList();
+
     public bool JustHidden => DateTime.UtcNow - _hiddenAt < TimeSpan.FromMilliseconds(350);
 
     public void ShowPane(Pane pane)
@@ -87,12 +97,20 @@ public partial class PanelWindow : Window
         Host.Content = pane switch
         {
             Pane.Storage => _storage,
+            Pane.Apps => _apps,
+            Pane.Analyze => _analyze,
+            Pane.Battery => _battery,
             Pane.Settings => _settings,
             _ => _memory,
         };
+        if (pane == Pane.Apps) _monitor.Apps.EnsureLoaded();
+        if (pane == Pane.Analyze) _monitor.Analyze.EnsureLoaded();
         var tab = pane switch
         {
             Pane.Storage => StorageTab,
+            Pane.Apps => AppsTab,
+            Pane.Analyze => AnalyzeTab,
+            Pane.Battery => BatteryTab,
             Pane.Settings => SettingsTab,
             _ => MemoryTab,
         };
@@ -153,9 +171,7 @@ public partial class PanelWindow : Window
 
     private void OnTab(object sender, RoutedEventArgs e)
     {
-        if (sender == StorageTab) ShowPane(Pane.Storage);
-        else if (sender == SettingsTab) ShowPane(Pane.Settings);
-        else ShowPane(Pane.Memory);
+        if (sender is RadioButton { Tag: string name } && Enum.TryParse<Pane>(name, out var pane)) ShowPane(pane);
     }
 
     private void OnQuit(object sender, RoutedEventArgs e) => QuitRequested?.Invoke();

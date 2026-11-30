@@ -3,6 +3,9 @@ import SwiftUI
 enum Pane: String, CaseIterable, Identifiable {
     case memory = "Memory"
     case storage = "Storage"
+    case apps = "Apps"
+    case analyze = "Analyze"
+    case battery = "Battery"
     case settings = "Settings"
 
     var id: String { rawValue }
@@ -37,6 +40,12 @@ struct PanelView: View {
                         )
                     case .storage:
                         StoragePane(monitor: monitor)
+                    case .apps:
+                        AppsPane(model: monitor.appsModel)
+                    case .analyze:
+                        AnalyzePane(model: monitor.analyzeModel)
+                    case .battery:
+                        BatteryPane(monitor: monitor)
                     case .settings:
                         SettingsPane(monitor: monitor)
                     }
@@ -73,9 +82,13 @@ struct PanelView: View {
     static let maxContentHeight: CGFloat = 580
     @State private var contentHeight: CGFloat = 0
 
+    private var panes: [Pane] {
+        Pane.allCases.filter { $0 != .battery || monitor.battery != nil }
+    }
+
     private var shortcuts: some View {
         ZStack {
-            ForEach(Array(Pane.allCases.enumerated()), id: \.offset) { index, item in
+            ForEach(Array(panes.enumerated()), id: \.offset) { index, item in
                 Button("") { pane = item }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
             }
@@ -100,19 +113,14 @@ struct PanelView: View {
 
     private var tabs: some View {
         HStack(spacing: 2) {
-            ForEach(Pane.allCases) { item in
+            ForEach(panes) { item in
                 Tab(title: item.rawValue, selected: pane == item) { pane = item }
-                    .help("\(item.rawValue) (⌘\((Pane.allCases.firstIndex(of: item) ?? 0) + 1))")
+                    .help("\(item.rawValue) (⌘\((panes.firstIndex(of: item) ?? 0) + 1))")
             }
             Spacer(minLength: 4)
             if monitor.updater.release != nil {
                 UpdatePill(updater: monitor.updater)
                     .padding(.trailing, 4)
-            }
-            if let at = monitor.lastSampledAt {
-                Text(Fmt.shortTime(at))
-                    .font(Theme.font(9.5, 420, tabular: true))
-                    .foregroundStyle(.tertiary)
             }
             Button { NSApp.terminate(nil) } label: {
                 Image(systemName: "power")
@@ -208,7 +216,7 @@ private struct Tab: View {
             Text(title)
                 .font(Theme.font(11, selected ? 580 : 460))
                 .foregroundStyle(selected ? .primary : .secondary)
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 7)
                 .padding(.vertical, 4)
                 .background(
                     RoundedRectangle(cornerRadius: 5, style: .continuous)

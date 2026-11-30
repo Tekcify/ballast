@@ -17,14 +17,14 @@ struct MemoryPane: View {
         VStack(alignment: .leading, spacing: 0) {
             summary
             if !monitor.advice.isEmpty {
-                Hairline().padding(.vertical, 12)
+                SectionGap()
                 adviceSection
             }
             if let day = monitor.recentPressure {
-                Hairline().padding(.vertical, 12)
+                SectionGap()
                 daySection(day)
             }
-            Hairline().padding(.vertical, 12)
+            SectionGap()
             appList
         }
     }
@@ -95,25 +95,21 @@ struct MemoryPane: View {
     }
 
     private var vitals: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 8) {
             if let cpu = monitor.cpuUsage {
-                Vital(label: "CPU", value: Fmt.percent(cpu), tint: cpu >= 0.85 ? Theme.warning : nil)
+                StatCard(label: "CPU", value: Fmt.percent(cpu), note: cpu >= 0.85 ? "Running hot" : "processor",
+                         tint: cpu >= 0.85 ? Theme.warning : nil)
             }
             if let swap = monitor.swap {
-                Vital(
-                    label: "Swap",
-                    value: swap.used > 0 ? Fmt.bytes(swap.used) : "none",
-                    tint: swap.used >= monitor.prefs.swapThresholdBytes ? Theme.warning : nil
-                )
+                let high = swap.used >= monitor.prefs.swapThresholdBytes
+                StatCard(label: "Swap", value: swap.used > 0 ? Fmt.bytes(swap.used) : "None",
+                         note: high ? "Heavy swapping" : "spilled to disk", tint: high ? Theme.warning : nil)
             }
             if let disk = monitor.disk {
-                Vital(
-                    label: "Disk",
-                    value: "\(Fmt.bytes(disk.available)) free",
-                    tint: disk.available <= monitor.prefs.lowDiskBytes ? Theme.warning : nil
-                )
+                let low = disk.available <= monitor.prefs.lowDiskBytes
+                StatCard(label: "Disk", value: Fmt.bytes(disk.available), note: low ? "Running low" : "free",
+                         tint: low ? Theme.warning : nil)
             }
-            Spacer(minLength: 0)
         }
     }
 
@@ -144,9 +140,15 @@ struct MemoryPane: View {
                 }
             }
             if confirmingRoom { roomConfirmation }
-            ForEach(monitor.advice) { item in
-                AdviceRow(advice: item, monitor: monitor, openStorage: openStorage)
+            VStack(spacing: 0) {
+                ForEach(Array(monitor.advice.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { Hairline() }
+                    AdviceRow(advice: item, monitor: monitor, openStorage: openStorage)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                }
             }
+            .card()
         }
     }
 
@@ -252,10 +254,12 @@ struct MemoryPane: View {
                     .padding(.vertical, 4)
             } else {
                 VStack(spacing: 0) {
-                    ForEach(visible) { group in
+                    ForEach(Array(visible.enumerated()), id: \.element.id) { index, group in
+                        if index > 0 { Hairline() }
                         GroupRow(group: group, monitor: monitor, share: Double(group.memoryBytes) / Double(max(largest, 1)))
                     }
                 }
+                .card()
                 if !searching, all.count > Self.collapsedCount {
                     Button { withAnimation(.easeOut(duration: 0.18)) { showAll.toggle() } } label: {
                         Text(showAll ? "Show top \(Self.collapsedCount)" : "Show all \(all.count) over 50 MB")
@@ -453,13 +457,10 @@ private struct GroupRow: View {
             trailing
                 .frame(width: 48, alignment: .trailing)
         }
-        .padding(.vertical, 5)
-        .padding(.horizontal, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(hovering ? Theme.fill : .clear)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
+        .background(hovering ? Theme.fill : .clear)
+        .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu { menu }
         .accessibilityElement(children: .combine)
