@@ -202,6 +202,14 @@ internal static class WindowStyling
         Platform.Native.SetWindowLongPtr(hwnd, Platform.Native.GwlExStyle, (nint)style);
     }
 
+    public static void ApplyFrame(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == 0) return;
+        var dark = Theme.IsDark ? 1 : 0;
+        Platform.Native.DwmSetWindowAttribute(hwnd, Platform.Native.DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
+    }
+
     public static Rect WorkAreaInDips(Window window)
     {
         var cursor = System.Windows.Forms.Cursor.Position;

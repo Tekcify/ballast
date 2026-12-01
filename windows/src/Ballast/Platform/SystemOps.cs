@@ -223,6 +223,12 @@ internal static class StartupItem
         if (enabled) key.SetValue(ValueName, $"\"{ExecutablePath}\" --background");
         else key.DeleteValue(ValueName, throwOnMissingValue: false);
     }
+
+    public static void Remove()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+        key?.DeleteValue(ValueName, throwOnMissingValue: false);
+    }
 }
 
 internal sealed class StorageSystem : IStorageProbe, ICleanupFileOps

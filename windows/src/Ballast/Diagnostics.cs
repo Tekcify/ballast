@@ -26,11 +26,14 @@ internal static class Diagnostics
                 case "headsup":
                     await HeadsUp(output);
                     break;
+                case "ui":
+                    code = await Ui(output, app);
+                    break;
                 case "quit":
                     code = await Quit(output);
                     break;
                 default:
-                    output.AppendLine($"Unknown mode '{mode}'. Use snapshot, scan, headsup or quit.");
+                    output.AppendLine($"Unknown mode '{mode}'. Use snapshot, scan, headsup, quit or ui.");
                     code = 2;
                     break;
             }
@@ -156,6 +159,97 @@ internal static class Diagnostics
         var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("couldn't start ping");
         Thread.Sleep(500);
         return process;
+    }
+
+    private static async Task<int> Ui(StringBuilder o, Application app)
+    {
+        var shots = Environment.GetEnvironmentVariable("BALLAST_DIAGNOSTIC_SHOTS");
+        var scratch = Path.Combine(Path.GetTempPath(), "ballast-diagnostic-" + Guid.NewGuid().ToString("N"));
+        var monitor = new MonitorViewModel(new Settings { AutoScanEnabled = false, CheckForUpdates = false }, new Ledger(scratch));
+        var failures = 0;
+        await monitor.SampleAsync();
+
+        async Task Check(string name, Func<Window?> show)
+        {
+            var before = CrashLog.Written;
+            try
+            {
+                var window = show();
+                await Task.Delay(2500);
+                window?.UpdateLayout();
+                var ok = CrashLog.Written == before && (window is null || (window.IsVisible && window.ActualHeight > 100));
+                o.AppendLine($"{name}: {(ok ? "ok" : "FAILED")}");
+                if (!ok) failures++;
+                if (window is not null && !string.IsNullOrEmpty(shots)) Capture(window, Path.Combine(shots, name + ".png"));
+            }
+            catch (Exception ex)
+            {
+                o.AppendLine($"{name}: FAILED {ex}");
+                failures++;
+            }
+        }
+
+        var panel = new PanelWindow(monitor);
+        foreach (var pane in Enum.GetValues<Pane>())
+        {
+            await Check("panel-" + pane.ToString().ToLowerInvariant(), () =>
+            {
+                panel.Open(pane);
+                return panel;
+            });
+        }
+        panel.HideNow();
+
+        await Check("storage-manager", () =>
+        {
+            StorageWindow.Open(monitor.Storage);
+            return app.Windows.OfType<StorageWindow>().FirstOrDefault();
+        });
+
+        monitor.FakePressure(Pressure.Warning);
+        await monitor.SampleAsync();
+        var headsUp = new HeadsUpWindow(monitor);
+        await Check("heads-up", () =>
+        {
+            headsUp.ShowFor(TimeSpan.FromSeconds(10));
+            return headsUp;
+        });
+
+        var setup = new SetupWindow(updating: false);
+        await Check("setup", () =>
+        {
+            setup.Show();
+            return setup;
+        });
+
+        await Check("tray", () =>
+        {
+            using var tray = new TrayIcon(monitor);
+            foreach (var style in Enum.GetValues<TrayStyle>())
+            {
+                monitor.Settings.TrayStyle = style;
+                tray.Update();
+            }
+            return null;
+        });
+
+        return failures == 0 ? 0 : 1;
+    }
+
+    private static void Capture(Window window, string path)
+    {
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
+        var width = (int)Math.Ceiling(window.ActualWidth * dpi.DpiScaleX);
+        var height = (int)Math.Ceiling(window.ActualHeight * dpi.DpiScaleY);
+        if (width <= 0 || height <= 0) return;
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
+        bitmap.Render(window);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var file = File.Create(path);
+        encoder.Save(file);
     }
 
     private static async Task HeadsUp(StringBuilder o)

@@ -1,0 +1,22 @@
+<Window x:Class="Ballast.UI.SetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Ballast setup" Width="420" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
+        Background="{DynamicResource Bg}" FontFamily="{StaticResource UiFont}">
+    <StackPanel Margin="24,22,24,22">
+        <TextBlock x:Name="Heading" Text="Install Ballast" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+        <TextBlock x:Name="Body" Style="{StaticResource T.Body}" FontSize="13" LineHeight="19" Margin="0,8,0,0"
+                   Text="Ballast goes into your user folder with a Start menu and desktop shortcut, and starts when you sign in. No admin password needed." />
+        <TextBlock Style="{StaticResource T.Caption}" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap"
+                   Text="After that it lives near the clock. If you don't see its icon, look under the ^ arrow." />
+        <TextBlock x:Name="Problem" Style="{StaticResource T.Caption}" FontSize="12" Foreground="#FFE25C50" Margin="0,12,0,0"
+                   TextWrapping="Wrap" Visibility="Collapsed" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button x:Name="RunButton" Style="{StaticResource B.Quiet}" Padding="14,8" FontSize="12.5" Content="Run without installing"
+                    Click="OnRun" />
+            <Button x:Name="InstallButton" Style="{StaticResource B.Primary}" Padding="22,8" FontSize="12.5" Margin="10,0,0,0" Content="Install"
+                    IsDefault="True" Click="OnInstall" />
+        </StackPanel>
+    </StackPanel>
+</Window>

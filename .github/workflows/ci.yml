@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
 
 permissions:
@@ -53,6 +53,23 @@ jobs:
           $run = Start-Process out/win-x64/Ballast.exe -ArgumentList '--diagnostic','quit' -Wait -PassThru
           Get-Content quit.txt
           if ($run.ExitCode -ne 0) { exit $run.ExitCode }
+      - name: Every window opens
+        shell: pwsh
+        run: |
+          $env:BALLAST_DIAGNOSTIC_OUT = "$PWD/ui.txt"
+          $env:BALLAST_DIAGNOSTIC_SHOTS = "$PWD/shots"
+          $run = Start-Process out/win-x64/Ballast.exe -ArgumentList '--diagnostic','ui' -Wait -PassThru
+          Get-Content ui.txt
+          if ($run.ExitCode -ne 0) { exit $run.ExitCode }
+      - name: Install, run and uninstall
+        shell: pwsh
+        run: ./windows/ci/smoke.ps1 -Exe out/win-x64/Ballast.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ballast-windows-screens
+          path: shots
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: Ballast-windows

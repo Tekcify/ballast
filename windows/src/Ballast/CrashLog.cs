@@ -12,8 +12,13 @@ internal static class CrashLog
 
     public static string? Path => Folder is null ? null : System.IO.Path.Combine(Folder, "crash.log");
 
+    private static int _written;
+
+    public static int Written => _written;
+
     public static void Write(string where, Exception exception)
     {
+        Interlocked.Increment(ref _written);
         try
         {
             var path = Path;

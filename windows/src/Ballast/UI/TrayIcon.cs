@@ -11,6 +11,7 @@ public sealed class TrayIcon : IDisposable
     private readonly MonitorViewModel _monitor;
     private readonly Forms.ToolStripMenuItem _update;
     private readonly Forms.ToolStripSeparator _updateSeparator;
+    private bool _announcing;
     private (int Percent, Pressure Pressure, bool Light, TrayStyle Style, int Points) _drawn = (-1, Pressure.Normal, false, TrayStyle.Gauge, 0);
 
     public TrayIcon(MonitorViewModel monitor)
@@ -29,7 +30,11 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit Ballast", null, (_, _) => QuitRequested?.Invoke());
         _icon.ContextMenuStrip = menu;
-        _icon.BalloonTipClicked += (_, _) => OpenRequested?.Invoke(Pane.Settings);
+        _icon.BalloonTipClicked += (_, _) =>
+        {
+            OpenRequested?.Invoke(_announcing ? Pane.Settings : Pane.Memory);
+            _announcing = false;
+        };
 
         _icon.MouseClick += (_, e) =>
         {
@@ -64,8 +69,13 @@ public sealed class TrayIcon : IDisposable
         var body = string.IsNullOrEmpty(release.Notes)
             ? "Click to see what's new and update."
             : release.Notes + " Click to update.";
+        _announcing = true;
         _icon.ShowBalloonTip(10_000, $"Ballast {release.Label} is ready", body, Forms.ToolTipIcon.None);
     }
+
+    public void Welcome() =>
+        _icon.ShowBalloonTip(10_000, "Ballast is running",
+            "Click its icon near the clock to open it. Look under the ^ arrow if you don't see it.", Forms.ToolTipIcon.None);
 
     public void Update()
     {

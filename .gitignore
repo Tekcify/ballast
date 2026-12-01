@@ -18,3 +18,5 @@ CODEX.md
 .cursor/
 .claude/
 setup.sh
+
+.local/

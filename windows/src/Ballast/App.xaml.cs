@@ -22,8 +22,78 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var args = e.Args;
         WatchForCrashes();
+        try
+        {
+            Start(e.Args);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("startup", ex);
+            ReportFailure("Ballast couldn't start.", ex);
+            _tray?.Dispose();
+            _tray = null;
+            Shutdown(1);
+        }
+    }
+
+    private static void ReportFailure(string headline, Exception ex)
+    {
+        var log = CrashLog.Path is { } path ? $"\n\nDetails were saved to:\n{path}" : "";
+        MessageBox.Show($"{headline}\n\n{ex.Message}{log}", "Ballast", MessageBoxButton.OK, MessageBoxImage.Error);
+    }
+
+    private bool RunSetup(string[] args)
+    {
+        if (args.Contains(Installer.UninstallFlag))
+        {
+            var quiet = args.Contains(Installer.QuietFlag);
+            if (quiet || MessageBox.Show("Remove Ballast from this PC? Your settings and cleanup log stay.", "Uninstall Ballast",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                Installer.Uninstall();
+                if (!quiet) MessageBox.Show("Ballast was removed.", "Ballast", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            Shutdown();
+            return true;
+        }
+
+        if (args.Contains(Installer.InstallFlag))
+        {
+            Installer.Install();
+            if (!args.Contains(Installer.QuietFlag)) Installer.LaunchInstalled(InstalledFlag);
+            Shutdown();
+            return true;
+        }
+
+        if (!Installer.IsSingleFileBuild || StartupItem.IsInstalledCopy || args.Contains("--portable")
+            || args.Contains("--background") || args.Contains(UpdatedFlag))
+            return false;
+
+        var installed = Installer.InstalledVersion;
+        if (installed is not null && !UpdateFeed.IsNewer(Updater.Current, installed))
+        {
+            using var running = TryOpenSignal();
+            if (running is not null) running.Set();
+            else Installer.LaunchInstalled("");
+            Shutdown();
+            return true;
+        }
+
+        Theme.Apply(this);
+        var setup = new SetupWindow(updating: installed is not null);
+        setup.ShowDialog();
+        if (setup.Choice == SetupChoice.RunOnce) return false;
+        if (setup.Choice == SetupChoice.Installed) Installer.LaunchInstalled(InstalledFlag);
+        Shutdown();
+        return true;
+    }
+
+    private static EventWaitHandle? TryOpenSignal() =>
+        EventWaitHandle.TryOpenExisting(OpenEventName, out var existing) ? existing : null;
+
+    private void Start(string[] args)
+    {
 
         // A short-lived copy started by Quitter to send Ctrl+C to a console app.
         if (args.Contains(ConsoleInterrupt.Flag))
@@ -41,15 +111,13 @@ public partial class App : Application
             return;
         }
 
+        if (RunSetup(args)) return;
+
         _single = new Mutex(true, MutexName, out var first);
         if (!first && args.Contains(UpdatedFlag)) first = WaitForPreviousCopy(_single);
         if (!first)
         {
-            if (EventWaitHandle.TryOpenExisting(OpenEventName, out var existing))
-            {
-                existing.Set();
-                existing.Dispose();
-            }
+            using (var existing = TryOpenSignal()) existing?.Set();
             Shutdown();
             return;
         }
@@ -104,6 +172,8 @@ public partial class App : Application
             settings.Save(SettingsViewModel.SettingsPath);
         }
 
+        if (StartupItem.IsInstalledCopy) Installer.RefreshRegistration();
+
         _monitor.Start();
         _monitor.Updates.Start();
         if (!args.Contains("--background"))
@@ -112,6 +182,7 @@ public partial class App : Application
             {
                 await _monitor.SampleAsync();
                 _panel.Open();
+                if (args.Contains(InstalledFlag)) _tray?.Welcome();
                 if (args.Contains(UpdatedFlag))
                     _monitor.ShowToast($"Updated to Ballast {_monitor.Updates.CurrentLabel}.", ToastTone.Good);
             });
@@ -141,7 +212,11 @@ public partial class App : Application
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
-            if (e.ExceptionObject is Exception ex) CrashLog.Write("fatal", ex);
+            if (e.ExceptionObject is Exception ex)
+            {
+                CrashLog.Write("fatal", ex);
+                ReportFailure("Ballast stopped working.", ex);
+            }
             try
             {
                 _tray?.Dispose();
@@ -183,6 +258,7 @@ public partial class App : Application
     }
 
     private const string UpdatedFlag = "--updated";
+    private const string InstalledFlag = "--installed";
 
     private static bool WaitForPreviousCopy(Mutex mutex)
     {
