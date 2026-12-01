@@ -7,10 +7,10 @@ namespace Ballast.Platform;
 
 internal static class Updater
 {
-    private static readonly HttpClient Http = CreateClient();
-
     public static Version Current { get; } =
         UpdateFeed.Normalize(Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0));
+
+    private static readonly HttpClient Http = CreateClient();
 
     public static string FeedUrl =>
         Environment.GetEnvironmentVariable("BALLAST_UPDATE_FEED") is { Length: > 0 } custom ? custom : UpdateFeed.DefaultUrl;

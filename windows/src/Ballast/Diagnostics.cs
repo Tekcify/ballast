@@ -233,6 +233,17 @@ internal static class Diagnostics
             return null;
         });
 
+        try
+        {
+            await Updater.CheckAsync(CancellationToken.None);
+            o.AppendLine($"update-check: ok, running {UpdateFeed.Label(Updater.Current)}");
+        }
+        catch (Exception ex)
+        {
+            o.AppendLine($"update-check: FAILED {ex}");
+            failures++;
+        }
+
         return failures == 0 ? 0 : 1;
     }
 
