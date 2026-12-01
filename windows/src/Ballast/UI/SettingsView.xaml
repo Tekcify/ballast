@@ -33,7 +33,7 @@
         <CheckBox Style="{StaticResource C.Switch}" Margin="0,10,0,0" IsChecked="{Binding HeadsUpEnabled}" Content="Heads-up when memory gets cooked" />
         <CheckBox Style="{StaticResource C.Switch}" Margin="0,10,0,0" IsChecked="{Binding AutoScanEnabled}" Content="Scan storage once a day in the background" />
 
-        <Border Style="{StaticResource Hairline}" Margin="0,14,0,0" />
+        <Border Style="{StaticResource Divider}" Margin="0,14,0,0" />
 
         <TextBlock Text="Suggest quitting apps that use more than" Style="{StaticResource Label}" />
         <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left">
@@ -93,7 +93,7 @@
         </Border>
         <TextBlock Text="The graph draws the last 8 readings, newest on the right." Style="{StaticResource T.Caption}" Margin="0,6,0,0" />
 
-        <Border Style="{StaticResource Hairline}" Margin="0,16,0,12" />
+        <Border Style="{StaticResource Divider}" Margin="0,16,0,12" />
         <TextBlock Text="NEVER SUGGEST" Style="{StaticResource T.Section}" />
         <TextBlock Text="Right-click an app in Memory and pick Never suggest quitting. It still shows in the list."
                    Style="{StaticResource T.Body}" Margin="0,6,0,0"
@@ -112,13 +112,13 @@
         </ItemsControl>
 
         <StackPanel Visibility="{Binding HasWins, Converter={StaticResource Visible}}">
-            <Border Style="{StaticResource Hairline}" Margin="0,16,0,12" />
+            <Border Style="{StaticResource Divider}" Margin="0,16,0,12" />
             <TextBlock Text="FREED SO FAR" Style="{StaticResource T.Section}" />
             <TextBlock Text="{Binding WinsText}" FontSize="12.5" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,6,0,0" />
             <TextBlock Text="{Binding WinsSinceText}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
         </StackPanel>
 
-        <Border Style="{StaticResource Hairline}" Margin="0,16,0,12" />
+        <Border Style="{StaticResource Divider}" Margin="0,16,0,12" />
         <DockPanel LastChildFill="False">
             <TextBlock DockPanel.Dock="Left" Text="{Binding Version}" Style="{StaticResource T.Faint}" VerticalAlignment="Center" />
             <Button DockPanel.Dock="Right" Content="Cleanup log and data" Command="{Binding OpenData}" Style="{StaticResource B.Quiet}" />
