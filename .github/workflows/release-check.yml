@@ -1,0 +1,47 @@
+name: Check published downloads
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify
+        shell: pwsh
+        run: |
+          $base = 'https://cdn.tekcify.com/ballast'
+          Invoke-WebRequest "$base/Ballast-windows-x64.exe" -OutFile Ballast.exe
+          $latest = Invoke-RestMethod "$base/latest.json"
+          $hash = (Get-FileHash Ballast.exe -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $latest.'windows-x64'.sha256) { throw "checksum mismatch $hash" }
+          "version $($latest.version)"
+      - name: Every window opens
+        shell: pwsh
+        run: |
+          $env:BALLAST_DIAGNOSTIC_OUT = "$PWD/ui.txt"
+          $run = Start-Process ./Ballast.exe -ArgumentList '--diagnostic','ui' -Wait -PassThru
+          Get-Content ui.txt
+          if ($run.ExitCode -ne 0) { exit $run.ExitCode }
+      - name: Install, run and uninstall
+        shell: pwsh
+        run: ./windows/ci/smoke.ps1 -Exe ./Ballast.exe
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - name: Install from the published script
+        run: |
+          curl -fsSL https://cdn.tekcify.com/ballast/install.sh | sh
+          "$HOME/.local/bin/ballast"
+          "$HOME/.local/bin/ballast" update --check

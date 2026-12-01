@@ -4,14 +4,16 @@ cd "$(dirname "$0")/.."
 
 usage() {
   cat <<'EOF'
-Usage: scripts/release.sh [--upload | --upload-only]
+Usage: scripts/release.sh [--upload | --upload-only] [--skip-mac]
 
 Builds a signed, notarized universal Ballast.dmg, the Windows x64 and arm64
 exes and the Linux x64 and arm64 binaries into build/release, with
 SHA256SUMS.txt. --upload-only skips
-the build and uploads what is already in build/release.
+the build and uploads what is already in build/release. --skip-mac releases
+Windows and Linux only: the published Mac download stays as it is and Mac
+users are not offered this version.
 
-  BALLAST_NOTARY_PROFILE  notarytool keychain profile (required)
+  BALLAST_NOTARY_PROFILE  notarytool keychain profile (required for the Mac build)
   BALLAST_SIGN_IDENTITY   Developer ID Application identity (default: first found)
   BALLAST_R2_ENV          env file with R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
                           R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_DOMAIN
@@ -25,26 +27,31 @@ EOF
 
 UPLOAD=0
 BUILD=1
-case "${1:-}" in
-  --upload) UPLOAD=1 ;;
-  --upload-only) UPLOAD=1; BUILD=0 ;;
-  -h|--help) usage; exit 0 ;;
-  "") ;;
-  *) usage; exit 1 ;;
-esac
+MAC=1
+for arg in "$@"; do
+  case "$arg" in
+    --upload) UPLOAD=1 ;;
+    --upload-only) UPLOAD=1; BUILD=0 ;;
+    --skip-mac) MAC=0 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage; exit 1 ;;
+  esac
+done
 
 VERSION=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
 OUT="build/release"
 WORK="build/release-work"
 
 if [ "$BUILD" = 1 ]; then
+rm -rf "$OUT" "$WORK"
+mkdir -p "$OUT" "$WORK"
+
+if [ "$MAC" = 1 ]; then
 PROFILE="${BALLAST_NOTARY_PROFILE:?set BALLAST_NOTARY_PROFILE to a notarytool keychain profile}"
+xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null || { echo "notary profile $PROFILE does not work"; exit 1; }
 IDENTITY="${BALLAST_SIGN_IDENTITY:-$(security find-identity -v -p codesigning \
   | grep "Developer ID Application" | head -1 | sed -E 's/.*"(.*)"/\1/')}"
 [ -n "$IDENTITY" ] || { echo "no Developer ID Application identity found"; exit 1; }
-
-rm -rf "$OUT" "$WORK"
-mkdir -p "$OUT" "$WORK"
 
 echo "== Ballast $VERSION, signing as $IDENTITY"
 
@@ -86,6 +93,7 @@ xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"
 spctl -a -t open --context context:primary-signature -vv "$DMG"
 spctl -a -t exec -vv "$APP"
+fi
 
 for RID in win-x64 win-arm64; do
   dotnet publish windows/src/Ballast/Ballast.csproj -c Release -r "$RID" -o "$WORK/$RID" -p:Version="$VERSION"
@@ -97,7 +105,11 @@ for RID in linux-x64 linux-arm64; do
   cp "$WORK/$RID/ballast" "$OUT/Ballast-$VERSION-$RID"
 done
 
-(cd "$OUT" && shasum -a 256 ./* | sed 's# \./# #' > SHA256SUMS.txt && cat SHA256SUMS.txt)
+(cd "$OUT" && shasum -a 256 ./Ballast-* | sed 's# \./# #' > SHA256SUMS.txt)
+if [ "$MAC" = 0 ]; then
+  curl -fsS "https://cdn.tekcify.com/ballast/SHA256SUMS.txt" | grep -- '-mac\.dmg$' >> "$OUT/SHA256SUMS.txt"
+fi
+cat "$OUT/SHA256SUMS.txt"
 fi
 
 if [ "$UPLOAD" = 1 ]; then
@@ -110,7 +122,7 @@ if [ "$UPLOAD" = 1 ]; then
   ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
 
   [ -f "$OUT/SHA256SUMS.txt" ] || { echo "nothing built in $OUT"; exit 1; }
-  (cd "$OUT" && shasum -a 256 -c SHA256SUMS.txt)
+  (cd "$OUT" && shasum -a 256 --ignore-missing -c SHA256SUMS.txt)
 
   put() {
     aws s3 cp "$1" "s3://$R2_BUCKET/$2" --endpoint-url "$ENDPOINT" \
@@ -137,7 +149,7 @@ if [ "$UPLOAD" = 1 ]; then
 
   put linux/install.sh "ballast/install.sh" "text/plain; charset=utf-8" "public, max-age=300" "inline"
 
-  BALLAST_VERSION="$VERSION" BALLAST_BASE="https://$R2_PUBLIC_DOMAIN/ballast/$VERSION" \
+  BALLAST_MAC="$MAC" BALLAST_VERSION="$VERSION" BALLAST_BASE="https://$R2_PUBLIC_DOMAIN/ballast/$VERSION" \
     python3 - "$OUT/SHA256SUMS.txt" "$OUT/latest.json" <<'PY'
 import datetime, json, os, sys
 sums = {}
@@ -158,6 +170,8 @@ manifest = {
     "notes": os.environ.get("BALLAST_NOTES", "Fixes and improvements."),
     "published": datetime.date.today().isoformat(),
 }
+if os.environ["BALLAST_MAC"] == "0":
+    del assets["mac"]
 for key, name in assets.items():
     if name not in sums:
         sys.exit(f"{name} is missing from SHA256SUMS.txt")
