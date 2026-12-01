@@ -76,3 +76,55 @@ jobs:
           path: |
             out/win-x64/Ballast.exe
             out/win-arm64/Ballast.exe
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            rid: linux-x64
+          - runner: ubuntu-24.04-arm
+            rid: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test linux/tests/Ballast.Cli.Tests -c Release
+      - name: Publish
+        run: dotnet publish linux/src/Ballast.Cli -c Release -r ${{ matrix.rid }} -o out
+      - name: Install, scan, clean and quit
+        run: sh linux/ci/smoke.sh out/ballast
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ballast-${{ matrix.rid }}
+          path: out/ballast
+
+  wsl:
+    needs: linux
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ballast-linux-x64
+          path: out
+      - uses: Vampire/setup-wsl@v5
+        with:
+          distribution: Ubuntu-24.04
+          additional-packages: curl
+      - name: Install, scan, clean and quit inside WSL
+        shell: wsl-bash {0}
+        run: |
+          set -e
+          cat /proc/sys/kernel/osrelease
+          sh linux/ci/smoke.sh out/ballast
+          cp out/ballast /tmp/ballast
+          chmod +x /tmp/ballast
+          /tmp/ballast | tee /tmp/status
+          grep -q "WSL:" /tmp/status

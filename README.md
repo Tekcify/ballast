@@ -4,7 +4,7 @@
 
 # Ballast
 
-**A free, open-source RAM monitor and developer cache cleaner for macOS and Windows.**
+**A free, open-source RAM monitor and developer cache cleaner for macOS, Windows, Linux and WSL.**
 
 [Website](https://ballast.tekcify.com) · [Install](#install) · [What you get](#what-you-get) · [FAQ](#faq) · [Contributing](#contributing)
 
@@ -42,10 +42,29 @@ Download it from [ballast.tekcify.com](https://ballast.tekcify.com), which picks
 | Mac, Apple silicon or Intel, macOS 14 or later | [Ballast.dmg](https://cdn.tekcify.com/ballast/Ballast.dmg) |
 | Windows 10 or 11, most PCs (beta) | [Ballast-windows-x64.exe](https://cdn.tekcify.com/ballast/Ballast-windows-x64.exe) |
 | Windows 11 on Arm (beta) | [Ballast-windows-arm64.exe](https://cdn.tekcify.com/ballast/Ballast-windows-arm64.exe) |
+| Linux or WSL, Intel or AMD (beta, terminal) | [Ballast-linux-x64](https://cdn.tekcify.com/ballast/Ballast-linux-x64) |
+| Linux or WSL on Arm (beta, terminal) | [Ballast-linux-arm64](https://cdn.tekcify.com/ballast/Ballast-linux-arm64) |
 
-The Mac app is signed by Tekcify Technologies and notarized by Apple, so it opens without a warning. Open the disk image and drag Ballast into Applications. The Windows build is in beta and not code-signed yet, so SmartScreen may ask you to confirm with **More info** then **Run anyway**. The exe runs from wherever you save it; turn on **Start Ballast when I sign in** in Settings if you want it at startup. You can check every file against [SHA256SUMS.txt](https://cdn.tekcify.com/ballast/SHA256SUMS.txt).
+The Mac app is signed by Tekcify Technologies and notarized by Apple, so it opens without a warning. Open the disk image and drag Ballast into Applications. The Windows build is in beta and not code-signed yet, so SmartScreen may ask you to confirm with **More info** then **Run anyway**. Open the exe and press **Install**: Ballast goes into your user folder with Start menu and desktop shortcuts, starts when you sign in, and can be removed from **Installed apps**. No admin password is needed. You can also choose **Run without installing**. You can check every file against [SHA256SUMS.txt](https://cdn.tekcify.com/ballast/SHA256SUMS.txt).
 
-There is no Linux version yet.
+### Linux and WSL
+
+Ballast on Linux is a terminal app. One line installs it into `~/.local/bin` and checks the download:
+
+```bash
+curl -fsSL https://cdn.tekcify.com/ballast/install.sh | sh
+```
+
+| Command | What it does |
+| --- | --- |
+| `ballast` | Memory, disk, the biggest apps and what to quit |
+| `ballast watch` | The same, refreshing live |
+| `ballast quit <app>` | Asks an app to quit; `--force` ends what ignores it |
+| `ballast scan` | Lists caches and build output without deleting anything |
+| `ballast clean` | Shows the safe items, asks, then clears them. `--rebuilds`, `--trash` and `--deep` widen it |
+| `ballast update` | Gets the latest version |
+
+It needs a glibc based distribution such as Ubuntu, Debian or Fedora. In WSL the memory numbers cover your Linux environment, and Ballast never cleans anything outside your Linux home folder.
 
 ### Build it yourself
 

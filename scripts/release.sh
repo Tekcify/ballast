@@ -6,8 +6,9 @@ usage() {
   cat <<'EOF'
 Usage: scripts/release.sh [--upload | --upload-only]
 
-Builds a signed, notarized universal Ballast.dmg and the Windows x64 and
-arm64 exes into build/release, with SHA256SUMS.txt. --upload-only skips
+Builds a signed, notarized universal Ballast.dmg, the Windows x64 and arm64
+exes and the Linux x64 and arm64 binaries into build/release, with
+SHA256SUMS.txt. --upload-only skips
 the build and uploads what is already in build/release.
 
   BALLAST_NOTARY_PROFILE  notarytool keychain profile (required)
@@ -91,6 +92,11 @@ for RID in win-x64 win-arm64; do
   cp "$WORK/$RID/Ballast.exe" "$OUT/Ballast-$VERSION-windows-${RID#win-}.exe"
 done
 
+for RID in linux-x64 linux-arm64; do
+  dotnet publish linux/src/Ballast.Cli/Ballast.Cli.csproj -c Release -r "$RID" -o "$WORK/$RID" -p:Version="$VERSION"
+  cp "$WORK/$RID/ballast" "$OUT/Ballast-$VERSION-$RID"
+done
+
 (cd "$OUT" && shasum -a 256 ./* | sed 's# \./# #' > SHA256SUMS.txt && cat SHA256SUMS.txt)
 fi
 
@@ -120,12 +126,16 @@ if [ "$UPLOAD" = 1 ]; then
       *.dmg) type="application/x-apple-diskimage"; stable="Ballast.dmg" ;;
       *-windows-x64.exe) type="application/vnd.microsoft.portable-executable"; stable="Ballast-windows-x64.exe" ;;
       *-windows-arm64.exe) type="application/vnd.microsoft.portable-executable"; stable="Ballast-windows-arm64.exe" ;;
+      *-linux-x64) type="application/octet-stream"; stable="Ballast-linux-x64" ;;
+      *-linux-arm64) type="application/octet-stream"; stable="Ballast-linux-arm64" ;;
       *) type="text/plain; charset=utf-8"; stable="SHA256SUMS.txt" ;;
     esac
     case "$name" in *.txt) how="inline" ;; *) how="attachment" ;; esac
     put "$f" "ballast/$VERSION/$name" "$type" "public, max-age=31536000, immutable" "$how"
     put "$f" "ballast/$stable" "$type" "public, max-age=300" "$how"
   done
+
+  put linux/install.sh "ballast/install.sh" "text/plain; charset=utf-8" "public, max-age=300" "inline"
 
   BALLAST_VERSION="$VERSION" BALLAST_BASE="https://$R2_PUBLIC_DOMAIN/ballast/$VERSION" \
     python3 - "$OUT/SHA256SUMS.txt" "$OUT/latest.json" <<'PY'
@@ -140,6 +150,8 @@ assets = {
     "mac": f"Ballast-{version}-mac.dmg",
     "windows-x64": f"Ballast-{version}-windows-x64.exe",
     "windows-arm64": f"Ballast-{version}-windows-arm64.exe",
+    "linux-x64": f"Ballast-{version}-linux-x64",
+    "linux-arm64": f"Ballast-{version}-linux-arm64",
 }
 manifest = {
     "version": version,
