@@ -2,9 +2,12 @@
 // snapshot about once a second, tabs are re-read on tab events, and system
 // memory is polled every two seconds. Growth and idle history come from the
 // service worker, which keeps sampling when the panel is closed.
+//
+// The layout follows Ballast's Memory tab: a summary with a history chart, a
+// meter, a legend and stat cards; "The move"; then "Who's eating RAM".
 
 import { advise } from '../core/advisor.js';
-import { bytes, duration, plural, rate } from '../core/fmt.js';
+import { bytes, duration, percent, plural, rate } from '../core/fmt.js';
 import { GrowthTracker } from '../core/growth.js';
 import { categoryOf, discardableTabs, typeName } from '../core/model.js';
 import { Pressure, pressureClass, pressureLabel } from '../core/pressure.js';
@@ -16,8 +19,6 @@ import { icon, typeIcon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const WINDOW_MS = 30 * 60_000;
-const BARS = 30;
-const SEGMENTS = 24;
 const MOVES_SHOWN = 3;
 const CONFIRM_MS = 4000;
 const SINGLE_GRACE_MS = 2500;
@@ -27,6 +28,14 @@ const isMac = /Mac/i.test(navigator.userAgentData?.platform ?? navigator.platfor
 const isPage = new URLSearchParams(location.search).has('page');
 const reopenKeys = isMac ? '⌘⇧T' : 'Ctrl+Shift+T';
 
+const COLORS = {
+  appMemory: 'var(--app-memory)',
+  wired: 'var(--wired)',
+  track: 'var(--track)',
+  warning: 'var(--warning)',
+  critical: 'var(--critical)',
+};
+
 const state = {
   live: hasProcessesApi(),
   processes: null,
@@ -35,18 +44,20 @@ const state = {
   memory: null,
   prefs: null,
   session: {},
+  pane: 'memory',
   filter: 'all',
   query: '',
-  sort: 'memory',
   expanded: new Set(),
   armed: new Map(),
   busy: new Set(),
   showAllMoves: false,
+  confirmingRoom: false,
   hovering: false,
   order: [],
   snapshot: null,
   advice: null,
   units: new Map(),
+  updatedAt: null,
 };
 
 // MARK: DOM helpers
@@ -101,18 +112,26 @@ function patch(node, sig, build) {
   node.replaceChildren(...[build()].flat().filter((c) => c != null && c !== false));
 }
 
-function favicon(url, fallback = 'globe') {
-  const src = faviconUrl(url);
-  if (!src) return icon(fallback);
-  const img = el('img', { src, alt: '', loading: 'lazy' });
-  img.addEventListener('error', () => img.replaceWith(icon(fallback)), { once: true });
-  return img;
+/** AppIcon: the site's favicon, or a symbol on a small rounded tile. */
+function appIcon(unit) {
+  if (unit.type === 'browser' || unit.isSelf) {
+    return el('span', { class: 'app-icon' }, el('img', { src: '../../icons/icon32.png', alt: '' }));
+  }
+  const url = unit.tabs[0]?.url;
+  return url ? faviconIcon(url) : el('span', { class: 'app-icon glyph' }, icon(typeIcon(unit.type)));
 }
 
-function unitIcon(unit) {
-  if (unit.type === 'browser' || unit.isSelf) return el('img', { src: '../../icons/icon32.png', alt: '' });
-  if (unit.tabs[0]) return favicon(unit.tabs[0].url);
-  return icon(typeIcon(unit.type));
+function faviconIcon(url) {
+  const src = faviconUrl(url);
+  if (!src) return el('span', { class: 'app-icon glyph' }, icon('globe'));
+  const holder = el('span', { class: 'app-icon' });
+  const img = el('img', { src, alt: '', loading: 'lazy' });
+  img.addEventListener('error', () => {
+    holder.className = 'app-icon glyph';
+    holder.replaceChildren(icon('globe'));
+  }, { once: true });
+  holder.append(img);
+  return holder;
 }
 
 function iconSig(unit) {
@@ -120,40 +139,31 @@ function iconSig(unit) {
   return unit.tabs[0]?.url ? `f:${unit.tabs[0].url}` : `t:${unit.type}`;
 }
 
-/** "1.8 GB" as a thin figure with a small caps unit. */
-function figure(node, text) {
-  const [number, unit] = text.split(' ');
-  const sig = `${number}|${unit ?? ''}`;
-  if (node.dataset.sig === sig) return;
-  node.dataset.sig = sig;
-  node.replaceChildren(number, unit ? el('span', { class: 'unit', text: unit }) : '');
+function clock(at) {
+  return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-/** Compact sizes for tight columns: 682M, 5.8G. */
-function short(value) {
-  if (value == null) return '—';
-  const gb = value / 1_073_741_824;
-  if (gb >= 10) return `${gb.toFixed(0)}G`;
-  if (gb >= 1) return `${gb.toFixed(1)}G`;
-  return `${Math.round(value / MB)}M`;
-}
-
-// MARK: Toast
+// MARK: Toast (ToastBar: a tinted bar above the tabs)
 
 let toastTimer = 0;
 function toast(message, { kind = 'check', undo } = {}) {
   const node = $('toast');
-  node.replaceChildren(el('i', { class: `led ${kind === 'alert' ? 'alert' : kind === 'info' ? 'info' : ''}` }), el('span', { text: message }));
-  node.style.pointerEvents = undo ? 'auto' : 'none';
-  if (undo) {
-    node.append(el('button', {
-      class: 'cmd', type: 'button',
-      onclick: () => { undo(); node.classList.remove('show'); },
-    }, 'Undo'));
-  }
-  node.classList.add('show');
+  const tone = kind === 'alert' ? 'bad' : kind === 'info' ? 'neutral' : 'good';
+  node.className = `toast ${tone}`;
+  // replaceChildren would print a null as the text "null", so leave it out.
+  node.replaceChildren(...[
+    el('i', { class: 'dot' }),
+    el('span', { class: 'message', text: message }),
+    undo ? el('button', { class: 'quiet', type: 'button', onclick: () => { undo(); hideToast(); } }, 'Undo') : null,
+    el('button', { class: 'close', type: 'button', 'aria-label': 'Dismiss', onclick: hideToast }, icon('x')),
+  ].filter(Boolean));
+  node.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => node.classList.remove('show'), undo ? 6000 : 4200);
+  toastTimer = setTimeout(hideToast, undo ? 6000 : 4500);
+}
+
+function hideToast() {
+  $('toast').hidden = true;
 }
 
 // MARK: Data
@@ -208,115 +218,136 @@ function render() {
   state.advice = advice;
   state.units = new Map(snapshot.units.map((u) => [u.key, u]));
 
-  renderBar(snapshot, waiting);
-  renderReadout(snapshot, waiting);
+  renderSummary(snapshot, waiting);
   $('mode-notice').hidden = waiting || snapshot.mode !== 'tabs' || !!state.prefs.noticeHidden;
   renderMoves(advice, waiting);
   renderList(snapshot, growth, waiting);
+  setText($('foot'), waiting ? 'Connecting' : state.stale ? 'Last sample' : state.updatedAt ? clock(state.updatedAt) : '');
 }
 
-function renderBar(s, waiting) {
-  $('pressure-pill').className = `state ${pressureClass(s.pressure)}`;
-  setText($('pressure-label'), pressureLabel(s.pressure));
-
-  const status = waiting ? 'Connecting'
-    : state.stale ? 'Last sample · going live'
-      : s.mode === 'processes' ? `Live · ${plural(s.units.length, 'process', 'processes')}`
-        : `Live · ${plural(s.tabs.length, 'tab')} · tabs only`;
-  setText($('foot-text'), status);
-  setText($('foot-right'), s.discardedCount ? `${s.discardedCount} discarded` : '');
-  $('foot').classList.toggle('stale', waiting || state.stale);
-}
-
-function renderReadout(s, waiting) {
+function renderSummary(s, waiting) {
   const m = s.memory;
   const total = m?.capacity ?? 0;
   const available = m?.availableCapacity ?? 0;
   const used = Math.max(total - available, 0);
-  const usedFrac = total ? used / total : 0;
   const openTabs = s.tabs.filter((t) => !t.discarded).length;
   const pc = pressureClass(s.pressure);
 
+  $('pressure-pill').className = `status ${pc}`;
+  setText($('pressure-label'), pressureLabel(s.pressure));
+
+  let segments;
+  let legend;
+  let stats;
   if (s.chromeBytes != null) {
-    setText($('main-label'), 'Chrome');
-    figure($('hero-value'), bytes(s.chromeBytes));
-    setText($('hero-caption'), `${plural(s.units.length, 'process', 'processes')} · ${plural(openTabs, 'tab')}`);
+    setText($('summary-title'), 'Chrome');
+    setText($('hero-value'), bytes(s.chromeBytes));
+    setText($('hero-caption'), `in ${plural(s.units.length, 'process', 'processes')}`);
+    const other = Math.max(used - s.chromeBytes, 0);
+    segments = [[COLORS.appMemory, s.chromeBytes], [COLORS.wired, other]];
+    legend = [
+      [COLORS.appMemory, 'Chrome', bytes(s.chromeBytes)],
+      [COLORS.wired, 'Other apps', bytes(other)],
+      [COLORS.track, 'Free', bytes(available)],
+      [COLORS.track, 'Total', bytes(total)],
+    ];
+    // Chrome reports each process as a share of one core; the card shows the
+    // share of the whole machine, as Ballast's CPU card does.
+    const cores = navigator.hardwareConcurrency || 1;
+    const cpu = Math.min(s.units.reduce((sum, u) => sum + (u.cpu ?? 0), 0) / cores, 100);
+    stats = [
+      { label: 'System', value: total ? percent(used / total) : '—', note: total ? `of ${bytes(total)}` : '', warn: s.pressure > Pressure.Normal },
+      { label: 'CPU', value: `${Math.round(cpu)}%`, note: `across ${cores} cores`, warn: cpu >= 85 },
+      { label: 'Tabs', value: String(openTabs), note: s.discardedCount ? `${s.discardedCount} asleep` : 'none asleep' },
+    ];
   } else {
-    setText($('main-label'), 'In use');
-    figure($('hero-value'), total ? bytes(used) : '—');
-    setText($('hero-caption'), waiting ? 'Reading Chrome processes' : `${plural(openTabs, 'tab')} open`);
+    setText($('summary-title'), 'Memory');
+    setText($('hero-value'), total ? bytes(used) : '—');
+    setText($('hero-caption'), waiting ? 'Reading Chrome processes' : total ? `of ${bytes(total)} in use` : '');
+    segments = [[COLORS.appMemory, used]];
+    legend = [
+      [COLORS.appMemory, 'In use', bytes(used)],
+      [COLORS.track, 'Free', bytes(available)],
+    ];
+    const idleMs = state.prefs.idleMinutes * 60_000;
+    const now = Date.now();
+    const idle = s.tabs.filter((t) => !t.discarded && !t.active && t.lastTouched != null && now - t.lastTouched >= idleMs).length;
+    stats = [
+      { label: 'System', value: total ? percent(used / total) : '—', note: total ? `of ${bytes(total)}` : '', warn: s.pressure > Pressure.Normal },
+      { label: 'Tabs', value: String(openTabs), note: s.discardedCount ? `${s.discardedCount} asleep` : 'none asleep' },
+      { label: 'Idle', value: String(idle), note: `over ${state.prefs.idleMinutes} min` },
+    ];
   }
 
-  // System: a number and a segmented meter, one segment per 1/24 of RAM.
-  $('system-gauge').className = `gauge system ${pc}`;
-  figure($('ring-value'), total ? `${Math.round(usedFrac * 100)} %` : '—');
-  setText($('system-caption'), total ? `${bytes(used)} of ${bytes(total)}` : '');
-  const chromeSegs = s.chromeBytes != null && total ? Math.max(1, Math.round((s.chromeBytes / total) * SEGMENTS)) : 0;
-  const usedSegs = Math.min(SEGMENTS, Math.max(chromeSegs, Math.round(usedFrac * SEGMENTS)));
-  const meterSig = `${chromeSegs}|${usedSegs}`;
-  const meter = $('meter');
-  if (meter.dataset.sig !== meterSig) {
-    meter.dataset.sig = meterSig;
-    let cells = '';
-    for (let i = 0; i < SEGMENTS; i++) cells += `<i class="${i < chromeSegs ? 'chrome' : i < usedSegs ? 'other' : ''}"></i>`;
-    meter.innerHTML = cells;
-  }
-  // Swatches match the meter segments, so the legend needs values, not words.
-  const legend = s.chromeBytes != null
-    ? [['var(--blue)', 'Chrome', short(s.chromeBytes)], ['var(--warm)', 'Other apps', short(Math.max(used - s.chromeBytes, 0))], ['var(--unlit)', 'Free', short(available)]]
-    : [['var(--warm)', 'In use', short(used)], ['var(--unlit)', 'Free', short(available)]];
+  patch($('meter'), segments.map(([c, v]) => `${c}${Math.round(v / MB)}`).join('|') + total, () =>
+    segments.map(([color, value]) => el('i', { style: `background:${color};width:${total ? (value / total) * 100 : 0}%` })));
+
   patch($('legend'), legend.map((l) => l.join(':')).join('|'), () => legend.map(([color, label, value]) =>
-    el('span', { title: label }, el('i', { class: 'sw', style: `background:${color}` }), el('b', { text: value }))));
+    el('span', { class: 'legend-item' }, el('i', { class: 'dot', style: `background:${color}` }), el('span', { class: 'label', text: label }), el('span', { text: value }))));
 
-  renderHistogram(s);
+  patch($('stats'), JSON.stringify(stats), () => stats.map((st) =>
+    el('div', { class: `card stat${st.warn ? ' warn' : ''}` },
+      el('div', { class: 'stat-label', text: st.label }),
+      el('div', { class: 'stat-value', text: st.value }),
+      el('div', { class: 'stat-note', text: st.note }))));
+
+  renderChart(s);
 }
 
-/** Thirty bars over the last 30 minutes (or what history exists), one bar per
- *  slice, tinted where memory pressure was raised. Empty slices stay unlit. */
-function renderHistogram(s) {
+/** HistoryChart from the Mac app: each segment filled at 16% of its tint and
+ *  stroked at 1.5 pt, the tint following memory pressure, with a dot on the
+ *  latest sample. Scales to its own range so a quiet line still shows shape. */
+function renderChart(s) {
+  const svg = $('graph');
+  const width = svg.clientWidth || 372;
+  const height = 40;
   const now = Date.now();
+  const useChrome = s.chromeBytes != null;
   const points = (state.session.history ?? []).filter((p) => p.t >= now - WINDOW_MS && p.total);
   if (s.memory?.capacity) {
     points.push({ t: now, total: s.memory.capacity, available: s.memory.availableCapacity, chrome: s.chromeBytes, pressure: s.pressure });
   }
-  const useChrome = s.chromeBytes != null;
   const series = points
     .filter((p) => !useChrome || p.chrome != null)
-    .map((p) => ({ t: p.t, v: useChrome ? p.chrome : p.total - p.available, pressure: p.pressure }));
+    .map((p) => ({ t: p.t, f: (useChrome ? p.chrome : p.total - p.available) / p.total, bytes: useChrome ? p.chrome : p.total - p.available, pressure: p.pressure }));
 
-  const span = Math.min(Math.max(now - (series[0]?.t ?? now), 60_000), WINDOW_MS);
-  const start = now - span;
-  setText($('graph-start'), `${duration(span)} ago`);
+  $('chart').hidden = series.length < 2;
+  if (series.length < 2) return;
 
-  const buckets = Array.from({ length: BARS }, () => null);
-  for (const p of series) {
-    const i = Math.min(BARS - 1, Math.max(0, Math.floor(((p.t - start) / span) * BARS)));
-    const b = buckets[i];
-    buckets[i] = b ? { v: Math.max(b.v, p.v), pressure: Math.max(b.pressure, p.pressure) } : { v: p.v, pressure: p.pressure };
+  const first = series[0];
+  const last = series[series.length - 1];
+  const span = Math.max(last.t - first.t, 1);
+  const values = series.map((p) => p.f);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const pad = Math.max((high - low) * 0.25, 0.02);
+  const lower = Math.max(low - pad, 0);
+  const upper = Math.min(high + pad, 1);
+  const pos = (p) => [
+    (width * (p.t - first.t)) / span,
+    3 + (height - 6) * (1 - Math.min(Math.max((p.f - lower) / (upper - lower), 0), 1)),
+  ];
+  const tint = (pressure) => (pressure === Pressure.Critical ? COLORS.critical : pressure > Pressure.Normal ? COLORS.warning : COLORS.appMemory);
+
+  let shapes = '';
+  for (let i = 1; i < series.length; i++) {
+    const [ax, ay] = pos(series[i - 1]);
+    const [bx, by] = pos(series[i]);
+    const color = tint(series[i].pressure);
+    shapes += `<path d="M${ax.toFixed(1)},${height} L${ax.toFixed(1)},${ay.toFixed(1)} L${bx.toFixed(1)},${by.toFixed(1)} L${bx.toFixed(1)},${height} Z" fill="${color}" fill-opacity="0.16"/>`;
+    shapes += `<path d="M${ax.toFixed(1)},${ay.toFixed(1)} L${bx.toFixed(1)},${by.toFixed(1)}" stroke="${color}" stroke-width="1.5" stroke-linecap="round" fill="none"/>`;
   }
-  const values = buckets.filter(Boolean).map((b) => b.v);
-  const max = Math.max(...values, 1);
-  const min = Math.min(...values, max);
-  const pad = Math.max((max - min) * 0.25, max * 0.08);
-  const lo = Math.max(min - pad, 0);
-  const hi = max + pad * 0.4;
+  const [ex, ey] = pos(last);
+  shapes += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3" fill="${tint(last.pressure)}"/>`;
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.innerHTML = shapes;
 
-  let bars = '';
-  buckets.forEach((b, i) => {
-    if (!b) {
-      bars += '<i class="off"></i>';
-      return;
-    }
-    const h = Math.max(3, Math.round(((b.v - lo) / (hi - lo)) * 38));
-    const cls = i === BARS - 1 ? 'now' : b.pressure === Pressure.Critical ? 'crit' : b.pressure > Pressure.Normal ? 'warn' : '';
-    bars += `<i class="${cls}" style="height:${h}px"></i>`;
-  });
-  const graph = $('graph');
-  graph.classList.toggle('sys', !useChrome);
-  graph.innerHTML = bars;
+  const peak = series.reduce((a, b) => (b.f > a.f ? b : a));
+  setText($('graph-start'), `Last ${duration(span)}`);
+  setText($('graph-peak'), `Peak ${useChrome ? bytes(peak.bytes) : percent(peak.f)} at ${clock(peak.t)}`);
 }
 
-// MARK: Suggestions
+// MARK: The move
 
 function renderMoves(advice, waiting) {
   const shown = state.showAllMoves ? advice.apps : advice.apps.slice(0, MOVES_SHOWN);
@@ -325,32 +356,41 @@ function renderMoves(advice, waiting) {
     ...shown.map((a) => ({ kind: 'app', a })),
   ];
   if (!items.length) items.push({ kind: waiting ? 'waiting' : 'calm', a: { id: waiting ? 'waiting' : 'calm' } });
-  setText($('moves-count'), waiting || !advice.apps.length ? '' : String(advice.apps.length).padStart(2, '0'));
 
   reconcile($('moves'), items, (item) => item.a.id, createMove, updateMove);
 
   const more = $('more-moves');
   more.hidden = advice.apps.length <= MOVES_SHOWN;
-  setText(more, state.showAllMoves ? 'Show fewer' : `+${advice.apps.length - MOVES_SHOWN} more`);
+  setText(more, state.showAllMoves ? 'Show fewer' : `Show ${advice.apps.length - MOVES_SHOWN} more`);
 
   const targets = shown.filter((a) => a.action === 'discard');
+  const reclaim = targets.reduce((sum, a) => sum + (a.reclaimBytes ?? 0), 0);
   const cta = $('make-room');
   if (!cta.classList.contains('busy')) {
     cta.hidden = !targets.length;
-    cta.disabled = !targets.length;
-    const reclaim = targets.reduce((sum, a) => sum + (a.reclaimBytes ?? 0), 0);
-    setText($('make-room-meta'), reclaim ? short(reclaim) : String(targets.length));
+    setText($('make-room-meta'), reclaim ? bytes(reclaim) : '');
+  }
+  if (!targets.length) state.confirmingRoom = false;
+  $('room-confirm').hidden = !state.confirmingRoom;
+  if (state.confirmingRoom) {
+    const tabs = targets.reduce((n, a) => n + discardableTabs(currentUnit(a.unitKey) ?? { tabs: [] }).length, 0);
+    setText($('room-title'), `Discard ${plural(tabs, 'tab')}?`);
+    setText($('room-note'), `They stay in the tab strip and reload when you click them.${reclaim ? ` About ${bytes(reclaim)} comes back.` : ''}`);
+    setText($('room-go'), `Discard ${tabs}${reclaim ? ` · ${bytes(reclaim)}` : ''}`);
   }
 }
 
 function createMove(item) {
   if (item.kind === 'calm' || item.kind === 'waiting') return el('div', { class: 'calm' });
-  return el('article', { class: 'move' },
-    el('span', { class: 'glyph' }),
-    el('h3'),
-    el('span', { class: 'size' }),
-    el('p'),
+  const node = el('article', { class: 'move' },
+    el('i', { class: 'dot' }),
+    el('div', { class: 'move-text' }, el('h3'), el('p')),
     el('div', { class: 'move-actions' }));
+  node.addEventListener('contextmenu', (event) => {
+    const unit = currentUnit(node.dataset.unit);
+    if (unit) openMenu(event, unit);
+  });
+  return node;
 }
 
 function updateMove(node, item) {
@@ -359,24 +399,25 @@ function updateMove(node, item) {
     const mode = state.snapshot.mode;
     node.classList.toggle('waiting', item.kind === 'waiting');
     patch(node, `${item.kind}|${p.idleMinutes}|${p.heavyMB}|${mode}`, () => [
-      el('i', { class: 'led' }),
-      el('div', {},
-        item.kind === 'waiting' ? 'Sizing up Chrome' : 'Nothing to cut. Chrome is behaving.',
-        item.kind === 'waiting' ? null : el('small', {
-          text: mode === 'processes'
-            ? `Flags tabs idle ${p.idleMinutes} min, anything over ${bytes(p.heavyMB * MB)}, anything that keeps growing.`
-            : `Flags tabs left alone for ${p.idleMinutes} min.`,
+      el('i', { class: 'dot' }),
+      el('div', { class: 'calm-text' },
+        el('strong', { text: item.kind === 'waiting' ? 'Sizing up Chrome' : 'Nothing to cut right now' }),
+        el('span', {
+          text: item.kind === 'waiting' ? 'Reading every process.'
+            : mode === 'processes'
+              ? `Ballast flags tabs idle for ${p.idleMinutes} min, anything over ${bytes(p.heavyMB * MB)}, and anything that keeps growing.`
+              : `Ballast flags tabs you've left alone for ${p.idleMinutes} min.`,
         })),
     ]);
     return;
   }
 
   const a = item.a;
-  node.className = `move sev-${a.severity} kind-${a.kind ?? 'heavy'}`;
-  const [glyph, title, size, detail, actions] = node.children;
-  glyph.className = `glyph ${a.kind ?? 'heavy'}`;
+  node.className = `move sev-${a.severity}`;
+  node.dataset.unit = a.unitKey ?? '';
+  const [, text, actions] = node.children;
+  const [title, detail] = text.children;
   setText(title, a.headline);
-  setText(size, a.reclaimBytes ? `${a.partial ? '≤' : ''}${bytes(a.reclaimBytes)}` : '');
   setText(detail, a.detail);
 
   const key = a.unitKey;
@@ -387,31 +428,31 @@ function moveButtons(a) {
   if (a.action === 'none' || !a.unitKey) return [];
   const key = a.unitKey;
   const busy = state.busy.has(key);
-  const buttons = [];
+  // One quiet action per row, as in the Mac app. "Never suggest" is in the
+  // right-click menu, the way Ballast offers it.
+  const out = [];
   if (a.action === 'discard') {
-    buttons.push(el('button', { class: `cmd btn-primary${busy ? ' busy' : ''}`, type: 'button', onclick: () => doDiscardUnit(key) },
-      busy ? 'Discarding' : 'Discard'));
+    out.push(el('button', { class: `quiet tint-blue btn-primary${busy ? ' busy' : ''}`, type: 'button', onclick: () => doDiscardUnit(key) },
+      busy ? 'Discarding…' : 'Discard'));
   } else if (a.action === 'end') {
-    buttons.push(endButton(key));
+    out.push(endButton(key, 'End'));
   } else if (a.action === 'close') {
     const armed = state.armed.has(`close:${key}`);
-    buttons.push(el('button', { class: `cmd danger btn-danger${armed ? ' armed' : ''}`, type: 'button', onclick: () => doCloseUnit(key) },
-      armed ? 'Close it?' : 'Close tab'));
+    out.push(el('button', { class: `quiet tint-red btn-danger${armed ? ' armed' : ''}`, type: 'button', onclick: () => doCloseUnit(key) },
+      armed ? 'Close it?' : 'Close'));
   }
-  buttons.push(el('button', { class: 'cmd ghost btn-quiet', type: 'button', onclick: () => ignore(key) }, 'Never suggest'));
-  return buttons;
+  return out;
 }
 
-function endButton(key) {
+function endButton(key, label = 'End process') {
   const unit = currentUnit(key);
   const armed = state.armed.has(`end:${key}`);
   const busy = state.busy.has(key);
-  const label = armed ? (unit?.essential ? 'End? Chrome restarts it' : 'End it?') : 'End process';
-  return el('button', { class: `cmd danger btn-danger${armed ? ' armed' : ''}${busy ? ' busy' : ''}`, type: 'button', onclick: () => doEnd(key) },
-    busy ? 'Ending' : label);
+  const text = busy ? 'Ending…' : armed ? (unit?.essential ? 'End? Chrome restarts it' : 'End it?') : label;
+  return el('button', { class: `quiet tint-red btn-danger${armed ? ' armed' : ''}${busy ? ' busy' : ''}`, type: 'button', onclick: () => doEnd(key) }, text);
 }
 
-// MARK: Process table
+// MARK: Who's eating RAM
 
 function matches(unit, query) {
   if (!query) return true;
@@ -430,23 +471,17 @@ function sortUnits(units, mode) {
     };
     return units.sort((a, b) => idle(b) - idle(a));
   }
-  const by = state.sort === 'cpu' ? (u) => u.cpu ?? -1 : (u) => u.memoryBytes ?? -1;
-  return units.sort((a, b) => by(b) - by(a));
+  return units.sort((a, b) => (b.memoryBytes ?? -1) - (a.memoryBytes ?? -1));
 }
 
 function renderList(s, growth, waiting) {
   const list = $('list');
   const tabsMode = s.mode === 'tabs';
-  setText($('list-title'), tabsMode ? 'Tabs' : 'Processes');
-  setText($('list-count'), waiting ? '' : String(s.units.length).padStart(2, '0'));
+  setText($('list-title'), tabsMode ? 'Tabs' : "Who's eating RAM");
   $('filters').hidden = tabsMode;
-  setText($('sort-mem'), tabsMode ? 'Idle' : 'Mem');
-  $('sort-cpu').hidden = tabsMode;
-  $('sort-mem').classList.toggle('active', tabsMode || state.sort === 'memory');
-  $('sort-cpu').classList.toggle('active', !tabsMode && state.sort === 'cpu');
 
   if (waiting) {
-    if (!list.querySelector('.skeleton')) list.replaceChildren(...Array.from({ length: 8 }, () => el('div', { class: 'skeleton' })));
+    if (!list.querySelector('.skeleton')) list.replaceChildren(...Array.from({ length: 6 }, () => el('div', { class: 'skeleton' })));
     $('list-empty').hidden = true;
     return;
   }
@@ -485,34 +520,50 @@ function renderList(s, growth, waiting) {
 
 function createRow() {
   const row = el('div', { class: 'row', role: 'listitem' });
-  const main = el('button', { class: 'row-main', type: 'button', 'aria-expanded': 'false', onclick: () => toggle(row.dataset.key) },
-    el('span', { class: 'row-icon' }),
-    el('span', { class: 'row-text' }, el('span', { class: 'row-title' }), el('span', { class: 'row-meta' })),
-    el('span', { class: 'row-mem' }),
-    el('span', { class: 'row-cpu' }));
-  row.append(el('div', { class: 'row-line' }, main, el('span', { class: 'quick' })), el('span', { class: 'row-bar' }));
+  const main = el('div', { class: 'row-main', role: 'button', tabindex: '0', 'aria-expanded': 'false' },
+    el('span', { class: 'icon-slot' }),
+    el('span', { class: 'row-text' },
+      el('span', { class: 'row-name' }, el('span', { class: 'row-title' })),
+      el('span', { class: 'row-sub' })),
+    el('span', { class: 'row-cpu' }),
+    el('span', { class: 'row-size' }, el('span', { class: 'row-mem' }), el('span', { class: 'row-bar' }, el('i'))),
+    el('span', { class: 'trailing' }));
+  main.addEventListener('click', (event) => {
+    if (event.target.closest('button')) return;
+    toggle(row.dataset.key);
+  });
+  main.addEventListener('keydown', (event) => {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target === main) {
+      event.preventDefault();
+      toggle(row.dataset.key);
+    }
+  });
+  main.addEventListener('contextmenu', (event) => {
+    const unit = currentUnit(row.dataset.key);
+    if (unit) openMenu(event, unit);
+  });
+  row.append(main);
   return row;
 }
 
 function idleText(tab, now) {
-  if (tab.discarded) return 'Discarded';
-  if (tab.active && !tab.minimized) return tab.focused ? 'Here' : 'Showing';
+  if (tab.discarded) return 'asleep';
+  if (tab.active && !tab.minimized) return tab.focused ? "you're here" : 'on screen';
   if (tab.lastTouched == null) return '';
-  return duration(now - tab.lastTouched);
+  return `idle ${duration(now - tab.lastTouched)}`;
 }
 
 function updateRow(row, unit, ctx) {
   const open = state.expanded.has(unit.key);
   row.classList.toggle('open', open);
-  // Look the bar up by class: an expanded row has its detail between the two.
-  const line = row.firstElementChild;
-  const bar = row.querySelector(':scope > .row-bar');
-  const [main, quick] = line.children;
+  const main = row.firstElementChild;
   main.setAttribute('aria-expanded', String(open));
-  const [ico, text, mem, cpu] = main.children;
-  const [title, meta] = text.children;
+  const [slot, text, cpu, size, trailing] = main.children;
+  const [name, sub] = text.children;
+  const title = name.firstElementChild;
+  const [mem, bar] = size.children;
 
-  patch(ico, iconSig(unit), () => unitIcon(unit));
+  patch(slot, iconSig(unit), () => appIcon(unit));
 
   const growthRate = ctx.growth.growthRate(unit.key);
   const leaking = growthRate != null && growthRate >= ctx.growthBps;
@@ -521,38 +572,38 @@ function updateRow(row, unit, ctx) {
   setText(title, titleText);
   title.title = titleText;
 
-  let metaText;
-  if (ctx.mode === 'tabs') metaText = tab.host || '';
-  else if (unit.tabs.length) metaText = unit.tabs.length > 1 ? `${unit.name} ×${unit.tabs.length}` : unit.name;
-  else metaText = unit.label || typeName(unit.type);
+  const ignored = !unit.essential && state.prefs.ignored.some((n) => n.toLowerCase() === (unit.ignoreKey ?? '').toLowerCase());
+  const bell = name.querySelector('svg');
+  if (ignored && !bell) name.append(icon('bellOff'));
+  if (!ignored && bell) bell.remove();
 
-  const focused = unit.tabs.some((t) => t.focused);
-  const audible = unit.tabs.some((t) => t.audible);
-  const pinned = unit.tabs.some((t) => t.pinned);
-  patch(meta, `${metaText}|${leaking ? Math.round(growthRate / 1024) : ''}|${pinned}|${audible}|${unit.isSelf}|${focused}`, () => [
-    leaking ? el('span', { class: 'flag leak', text: `+${rate(growthRate).replace(' ', '')}` }) : null,
-    focused ? el('span', { class: 'flag here', text: 'Here' }) : null,
-    unit.isSelf ? el('span', { class: 'flag self', text: 'Ballast' }) : null,
-    audible ? icon('audio') : null,
-    pinned ? icon('pin') : null,
-    el('span', { class: 't', text: metaText }),
-  ]);
+  // The subtitle, as in AppRow: what it is, and growth in the warning colour.
+  let subText;
+  if (leaking) subText = `growing ${rate(growthRate)}`;
+  else if (ctx.mode === 'tabs') subText = [tab.host, idleText(tab, ctx.now)].filter(Boolean).join(' · ');
+  else if (unit.tabs.length > 1) subText = `${plural(unit.tabs.length, 'tab')} · ${unit.name}`;
+  else if (unit.tabs.length) subText = unit.tabs.some((t) => t.focused) ? `${unit.name} · you're here` : unit.name;
+  else subText = unit.isSelf ? 'Ballast' : unit.label || typeName(unit.type);
+  setText(sub, subText);
+  sub.classList.toggle('leak', leaking);
+
+  const hotCpu = (unit.cpu ?? 0) >= 15;
+  setText(cpu, hotCpu ? `${Math.round(unit.cpu)}% CPU` : '');
+  cpu.classList.toggle('hot', (unit.cpu ?? 0) >= 90);
 
   if (ctx.mode === 'tabs') {
     mem.className = 'row-mem dim';
-    setText(mem, idleText(tab, ctx.now));
-    setText(cpu, '');
-    bar.style.width = '0';
+    setText(mem, tab.discarded ? 'Asleep' : '');
+    bar.hidden = true;
   } else {
-    mem.className = `row-mem${leaking ? ' leak' : ''}`;
+    mem.className = 'row-mem';
     setText(mem, bytes(unit.memoryBytes));
-    cpu.className = `row-cpu${(unit.cpu ?? 0) >= 5 ? ' hot' : ''}`;
-    setText(cpu, unit.cpu == null ? '—' : unit.cpu.toFixed(1));
-    bar.className = `row-bar${leaking ? ' leak' : ''}`;
-    bar.style.width = `${((unit.memoryBytes ?? 0) / ctx.maxMem) * 100}%`;
+    bar.hidden = false;
+    bar.className = `row-bar${unit.essential ? ' essential' : ''}${leaking ? ' leak' : ''}`;
+    bar.firstChild.style.width = `${Math.max(((unit.memoryBytes ?? 0) / ctx.maxMem) * 100, 6)}%`;
   }
 
-  updateQuick(quick, unit);
+  updateTrailing(trailing, unit);
 
   let detail = row.querySelector('.row-detail');
   if (!open) {
@@ -561,95 +612,114 @@ function updateRow(row, unit, ctx) {
   }
   if (!detail) {
     detail = el('div', { class: 'row-detail' });
-    line.after(detail);
+    row.append(detail);
   }
   patch(detail, JSON.stringify([
     unit.tabs.map((t) => [t.id, t.title, t.discarded, t.active, t.focused, t.pinned, t.audible, idleText(t, ctx.now)]),
-    unit.others, unit.osProcessId, unit.cpu?.toFixed(0),
+    unit.others, unit.osProcessId, unit.cpu?.toFixed(0), ignored,
     state.armed.has(`end:${unit.key}`), state.busy.has(unit.key),
-  ]), () => detailContent(unit, ctx));
+  ]), () => detailContent(unit, ctx, ignored));
 }
 
-function updateQuick(quick, unit) {
+/** The 48 pt trailing slot: "system" for what Chrome needs, otherwise the
+ *  row's one action, shown on hover like Quit in the Mac app. */
+function updateTrailing(trailing, unit) {
   const discardable = discardableTabs(unit).length > 0;
   const armed = state.armed.has(`end:${unit.key}`);
-  const canEnd = unit.canEnd && !unit.essential;
-  patch(quick, `${discardable}|${canEnd}|${armed}|${unit.source}`, () => {
-    const out = [];
+  const busy = state.busy.has(unit.key);
+  patch(trailing, `${unit.essential}|${discardable}|${unit.canEnd}|${armed}|${busy}`, () => {
+    if (unit.essential || unit.isSelf) return el('span', { class: 'system', text: unit.isSelf ? 'this' : 'system' });
     if (discardable) {
-      out.push(el('button', {
-        class: 'key', type: 'button', title: 'Discard: unload it, keep the tab', 'aria-label': `Discard ${unit.name}`,
-        onclick: () => doDiscardUnit(unit.key),
-      }, icon('moon')));
+      return el('button', { class: `quiet tint-blue${busy ? ' busy' : ''}`, type: 'button', onclick: () => doDiscardUnit(unit.key) }, busy ? '…' : 'Discard');
     }
-    if (unit.source === 'tab' && unit.tabs[0]) {
-      out.push(el('button', {
-        class: 'key', type: 'button', title: 'Go to tab', 'aria-label': `Go to ${unit.tabs[0].title}`,
-        onclick: () => focusTab(unit.tabs[0]),
-      }, icon('go')));
-    }
-    if (canEnd) {
-      out.push(el('button', {
-        class: `key danger${armed ? ' armed' : ''}`, type: 'button', title: armed ? 'Click again to end it' : 'End process',
-        'aria-label': `End ${unit.name}`, onclick: () => doEnd(unit.key),
-      }, icon('power')));
-    }
-    return out;
+    if (unit.canEnd) return endButton(unit.key, 'End');
+    return null;
   });
 }
 
-function detailContent(unit, ctx) {
+function detailContent(unit, ctx, ignored) {
   const parts = [];
-  if (unit.tabs.length) parts.push(el('div', { class: 'tabs-in' }, unit.tabs.map((tab) => tabLine(tab, ctx))));
-  if (unit.others.length) {
-    const shown = unit.others.slice(0, 6);
-    parts.push(el('div', {},
-      el('div', { class: 'label others-title', text: unit.tabs.length ? 'Also running here' : 'Running here' }),
-      el('ul', { class: 'others' }, shown.map((t) => el('li', { text: t, title: t })),
-        unit.others.length > shown.length ? el('li', { text: `+${unit.others.length - shown.length} more` }) : null)));
+  if (unit.tabs.length) {
+    parts.push(el('div', {}, unit.tabs.map((tab) => tabLine(tab, ctx))));
   }
-
+  if (unit.others.length) {
+    const shown = unit.others.slice(0, 5);
+    parts.push(el('ul', { class: 'others' },
+      shown.map((t) => el('li', { text: t, title: t })),
+      unit.others.length > shown.length ? el('li', { text: `and ${unit.others.length - shown.length} more` }) : null));
+  }
   if (unit.source === 'process') {
-    parts.push(el('div', { class: 'meta-line' },
-      'PID ', el('b', { text: String(unit.osProcessId) }), ' · ', typeName(unit.type),
-      unit.cpu != null ? [' · CPU ', el('b', { text: `${unit.cpu.toFixed(1)}%` })] : null,
-      unit.memoryBytes != null ? [' · Mem ', el('b', { text: bytes(unit.memoryBytes) })] : null));
+    const bits = [`PID ${unit.osProcessId}`, typeName(unit.type)];
+    if (unit.cpu != null) bits.push(`${unit.cpu.toFixed(1)}% CPU`);
+    parts.push(el('div', { class: 'meta-line', text: bits.join(' · ') }));
   }
 
   const actions = [];
   const discardable = discardableTabs(unit);
   if (discardable.length && unit.source === 'process') {
     const busy = state.busy.has(unit.key);
-    actions.push(el('button', { class: `cmd btn-primary${busy ? ' busy' : ''}`, type: 'button', onclick: () => doDiscardUnit(unit.key) },
-      busy ? 'Discarding' : discardable.length === 1 ? 'Discard tab' : `Discard ${discardable.length} tabs`));
+    actions.push(el('button', { class: `quiet tint-blue btn-primary${busy ? ' busy' : ''}`, type: 'button', onclick: () => doDiscardUnit(unit.key) },
+      busy ? 'Discarding…' : discardable.length === 1 ? 'Discard tab' : `Discard ${discardable.length} tabs`));
   }
   if (unit.canEnd) actions.push(endButton(unit.key));
   if (!unit.essential) {
-    actions.push(el('button', { class: 'cmd ghost push', type: 'button', onclick: () => ignore(unit.key) }, 'Never suggest'));
+    actions.push(ignored
+      ? el('button', { class: 'quiet', type: 'button', onclick: () => unignore(unit.ignoreKey) }, 'Suggest again')
+      : el('button', { class: 'quiet', type: 'button', onclick: () => ignore(unit.key) }, 'Never suggest'));
   }
   if (actions.length) parts.push(el('div', { class: 'detail-actions' }, actions));
 
   if (unit.type === 'browser') parts.push(el('div', { class: 'note', text: 'Ending this would close Chrome, so Ballast never offers it.' }));
   else if (unit.isSelf) parts.push(el('div', { class: 'note', text: "This is Ballast's own process." }));
-  else if (unit.essential && unit.canEnd) parts.push(el('div', { class: 'note', text: 'Chrome needs this one. Never suggested, and Chrome restarts it if you end it.' }));
+  else if (unit.essential && unit.canEnd) parts.push(el('div', { class: 'note', text: 'Chrome needs this one. Ballast never suggests it, and Chrome starts it again if you end it.' }));
   else if (unit.essential) parts.push(el('div', { class: 'note', text: "Part of Chrome's own window, so Ballast never offers to end it." }));
   return parts;
 }
 
 function tabLine(tab, ctx) {
-  const idle = idleText(tab, ctx.now);
-  return el('div', { class: `tab-row${tab.discarded ? ' discarded' : ''}` },
-    el('span', { class: 'ico' }, favicon(tab.url)),
+  return el('div', { class: `tab-line${tab.discarded ? ' discarded' : ''}` },
+    faviconIcon(tab.url),
     el('span', { class: 'tab-text' },
       el('span', { class: 'tab-title', text: tab.title, title: tab.title }),
-      el('span', { class: 'tab-sub', text: [tab.host, idle].filter(Boolean).join(' · ') })),
+      el('span', { class: 'tab-sub', text: [tab.host, idleText(tab, ctx.now)].filter(Boolean).join(' · ') })),
     el('span', { class: 'tab-actions' },
-      el('button', { class: 'key', type: 'button', title: 'Go to tab', 'aria-label': `Go to ${tab.title}`, onclick: () => focusTab(tab) }, icon('go')),
+      el('button', { class: 'mini', type: 'button', title: 'Go to tab', 'aria-label': `Go to ${tab.title}`, onclick: () => focusTab(tab) }, icon('go')),
       el('button', {
-        class: 'key', type: 'button', title: tab.active ? "Chrome can't discard the tab you're on" : 'Discard: unload it, keep the tab',
+        class: 'mini', type: 'button', title: tab.active ? "Chrome can't discard the tab you're on" : 'Discard: unload it, keep the tab',
         'aria-label': `Discard ${tab.title}`, disabled: tab.active || tab.discarded, onclick: () => doDiscardTab(tab),
       }, icon('moon')),
-      el('button', { class: 'key', type: 'button', title: 'Close tab', 'aria-label': `Close ${tab.title}`, onclick: () => doCloseTab(tab) }, icon('x'))));
+      el('button', { class: 'mini', type: 'button', title: 'Close tab', 'aria-label': `Close ${tab.title}`, onclick: () => doCloseTab(tab) }, icon('x'))));
+}
+
+// MARK: Context menu (Ballast: right-click to restart, copy IDs, never suggest)
+
+function openMenu(event, unit) {
+  event.preventDefault();
+  const menu = $('menu');
+  const items = [];
+  const discardable = discardableTabs(unit);
+  if (discardable.length) items.push(['Discard', () => doDiscardUnit(unit.key)]);
+  if (unit.tabs[0]) items.push([unit.tabs.length > 1 ? 'Go to first tab' : 'Go to tab', () => focusTab(unit.tabs[0])]);
+  if (unit.canEnd) items.push(['End process', () => doEnd(unit.key), 'danger']);
+  if (items.length) items.push(null);
+  if (unit.osProcessId != null) items.push(['Copy process ID', () => navigator.clipboard.writeText(String(unit.osProcessId)).then(() => toast(`Copied ${unit.osProcessId}.`, { kind: 'info' }))]);
+  if (!unit.essential) {
+    const ignored = state.prefs.ignored.some((n) => n.toLowerCase() === (unit.ignoreKey ?? '').toLowerCase());
+    items.push(ignored ? ['Suggest again', () => unignore(unit.ignoreKey)] : ['Never suggest this', () => ignore(unit.key)]);
+  }
+  menu.replaceChildren(...items.map((item) => item
+    ? el('button', { type: 'button', role: 'menuitem', class: item[2] ?? '', onclick: () => { closeMenu(); item[1](); } }, item[0])
+    : el('hr')));
+  menu.hidden = false;
+  const { innerWidth, innerHeight } = window;
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(event.clientX, innerWidth - rect.width - 6)}px`;
+  menu.style.top = `${Math.min(event.clientY, innerHeight - rect.height - 6)}px`;
+  menu.querySelector('button')?.focus();
+}
+
+function closeMenu() {
+  $('menu').hidden = true;
 }
 
 // MARK: Actions
@@ -766,18 +836,26 @@ async function ignore(key) {
   });
 }
 
+async function unignore(name) {
+  state.prefs.ignored = state.prefs.ignored.filter((n) => n.toLowerCase() !== (name ?? '').toLowerCase());
+  await savePrefs(state.prefs);
+  render();
+  toast(`Ballast can suggest ${name} again.`, { kind: 'info' });
+}
+
 async function makeRoom() {
   const advice = state.advice;
   if (!advice) return;
   const shown = state.showAllMoves ? advice.apps : advice.apps.slice(0, MOVES_SHOWN);
   const targets = shown.filter((a) => a.action === 'discard');
-  if (!targets.length) return;
+  state.confirmingRoom = false;
+  if (!targets.length) return render();
 
   const cta = $('make-room');
   cta.classList.add('busy');
-  cta.disabled = true;
-  setText(cta.querySelector('.cta-label'), 'Making room');
+  setText(cta.querySelector('.cta-label'), 'Making room…');
   setText($('make-room-meta'), '');
+  render();
   try {
     const before = await measure();
     const units = targets.map((a) => currentUnit(a.unitKey)).filter(Boolean);
@@ -800,7 +878,18 @@ async function makeRoom() {
   }
 }
 
-// MARK: Settings
+// MARK: Panes and settings
+
+function setPane(pane) {
+  state.pane = pane;
+  $('pane-memory').hidden = pane !== 'memory';
+  $('settings').hidden = pane !== 'settings';
+  $('tab-memory').setAttribute('aria-selected', String(pane === 'memory'));
+  $('open-settings').setAttribute('aria-selected', String(pane === 'settings'));
+  if (pane === 'settings') fillSettings();
+  $('deck').scrollTop = 0;
+  render();
+}
 
 let saveTimer = 0;
 function savePrefsSoon() {
@@ -814,7 +903,7 @@ const NUMBER_PREFS = [
   ['pref-growth', 'growthMBPerMinute', 5, 1000, 5],
 ];
 
-function openSettings() {
+function fillSettings() {
   const p = state.prefs;
   for (const [id, key] of NUMBER_PREFS) $(id).value = p[key];
   $('pref-headsup').setAttribute('aria-checked', String(p.headsUp));
@@ -823,13 +912,6 @@ function openSettings() {
   setText($('settings-note'), state.live
     ? 'This Chrome exposes chrome.processes, so Ballast reads every process directly.'
     : 'chrome.processes only exists on Chrome Dev and Canary, so on this channel Ballast works tab by tab and cannot measure each tab.');
-  $('settings').hidden = false;
-  $('close-settings').focus();
-}
-
-function closeSettings() {
-  $('settings').hidden = true;
-  $('open-settings').focus();
 }
 
 function renderBadgeChoice() {
@@ -843,12 +925,12 @@ function renderBadgeChoice() {
 function renderIgnored() {
   const box = $('pref-ignored');
   if (!state.prefs.ignored.length) {
-    box.replaceChildren(el('span', { class: 'none', text: 'Nothing yet. Use Never suggest on any row.' }));
+    box.replaceChildren(el('span', { class: 'none', text: 'Nothing yet. Right-click any row to stop Ballast suggesting it.' }));
     return;
   }
   box.replaceChildren(...state.prefs.ignored.map((name) => el('span', { class: 'chip' }, name,
     el('button', {
-      type: 'button', 'aria-label': `Suggest ${name} again`,
+      class: 'mini', type: 'button', 'aria-label': `Suggest ${name} again`,
       onclick: () => {
         state.prefs.ignored = state.prefs.ignored.filter((n) => n !== name);
         renderIgnored();
@@ -869,8 +951,6 @@ function setNumberPref(id, key, min, max, raw) {
 
 function mountIcons() {
   $('open-page').append(icon('expand'));
-  $('open-settings').append(icon('settings'));
-  $('close-settings').append(icon('x'));
   $('dismiss-notice').append(icon('x'));
   for (const node of document.querySelectorAll('[data-icon]')) node.append(icon(node.dataset.icon));
 }
@@ -894,26 +974,33 @@ async function start() {
   if (state.live && session.processes && Date.now() - (session.processesAt ?? 0) < 90_000) {
     state.processes = session.processes;
     state.stale = true;
+    state.updatedAt = session.processesAt;
   }
 
   if (state.live) {
     chrome.processes.onUpdatedWithMemory.addListener((processes) => {
       state.processes = processes;
       state.stale = false;
+      state.updatedAt = Date.now();
       schedule();
     });
     chrome.processes.getProcessInfo([], true).then((processes) => {
       if (!state.processes || state.stale) {
         state.processes = processes;
         state.stale = false;
+        state.updatedAt = Date.now();
         schedule();
       }
     }).catch(() => {});
   }
 
   await Promise.all([loadTabs(), loadMemory()]);
+  if (!state.live) state.updatedAt = Date.now();
   render();
-  setInterval(loadMemory, 2000);
+  setInterval(() => {
+    loadMemory();
+    if (!state.live) state.updatedAt = Date.now();
+  }, 2000);
   chrome.runtime.sendMessage({ type: 'tick' }).catch(() => {});
 
   for (const event of [chrome.tabs.onCreated, chrome.tabs.onRemoved, chrome.tabs.onUpdated, chrome.tabs.onActivated, chrome.tabs.onReplaced, chrome.windows.onFocusChanged]) {
@@ -945,13 +1032,15 @@ async function start() {
     state.query = event.target.value.trim().toLowerCase();
     render();
   });
-  for (const id of ['sort-mem', 'sort-cpu']) {
-    $(id).addEventListener('click', (event) => {
-      state.sort = event.currentTarget.dataset.sort;
-      render();
-    });
-  }
-  $('make-room').addEventListener('click', makeRoom);
+  $('make-room').addEventListener('click', () => {
+    state.confirmingRoom = !state.confirmingRoom;
+    render();
+  });
+  $('room-cancel').addEventListener('click', () => {
+    state.confirmingRoom = false;
+    render();
+  });
+  $('room-go').addEventListener('click', makeRoom);
   $('more-moves').addEventListener('click', () => {
     state.showAllMoves = !state.showAllMoves;
     render();
@@ -966,8 +1055,8 @@ async function start() {
     render();
   });
 
-  $('open-settings').addEventListener('click', openSettings);
-  $('close-settings').addEventListener('click', closeSettings);
+  $('tab-memory').addEventListener('click', () => setPane('memory'));
+  $('open-settings').addEventListener('click', () => setPane('settings'));
   for (const [id, key, min, max, step] of NUMBER_PREFS) {
     $(id).addEventListener('change', (event) => setNumberPref(id, key, min, max, event.target.value));
     document.querySelector(`.stepper[data-for="${id}"]`).addEventListener('click', (event) => {
@@ -988,17 +1077,33 @@ async function start() {
     savePrefsSoon();
   });
 
+  document.addEventListener('click', (event) => {
+    if (!$('menu').hidden && !event.target.closest('#menu')) closeMenu();
+  });
+  $('deck').addEventListener('scroll', closeMenu);
+  window.addEventListener('blur', closeMenu);
+
+  // Shortcuts from the Mac app: Cmd/Ctrl+1 and +2 switch panes, Cmd/Ctrl+F filters.
   document.addEventListener('keydown', (event) => {
+    const mod = event.metaKey || event.ctrlKey;
     const typing = document.activeElement?.tagName === 'INPUT';
-    if (event.key === 'Escape' && !$('settings').hidden) {
-      closeSettings();
+    if (event.key === 'Escape' && !$('menu').hidden) {
+      closeMenu();
+    } else if (event.key === 'Escape' && state.pane === 'settings') {
+      setPane('memory');
     } else if (event.key === 'Escape' && document.activeElement === $('search') && $('search').value) {
       $('search').value = '';
       state.query = '';
       render();
-    } else if ((event.key === '/' && !typing) || ((event.metaKey || event.ctrlKey) && event.key === 'f')) {
+    } else if (mod && event.key === '1') {
       event.preventDefault();
-      $('list-section').scrollIntoView({ block: 'start' });
+      setPane('memory');
+    } else if (mod && event.key === '2') {
+      event.preventDefault();
+      setPane('settings');
+    } else if ((mod && event.key === 'f') || (event.key === '/' && !typing)) {
+      event.preventDefault();
+      if (state.pane !== 'memory') setPane('memory');
       $('search').focus();
     }
   });

@@ -4,131 +4,134 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ballast</title>
-  <link rel="preload" href="../../fonts/InterVariable-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="../../fonts/GeistMonoVariable-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../../fonts/AspektaVF.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="popup.css">
   <script type="module" src="popup.js"></script>
 </head>
 <body>
-  <div class="app" id="app">
-    <header class="bar">
-      <div class="brand">
-        <img src="../../icons/icon32.png" alt="" width="18" height="18">
-        <span class="brand-name">Ballast</span>
-      </div>
-      <div class="bar-right">
-        <span class="state normal" id="pressure-pill"><i class="led"></i><span id="pressure-label">Chillin</span></span>
-        <button class="key" id="open-page" type="button" title="Open in a tab" aria-label="Open in a tab"></button>
-        <button class="key" id="open-settings" type="button" title="Settings" aria-label="Settings"></button>
-      </div>
-    </header>
+  <div class="panel" id="app">
+    <div class="content" id="deck">
 
-    <section class="readout" aria-label="Memory">
-      <div class="gauge">
-        <div class="label" id="main-label">Chrome</div>
-        <div class="figure" id="hero-value">—</div>
-        <div class="sub" id="hero-caption">Reading memory</div>
-        <div class="histo" id="graph" aria-hidden="true"></div>
-        <div class="axis"><span id="graph-start">30m</span><span>now</span></div>
-      </div>
-      <div class="gauge system" id="system-gauge">
-        <div class="label">System</div>
-        <div class="figure" id="ring-value">—</div>
-        <div class="sub" id="system-caption"></div>
-        <div class="meter" id="meter" aria-hidden="true"></div>
-        <div class="axis legend" id="legend"></div>
-      </div>
-    </section>
-
-    <main class="deck" id="deck">
-      <aside class="notice" id="mode-notice" hidden>
-        <span>Tabs only on this channel. Per-process memory needs Chrome Dev or Canary.</span>
-        <button class="key small" id="dismiss-notice" type="button" title="Hide" aria-label="Hide this note"></button>
-      </aside>
-
-      <section class="block" id="moves-section" aria-labelledby="moves-title">
-        <div class="block-head">
-          <h2 class="label" id="moves-title">Suggested <span class="count" id="moves-count"></span></h2>
-          <button class="cmd accent" id="make-room" type="button" title="Discards the tabs in every suggestion below">
-            <span class="cta-label">Make room</span><span class="cta-meta" id="make-room-meta"></span>
-          </button>
-        </div>
-        <div class="moves" id="moves"></div>
-        <button class="cmd ghost more" id="more-moves" type="button" hidden></button>
-      </section>
-
-      <section class="block" id="list-section" aria-labelledby="list-title">
-        <div class="block-head">
-          <h2 class="label"><span id="list-title">Processes</span> <span class="count" id="list-count"></span></h2>
-          <div class="filters" id="filters" role="tablist" aria-label="Show">
-            <button type="button" class="filter" role="tab" data-filter="all" aria-selected="true">All</button>
-            <button type="button" class="filter" role="tab" data-filter="tabs">Tabs</button>
-            <button type="button" class="filter" role="tab" data-filter="extensions">Ext</button>
-            <button type="button" class="filter" role="tab" data-filter="other">Sys</button>
+      <!-- Memory pane: the same order as Ballast's Memory tab. -->
+      <div class="pane" id="pane-memory">
+        <section class="stack" aria-labelledby="summary-title">
+          <header class="section-header">
+            <h2 id="summary-title">Chrome</h2>
+            <span class="status normal" id="pressure-pill"><i class="dot"></i><span id="pressure-label">Chillin</span></span>
+          </header>
+          <div class="display-line">
+            <span class="display" id="hero-value">—</span>
+            <span class="body secondary" id="hero-caption">Reading memory</span>
           </div>
+          <div class="chart" id="chart">
+            <svg id="graph" aria-hidden="true"></svg>
+            <div class="chart-captions"><span id="graph-start"></span><span id="graph-peak"></span></div>
+          </div>
+          <div class="meter" id="meter" role="img" aria-label="Memory split"></div>
+          <div class="legend" id="legend"></div>
+          <div class="stats" id="stats"></div>
+        </section>
+
+        <div class="notice" id="mode-notice" hidden>
+          <i class="dot"></i>
+          <span>Tabs only on this Chrome. Per-process memory is only open to extensions on Chrome Dev and Canary.</span>
+          <button class="close" id="dismiss-notice" type="button" aria-label="Dismiss"></button>
         </div>
-        <label class="search">
-          <span class="search-icon" data-icon="search"></span>
-          <input id="search" type="search" placeholder="Filter" autocomplete="off" spellcheck="false" aria-label="Filter processes">
-          <kbd>/</kbd>
-        </label>
-        <div class="thead" id="thead">
-          <span class="th-name">Name</span>
-          <button class="th sortable" id="sort-mem" type="button" data-sort="memory">Mem</button>
-          <button class="th sortable" id="sort-cpu" type="button" data-sort="cpu">CPU</button>
-        </div>
-        <div class="list" id="list" role="list"></div>
-        <p class="empty-line" id="list-empty" hidden>No match.</p>
-      </section>
-    </main>
 
-    <footer class="status" id="foot">
-      <span class="status-left"><i class="led"></i><span id="foot-text">Connecting</span></span>
-      <span class="status-right" id="foot-right"></span>
-    </footer>
-  </div>
+        <section class="stack gap" id="moves-section" aria-labelledby="moves-title">
+          <header class="section-header">
+            <h2 id="moves-title">The move</h2>
+            <button class="quiet tint-blue" id="make-room" type="button"><span class="cta-label">Make room</span><span class="cta-meta" id="make-room-meta"></span></button>
+          </header>
+          <div class="confirm" id="room-confirm" hidden>
+            <strong id="room-title"></strong>
+            <span class="caption secondary" id="room-note"></span>
+            <div class="confirm-actions">
+              <button class="quiet" id="room-cancel" type="button">Nah</button>
+              <button class="primary" id="room-go" type="button"></button>
+            </div>
+          </div>
+          <div class="card moves" id="moves"></div>
+          <button class="quiet more" id="more-moves" type="button" hidden></button>
+        </section>
 
-  <div class="sheet-backdrop" id="settings" hidden>
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <header class="sheet-header">
-        <h2 class="label" id="settings-title">Settings</h2>
-        <button class="key" id="close-settings" type="button" aria-label="Close settings"></button>
-      </header>
-
-      <h3 class="label group-title">Suggest when</h3>
-      <div class="setting">
-        <label for="pref-idle">A tab sits idle for</label>
-        <div class="stepper" data-for="pref-idle"><button type="button" data-step="-1" aria-label="Less">−</button><input id="pref-idle" type="number" min="5" max="1440" step="5"><span class="unit">min</span><button type="button" data-step="1" aria-label="More">+</button></div>
-      </div>
-      <div class="setting">
-        <label for="pref-heavy">A process passes</label>
-        <div class="stepper" data-for="pref-heavy"><button type="button" data-step="-1" aria-label="Less">−</button><input id="pref-heavy" type="number" min="100" max="16000" step="50"><span class="unit">MB</span><button type="button" data-step="1" aria-label="More">+</button></div>
-      </div>
-      <div class="setting">
-        <label for="pref-growth">It grows faster than</label>
-        <div class="stepper" data-for="pref-growth"><button type="button" data-step="-1" aria-label="Less">−</button><input id="pref-growth" type="number" min="5" max="1000" step="5"><span class="unit">MB/m</span><button type="button" data-step="1" aria-label="More">+</button></div>
+        <section class="stack gap" id="list-section" aria-labelledby="list-title">
+          <header class="section-header">
+            <h2 id="list-title">Who's eating RAM</h2>
+            <label class="filter-field">
+              <span class="filter-icon" data-icon="search"></span>
+              <input id="search" type="search" placeholder="Filter" autocomplete="off" spellcheck="false" aria-label="Filter">
+            </label>
+          </header>
+          <div class="segmented" id="filters" role="tablist" aria-label="Show">
+            <button type="button" role="tab" data-filter="all" aria-selected="true">All</button>
+            <button type="button" role="tab" data-filter="tabs">Tabs</button>
+            <button type="button" role="tab" data-filter="extensions">Extensions</button>
+            <button type="button" role="tab" data-filter="other">Chrome</button>
+          </div>
+          <div class="card list" id="list" role="list"></div>
+          <p class="caption tertiary empty-line" id="list-empty" hidden>Nothing matches.</p>
+        </section>
       </div>
 
-      <h3 class="label group-title">Alerts</h3>
-      <div class="setting">
-        <label for="pref-headsup">Heads-up when memory runs low</label>
-        <button class="switch" id="pref-headsup" type="button" role="switch" aria-checked="true"><span></span></button>
-      </div>
-      <div class="setting">
-        <span class="setting-label">Toolbar badge</span>
-        <div class="segmented" id="pref-badge" role="radiogroup" aria-label="Toolbar badge">
-          <button type="button" role="radio" data-value="chrome">Chrome</button>
-          <button type="button" role="radio" data-value="system">Sys %</button>
-          <button type="button" role="radio" data-value="off">Off</button>
-        </div>
-      </div>
+      <!-- Settings pane, grouped like Ballast's settings. -->
+      <div class="pane" id="settings" hidden>
+        <section class="stack" aria-labelledby="settings-title">
+          <header class="section-header"><h2 id="settings-title">Suggestions</h2></header>
+          <div class="card group">
+            <div class="setting">
+              <label for="pref-idle">Suggest a tab after it sits idle for</label>
+              <div class="stepper" data-for="pref-idle"><input id="pref-idle" type="number" min="5" max="1440" step="5"><span class="unit">min</span><button type="button" data-step="-1" aria-label="Less">−</button><button type="button" data-step="1" aria-label="More">+</button></div>
+            </div>
+            <div class="setting">
+              <label for="pref-heavy">Call a process heavy at</label>
+              <div class="stepper" data-for="pref-heavy"><input id="pref-heavy" type="number" min="100" max="16000" step="50"><span class="unit">MB</span><button type="button" data-step="-1" aria-label="Less">−</button><button type="button" data-step="1" aria-label="More">+</button></div>
+            </div>
+            <div class="setting">
+              <label for="pref-growth">Call it a leak when it grows</label>
+              <div class="stepper" data-for="pref-growth"><input id="pref-growth" type="number" min="5" max="1000" step="5"><span class="unit">MB/min</span><button type="button" data-step="-1" aria-label="Less">−</button><button type="button" data-step="1" aria-label="More">+</button></div>
+            </div>
+          </div>
+        </section>
 
-      <h3 class="label group-title">Never suggest</h3>
-      <div class="chips" id="pref-ignored"></div>
-      <p class="sheet-note" id="settings-note"></p>
+        <section class="stack gap">
+          <header class="section-header"><h2>Alerts</h2></header>
+          <div class="card group">
+            <div class="setting">
+              <label for="pref-headsup"><span>Heads-up when memory runs low</span><small class="caption secondary">At most once every 15 minutes, or right away when it's critical.</small></label>
+              <button class="switch" id="pref-headsup" type="button" role="switch" aria-checked="true"><span></span></button>
+            </div>
+            <div class="setting">
+              <span class="setting-label">Toolbar badge</span>
+              <div class="segmented" id="pref-badge" role="radiogroup" aria-label="Toolbar badge">
+                <button type="button" role="radio" data-value="chrome">Chrome</button>
+                <button type="button" role="radio" data-value="system">System %</button>
+                <button type="button" role="radio" data-value="off">Off</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="stack gap">
+          <header class="section-header"><h2>Never suggest</h2></header>
+          <div class="chips" id="pref-ignored"></div>
+          <p class="caption tertiary" id="settings-note"></p>
+        </section>
+      </div>
     </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <div class="hairline"></div>
+    <nav class="tabbar" aria-label="Panes">
+      <button class="tab" id="tab-memory" type="button" aria-selected="true">Memory</button>
+      <button class="tab" id="open-settings" type="button" aria-selected="false">Settings</button>
+      <span class="spacer"></span>
+      <span class="caption tertiary" id="foot"></span>
+      <button class="bar-icon" id="open-page" type="button" title="Open in a tab" aria-label="Open in a tab"></button>
+    </nav>
   </div>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="menu" id="menu" role="menu" hidden></div>
 </body>
 </html>

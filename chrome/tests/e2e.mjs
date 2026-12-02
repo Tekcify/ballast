@@ -151,7 +151,7 @@ try {
   const panelTarget = await openTab(`chrome-extension://${extId}/src/popup/popup.html`);
   const panel = await attach(panelTarget);
   await send('Page.enable', {}, panel);
-  await send('Emulation.setDeviceMetricsOverride', { width: 420, height: 600, deviceScaleFactor: 2, mobile: false }, panel);
+  await send('Emulation.setDeviceMetricsOverride', { width: 428, height: 600, deviceScaleFactor: 2, mobile: false }, panel);
   await sleep(1000);
 
   const channelInfo = await evaluate(panel, `({ processes: typeof chrome.processes, ua: navigator.userAgent })`);
@@ -230,7 +230,12 @@ try {
   })()`);
   await evaluate(panel, `document.getElementById('toast').textContent = ''`);
   const clickedAt = Date.now();
+  // Make room asks first, like the Mac app's "Quit 3 · 9.6 GB" confirmation.
   await evaluate(panel, `document.getElementById('make-room').click()`);
+  await sleep(500);
+  const confirmText = await evaluate(panel, `document.getElementById('room-confirm').hidden ? '' : document.getElementById('room-go').textContent`);
+  check('Make room asks before discarding', /^Discard 1/.test(confirmText), confirmText);
+  await evaluate(panel, `document.getElementById('room-go').click()`);
   let roomToast = '';
   while (Date.now() - clickedAt < 20_000 && !roomToast) {
     await sleep(250);
@@ -245,6 +250,9 @@ try {
   check('Make room discards the tab and keeps it in the strip', after.discarded === true);
   check("the tab's renderer is gone, ended by Ballast if Chrome kept it", after.processAlive === false);
   check('Make room reports what came back', /^Made room/.test(roomToast), `${roomToast} (${roomMs} ms)`);
+  // Chrome caps a popup at 600 px; with a toast showing the panel must still fit.
+  const height = await evaluate(panel, `document.documentElement.scrollHeight`);
+  check('the popup fits in 600 px with a toast showing', height <= 600, `${height} px`);
   await showView(panel, 'moves');
   await shot(panel, 'panel-after-make-room.png');
   await showView(panel, 'list');
@@ -286,7 +294,7 @@ try {
   const stableTarget = await openTab('about:blank');
   const stable = await attach(stableTarget);
   await send('Page.enable', {}, stable);
-  await send('Emulation.setDeviceMetricsOverride', { width: 420, height: 600, deviceScaleFactor: 2, mobile: false }, stable);
+  await send('Emulation.setDeviceMetricsOverride', { width: 428, height: 600, deviceScaleFactor: 2, mobile: false }, stable);
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { Object.defineProperty(chrome, 'processes', { value: undefined, configurable: true }); } catch (e) {}` }, stable);
   await send('Page.navigate', { url: `chrome-extension://${extId}/src/popup/popup.html` }, stable);
   await sleep(3000);
@@ -326,7 +334,12 @@ try {
   if (leakMove) {
     // Never suggest, then Undo from the toast.
     const leakCard = `[...document.querySelectorAll('#moves .move')].find((m) => m.querySelector('h3')?.textContent === 'gamma.test keeps growing, kinda sus')`;
-    await evaluate(panel, `${leakCard}.querySelector('.btn-quiet').click()`);
+    // Never suggest lives in the right-click menu, as in the Mac app.
+    await evaluate(panel, `${leakCard}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 200 }))`);
+    await sleep(300);
+    const menuItems = await evaluate(panel, `[...document.querySelectorAll('#menu button')].map((b) => b.textContent)`);
+    check('right-click opens the row menu', menuItems.includes('Never suggest this'), menuItems.join(' / '));
+    await evaluate(panel, `[...document.querySelectorAll('#menu button')].find((b) => b.textContent === 'Never suggest this').click()`);
     await sleep(1200);
     const ignored = await evaluate(panel, `chrome.storage.local.get('prefs').then(({ prefs }) => prefs.ignored)`);
     const hiddenAfterIgnore = !(await view()).moves.includes(leakMove);

@@ -64,9 +64,9 @@ Two clicks. Before ending, Ballast re-reads the process and refuses if the OS pi
 
 ## Interface
 
-An instrument panel, dark like a display, modelled on iStat Menus' dropdown modules and the Teenage Engineering OP-1 screen: thin oversized readouts for Chrome and system memory, a 30-bar histogram tinted where memory ran low, a 24-segment meter split into Chrome, other apps and free, then one scrolling deck of suggestions and a process table with sortable MEM and CPU columns. `/` jumps to the filter; `Alt+Shift+B` (suggested) opens the panel; the expand key opens it as a full tab.
+The panel is Ballast's own Memory tab, ported: the same 404 pt panel and 16 pt gutter, Aspekta type, the fixed data colours, the quiet tinted buttons and the bottom tab bar. It shows Chrome's memory with the history chart (tinted where memory got cooked), the meter, legend and stat cards; **The move**, where Make room asks before it discards; and **Who's eating RAM**, where right-clicking a row discards it, ends it, copies its process ID or stops Ballast suggesting it. Light and dark follow the system. `Ctrl/⌘+1` and `+2` switch panes, `Ctrl/⌘+F` or `/` filters, and `Alt+Shift+B` (suggested) opens the panel.
 
-Type is [Inter](https://rsms.me/inter/) for readouts and text and [Geist Mono](https://vercel.com/font) for legends and figures; icons are [Lucide](https://lucide.dev) 1.86.0. All three are bundled so the panel works offline and under the extension's default content security policy. Licences are in [`licenses/`](licenses/).
+Type is [Aspekta](https://github.com/ivodolenc/aspekta), the typeface the Mac app bundles, and icons are [Lucide](https://lucide.dev) 1.86.0. Both are bundled so the panel works offline and under the extension's default content security policy. Licences are in [`licenses/`](licenses/).
 
 ## Permissions
 
