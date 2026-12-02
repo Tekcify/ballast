@@ -350,11 +350,11 @@ private struct ItemRow: View {
                                 .fill(Theme.riskColor(item.risk).opacity(0.12))
                         )
                 }
-                Text(item.heldBy.map { "\($0) is using this rn, so hands off." } ?? item.reason)
+                Text(reasonLine)
                     .font(Theme.caption)
                     .foregroundStyle(item.isProtected ? Theme.warning : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if let meta {
+                if item.isSelectable, let meta {
                     Text(meta)
                         .font(Theme.font(9.5, 440))
                         .foregroundStyle(.tertiary)
@@ -398,6 +398,12 @@ private struct ItemRow: View {
         .onHover { hovering = $0 }
     }
 
+    private var reasonLine: String {
+        let why = item.heldBy.map { "In use by \($0)." } ?? item.reason
+        guard !item.isSelectable, rank != nil else { return why }
+        return "\(item.category) · \(why)"
+    }
+
     /// Category when the list is ranked across all of them, and how long the
     /// folder has sat untouched when that is worth knowing.
     private var meta: String? {
@@ -405,9 +411,9 @@ private struct ItemRow: View {
         if rank != nil { parts.append(item.category) }
         let now = Date()
         if item.isBusy(at: now) {
-            parts.append("busy rn, skipped by smart pick")
+            parts.append("busy rn")
         } else if item.projectActive == true {
-            parts.append("active project, skipped by smart pick")
+            parts.append("active project")
         } else if let idle = item.idle(at: now), idle >= 14 * 86_400 {
             parts.append("untouched for \(Fmt.duration(idle))")
         }

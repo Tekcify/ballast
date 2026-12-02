@@ -674,7 +674,7 @@ public sealed class StorageManagerViewModel : Observable, IDisposable
         }
     }
 
-    private static void Reveal(string path)
+    internal static void Reveal(string path)
     {
         try
         {

@@ -121,7 +121,7 @@ public class StorageGuardScopeTests
         var guard = Guard();
         var refused = guard.Offer(Risk.Safe, "r", Home + @"\Documents\web\.next");
         Assert.Equal(Risk.ReportOnly, refused.Risk);
-        Assert.Contains("inside Documents, which Ballast never deletes from", refused.Reason);
+        Assert.Equal("Inside Documents.", refused.Reason);
 
         var allowed = guard.Offer(Risk.Safe, "r", Home + @"\code\web\.next");
         Assert.Equal(Risk.Safe, allowed.Risk);

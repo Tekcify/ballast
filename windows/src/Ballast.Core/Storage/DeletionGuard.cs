@@ -140,6 +140,12 @@ public sealed class DeletionGuard
     public (Risk Risk, string Reason) Offer(Risk risk, string reason, string path)
     {
         if (!risk.IsSelectable() || Rejection(path) is not { } refusal) return (risk, reason);
-        return (Risk.ReportOnly, $"Shown so you know it's there, but Ballast won't clear it: {refusal}.");
+        return (Risk.ReportOnly, KeptReason(refusal));
+    }
+
+    public static string KeptReason(string refusal)
+    {
+        var brief = refusal.Replace(", which Ballast never deletes from", "");
+        return $"{char.ToUpperInvariant(brief[0])}{brief[1..]}.";
     }
 }

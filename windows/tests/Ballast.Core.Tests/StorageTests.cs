@@ -320,7 +320,7 @@ public class ScannerTests
             Assert.Equal(Risk.ReportOnly, item.Risk);
             Assert.False(item.IsSelectable);
             Assert.False(item.IsSmartPick(DateTime.UtcNow.AddDays(60)));
-            Assert.Contains("inside Desktop, which Ballast never deletes from", item.Reason);
+            Assert.Equal("Inside Desktop.", item.Reason);
         }
         finally
         {

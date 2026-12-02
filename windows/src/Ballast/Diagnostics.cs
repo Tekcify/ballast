@@ -189,6 +189,14 @@ internal static class Diagnostics
             }
         }
 
+        monitor.Storage.Preview(
+        [
+            Sample("clackboard", "target", Risk.ReportOnly, 21, "Inside Documents."),
+            Sample("sureCoverWholesaleMarketplace", "admin\\.next", Risk.ReportOnly, 5, "Kept.", "bash"),
+            Sample("teslazone", ".next", Risk.Review, 4, "Rebuilt on the next build."),
+            Sample("npm", "_cacache", Risk.Safe, 2, "Packages download again when needed."),
+        ]);
+
         var panel = new PanelWindow(monitor);
         foreach (var pane in Enum.GetValues<Pane>())
         {
@@ -246,6 +254,18 @@ internal static class Diagnostics
 
         return failures == 0 ? 0 : 1;
     }
+
+    private static CleanupItem Sample(string project, string leaf, Risk risk, ulong gigabytes, string reason, string? holder = null) => new()
+    {
+        Path = Path.Combine(Probes.Home, "Documents", project, leaf),
+        Title = $"Documents/{project} · {leaf}",
+        Category = "Next.js",
+        Risk = risk,
+        Reason = reason,
+        SizeBytes = gigabytes << 30,
+        HeldBy = holder,
+        Group = StorageGroup.Builds,
+    };
 
     private static void Capture(Window window, string path)
     {

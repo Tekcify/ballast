@@ -31,7 +31,7 @@ struct DeletionGuardTests {
     @Test func cachesTheGuardWouldRefuseAreShownButNeverOffered() {
         let refused = guardrail.offer(.safe, reason: "r", for: home + "/Documents/web/.next/cache")
         #expect(refused.risk == .reportOnly)
-        #expect(refused.reason.contains("inside Documents, which Ballast never deletes from"))
+        #expect(refused.reason == "Inside Documents.")
 
         let allowed = guardrail.offer(.safe, reason: "r", for: home + "/code/web/.next")
         #expect(allowed.risk == .safe)

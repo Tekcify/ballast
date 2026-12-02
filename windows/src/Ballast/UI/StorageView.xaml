@@ -60,18 +60,21 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <CheckBox Style="{StaticResource C.Pick}" IsChecked="{Binding IsPicked}" IsEnabled="{Binding IsSelectable}"
+                            <CheckBox x:Name="Pick" Style="{StaticResource C.Pick}" IsChecked="{Binding IsPicked}" IsEnabled="{Binding IsSelectable}"
                                       VerticalAlignment="Top" Margin="2,1,12,0" AutomationProperties.Name="{Binding Title}"
                                       ToolTip="{Binding Path}" />
+                            <Button x:Name="Locked" Style="{StaticResource B.Lock}" Visibility="Collapsed" VerticalAlignment="Top" Margin="2,1,12,0"
+                                    Command="{Binding Reveal}" ToolTip="{Binding LockedTip}"
+                                    AutomationProperties.Name="{Binding Title, StringFormat='Show {0} in Explorer'}" />
                             <StackPanel Grid.Column="1" Margin="0,0,12,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Title}" Style="{StaticResource T.Row}" MaxWidth="210" ToolTip="{Binding Path}" />
-                                    <Border Background="{Binding RiskFill}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <DockPanel HorizontalAlignment="Left">
+                                    <Border DockPanel.Dock="Right" Background="{Binding RiskFill}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding RiskLabel}" Foreground="{Binding RiskBrush}" FontSize="10.5" FontWeight="SemiBold" />
                                     </Border>
-                                </StackPanel>
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource T.Row}" ToolTip="{Binding Path}" />
+                                </DockPanel>
                                 <TextBlock x:Name="Reason" Text="{Binding Reason}" Style="{StaticResource T.Body}" Margin="0,3,0,0" />
-                                <TextBlock Text="{Binding Meta}" Style="{StaticResource T.Faint}" Margin="0,2,0,0" />
+                                <TextBlock Text="{Binding Meta}" Style="{StaticResource T.Faint}" Margin="0,2,0,0" Visibility="{Binding Meta, Converter={StaticResource Visible}}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Width="72">
                                 <TextBlock Text="{Binding SizeText}" Style="{StaticResource T.Number}" HorizontalAlignment="Right" />
@@ -80,6 +83,10 @@
                         </Grid>
                         </Border>
                         <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                                <Setter TargetName="Pick" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Locked" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsHeld}" Value="True">
                                 <Setter TargetName="Reason" Property="Foreground" Value="#FFC67A2E" />
                             </DataTrigger>

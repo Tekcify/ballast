@@ -81,7 +81,7 @@ public sealed class Storage(string home, Func<IReadOnlyList<LinuxProcess>> proce
         if (item.SizeBytes < MinimumSize) return;
         if (item.Risk.IsSelectable() && guard.Rejection(item.Path) is { } refusal)
         {
-            item = item with { Risk = Risk.ReportOnly, Reason = $"Shown so you know it's there, but Ballast won't clear it: {refusal}." };
+            item = item with { Risk = Risk.ReportOnly, Reason = DeletionGuard.KeptReason(refusal) };
         }
         items.Add(item);
     }

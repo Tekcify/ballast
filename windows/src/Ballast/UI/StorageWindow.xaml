@@ -233,20 +233,22 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <CheckBox Style="{StaticResource C.Pick}" IsChecked="{Binding IsPicked, Mode=TwoWay}" IsEnabled="{Binding IsSelectable}"
+                <CheckBox x:Name="Pick" Style="{StaticResource C.Pick}" IsChecked="{Binding IsPicked, Mode=TwoWay}" IsEnabled="{Binding IsSelectable}"
                           Focusable="False" IsTabStop="False" VerticalAlignment="Center" Margin="0,0,11,0"
                           AutomationProperties.Name="{Binding Title, StringFormat='Pick {0}'}" />
+                <TextBlock x:Name="Locked" Text="&#xE72E;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource Ink3}"
+                           Width="18" TextAlignment="Center" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,11,0" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding Title}" Style="{StaticResource T.Row}" FontSize="12.5" MaxWidth="340" />
-                        <Border Style="{StaticResource Tag}" Background="{Binding RiskFill}">
-                            <TextBlock Text="{Binding RiskLabel}" Style="{StaticResource TagText}" Foreground="{Binding RiskBrush}" />
-                        </Border>
-                        <Border Style="{StaticResource Tag}" Background="{StaticResource AccentSoft}" Margin="5,0,0,0"
+                    <DockPanel HorizontalAlignment="Left">
+                        <Border DockPanel.Dock="Right" Style="{StaticResource Tag}" Background="{StaticResource AccentSoft}" Margin="5,0,0,0"
                                 Visibility="{Binding IsActiveProject, Converter={StaticResource Visible}}">
                             <TextBlock Text="Active project" Style="{StaticResource TagText}" Foreground="#FF7C8AF0" />
                         </Border>
-                    </StackPanel>
+                        <Border DockPanel.Dock="Right" Style="{StaticResource Tag}" Background="{Binding RiskFill}">
+                            <TextBlock Text="{Binding RiskLabel}" Style="{StaticResource TagText}" Foreground="{Binding RiskBrush}" />
+                        </Border>
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource T.Row}" FontSize="12.5" />
+                    </DockPanel>
                     <TextBlock x:Name="Subtitle" Text="{Binding Subtitle}" Style="{StaticResource T.Faint}" FontSize="11"
                                Foreground="{DynamicResource Ink2}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                 </StackPanel>
@@ -257,6 +259,10 @@
                 </StackPanel>
             </Grid>
             <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelectable}" Value="False">
+                    <Setter TargetName="Pick" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="Locked" Property="Visibility" Value="Visible" />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding IsHeld}" Value="True">
                     <Setter TargetName="Subtitle" Property="Foreground" Value="#FFC67A2E" />
                 </DataTrigger>

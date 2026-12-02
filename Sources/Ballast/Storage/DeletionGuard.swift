@@ -131,6 +131,7 @@ nonisolated struct DeletionGuard: Sendable {
     /// still measured but kept, so it is never ticked and then refused.
     func offer(_ risk: Risk, reason: String, for path: String) -> (risk: Risk, reason: String) {
         guard risk.isSelectable, let refusal = rejection(for: path) else { return (risk, reason) }
-        return (.reportOnly, "Shown so you know it's there, but Ballast won't clear it: \(refusal).")
+        let brief = refusal.replacingOccurrences(of: ", which Ballast never deletes from", with: "")
+        return (.reportOnly, brief.prefix(1).uppercased() + brief.dropFirst() + ".")
     }
 }

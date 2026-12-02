@@ -18,7 +18,14 @@ public sealed class StorageRow : Observable
         Item = item;
         _isPicked = picked;
         Fraction = largest == 0 ? 0 : (double)item.SizeBytes / largest;
+        Reveal = new Command(() => StorageManagerViewModel.Reveal(Item.Path), _ => !Item.IsRecycleBin);
     }
+
+    public Command Reveal { get; }
+    public bool IsLocked => !Item.IsSelectable;
+    public string LockedTip => Item.HeldBy is { } holder
+        ? $"{holder} is using this right now. Click to show it in Explorer."
+        : "Ballast won't clear this one. Click to show it in Explorer.";
 
     public CleanupItem Item { get; }
     public string Id => Item.Path;
@@ -30,7 +37,14 @@ public sealed class StorageRow : Observable
     public double Fraction { get; }
     public IReadOnlyList<MeterSegment> Bar => [new(RiskBrush, Fraction)];
     public bool IsSelectable => Item.IsSelectable;
-    public string Reason => Item.HeldBy is { } holder ? $"{holder} is using this rn, so hands off." : Item.Reason;
+    public string Reason
+    {
+        get
+        {
+            var why = Item.HeldBy is { } holder ? $"In use by {holder}." : Item.Reason;
+            return IsLocked ? $"{Item.Category} · {why}" : why;
+        }
+    }
     public Brush? ReasonBrush => Item.IsProtected ? Palette.Warning : null;
     public bool IsHeld => Item.IsProtected;
     public string Path => Item.IsRecycleBin ? "Recycle Bin on every drive" : Item.Path;
@@ -39,10 +53,11 @@ public sealed class StorageRow : Observable
     {
         get
         {
+            if (IsLocked) return "";
             var now = DateTime.UtcNow;
             var parts = new List<string> { Item.Category };
-            if (Item.IsBusy(now)) parts.Add("busy rn, skipped by smart pick");
-            else if (Item.ProjectActive == true) parts.Add("active project, skipped by smart pick");
+            if (Item.IsBusy(now)) parts.Add("busy rn");
+            else if (Item.ProjectActive == true) parts.Add("active project");
             else if (Item.Idle(now) is { } idle && idle >= TimeSpan.FromDays(1)) parts.Add($"untouched for {Fmt.Duration(idle)}");
             return string.Join(" · ", parts);
         }
@@ -400,6 +415,16 @@ public sealed class StorageViewModel : Observable
                 if (item.IsDefaultPick(now)) _picked.Add(item.Path);
             }
         }
+        Refresh();
+    }
+
+    internal void Preview(IReadOnlyList<CleanupItem> items)
+    {
+        _items.Clear();
+        _items.AddRange(items);
+        _picked.Clear();
+        foreach (var item in items.Where(i => i.IsDefaultPick(DateTime.UtcNow))) _picked.Add(item.Path);
+        _fromCache = true;
         Refresh();
     }
 
