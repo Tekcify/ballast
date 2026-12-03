@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 const CHROME = process.env.CHROME;
 const OUT = process.env.OUT ?? mkdtempSync(join(tmpdir(), 'ballast-shots-'));
 const LEAK_WAIT_MS = Number(process.env.LEAK_WAIT_MS ?? 240_000);
-const EXT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// EXT points at another copy, such as the release zip unpacked somewhere.
+const EXT = process.env.EXT ? resolve(process.env.EXT) : resolve(dirname(fileURLToPath(import.meta.url)), '..');
 if (!CHROME) throw new Error('Set CHROME to a Chromium or Chrome for Testing binary');
 mkdirSync(OUT, { recursive: true });
 
