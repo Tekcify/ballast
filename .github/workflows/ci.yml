@@ -128,3 +128,15 @@ jobs:
           chmod +x /tmp/ballast
           /tmp/ballast | tee /tmp/status
           grep -q "WSL:" /tmp/status
+
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the extension's advisor, growth and heads-up logic
+        working-directory: chrome
+        run: npm test

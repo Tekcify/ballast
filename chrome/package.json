@@ -1,0 +1,9 @@
+{
+  "name": "ballast-chrome",
+  "private": true,
+  "type": "module",
+  "description": "Ballast for Chrome. No dependencies and no build step: load this folder unpacked.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

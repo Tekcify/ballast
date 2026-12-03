@@ -7,8 +7,8 @@ usage() {
 Usage: scripts/release.sh [--upload | --upload-only] [--skip-mac]
 
 Builds a signed, notarized universal Ballast.dmg, the Windows x64 and arm64
-exes and the Linux x64 and arm64 binaries into build/release, with
-SHA256SUMS.txt. --upload-only skips
+exes, the Linux x64 and arm64 binaries and the Chrome extension zip into
+build/release, with SHA256SUMS.txt. --upload-only skips
 the build and uploads what is already in build/release. --skip-mac releases
 Windows and Linux only: the published Mac download stays as it is and Mac
 users are not offered this version.
@@ -105,6 +105,9 @@ for RID in linux-x64 linux-arm64; do
   cp "$WORK/$RID/ballast" "$OUT/Ballast-$VERSION-$RID"
 done
 
+# The Chrome extension is the folder people load unpacked, without its tests.
+(cd chrome && zip -qrX "../$OUT/Ballast-$VERSION-chrome.zip" manifest.json icons src fonts licenses README.md)
+
 (cd "$OUT" && shasum -a 256 ./Ballast-* | sed 's# \./# #' > SHA256SUMS.txt)
 if [ "$MAC" = 0 ]; then
   curl -fsS "https://cdn.tekcify.com/ballast/SHA256SUMS.txt" | grep -- '-mac\.dmg$' >> "$OUT/SHA256SUMS.txt"
@@ -140,7 +143,9 @@ if [ "$UPLOAD" = 1 ]; then
       *-windows-arm64.exe) type="application/vnd.microsoft.portable-executable"; stable="Ballast-windows-arm64.exe" ;;
       *-linux-x64) type="application/octet-stream"; stable="Ballast-linux-x64" ;;
       *-linux-arm64) type="application/octet-stream"; stable="Ballast-linux-arm64" ;;
-      *) type="text/plain; charset=utf-8"; stable="SHA256SUMS.txt" ;;
+      *-chrome.zip) type="application/zip"; stable="Ballast-chrome.zip" ;;
+      SHA256SUMS.txt) type="text/plain; charset=utf-8"; stable="SHA256SUMS.txt" ;;
+      *) echo "release.sh does not know where $name goes" >&2; exit 1 ;;
     esac
     case "$name" in *.txt) how="inline" ;; *) how="attachment" ;; esac
     put "$f" "ballast/$VERSION/$name" "$type" "public, max-age=31536000, immutable" "$how"

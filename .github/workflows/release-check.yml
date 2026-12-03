@@ -45,3 +45,18 @@ jobs:
           curl -fsSL https://cdn.tekcify.com/ballast/install.sh | sh
           "$HOME/.local/bin/ballast"
           "$HOME/.local/bin/ballast" update --check
+
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download, verify and unpack the extension
+        run: |
+          set -e
+          base=https://cdn.tekcify.com/ballast
+          curl -fsSLo Ballast-chrome.zip "$base/Ballast-chrome.zip"
+          want=$(curl -fsSL "$base/SHA256SUMS.txt" | grep -- '-chrome\.zip$' | cut -d' ' -f1)
+          have=$(sha256sum Ballast-chrome.zip | cut -d' ' -f1)
+          if [ -z "$want" ] || [ "$want" != "$have" ]; then echo "checksum mismatch: $have, expected $want"; exit 1; fi
+          unzip -q Ballast-chrome.zip -d ext
+          python3 -c "import json; m = json.load(open('ext/manifest.json')); print(m['name'], m['version'])"
