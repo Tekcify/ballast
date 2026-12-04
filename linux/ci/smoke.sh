@@ -36,6 +36,12 @@ chmod +x "$ballast"
 grep -q "Memory" "$work/status" && grep -q "Disk" "$work/status" || fail "status"
 ok "status"
 
+"$ballast" tune | tee "$work/tune"
+grep -q "Flag an app at" "$work/tune" && grep -q "usable" "$work/tune" || fail "tune"
+"$ballast" tune --mode max | grep -q "Mode     max" || fail "tune max"
+if "$ballast" tune --mode turbo; then fail "unknown mode accepted"; fi
+ok "tune"
+
 mkdir -p "$HOME/.cache/pip" "$HOME/code/site/.next" "$HOME/code/site/src" "$HOME/Documents/app/.next" "$HOME/outside"
 for folder in .cache/pip code/site/.next code/site/src Documents/app/.next outside; do
   head -c 3000000 /dev/zero > "$HOME/$folder/blob"

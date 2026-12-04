@@ -22,9 +22,11 @@ public sealed record LinuxProcess
 
 public sealed class Procfs(string root = "/proc")
 {
+    public Dictionary<string, ulong> MemInfo() => ParseMemInfo(File.ReadAllText(Path.Combine(root, "meminfo")));
+
     public LinuxMemory Memory()
     {
-        var info = ParseMemInfo(File.ReadAllText(Path.Combine(root, "meminfo")));
+        var info = MemInfo();
         var stall = ParseStall(TryRead(Path.Combine(root, "pressure", "memory")));
         return ToMemory(info, stall);
     }

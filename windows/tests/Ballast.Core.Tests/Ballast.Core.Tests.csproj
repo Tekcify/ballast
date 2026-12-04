@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../../../shared/naming/samples.json" Link="naming-samples.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../shared/tuning/machines.json" Link="machines.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

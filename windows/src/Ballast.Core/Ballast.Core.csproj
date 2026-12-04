@@ -9,5 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../../shared/naming/process-names.json" LogicalName="Ballast.Core.process-names.json" Link="Naming/process-names.json" />
+    <!-- The rule sheet every Ballast app shares. Bundled straight from shared/, never copied. -->
+    <EmbeddedResource Include="../../../shared/tuning/tuning.json" LogicalName="Ballast.Core.tuning.json" Link="Tuning/tuning.json" />
   </ItemGroup>
 </Project>
