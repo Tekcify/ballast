@@ -225,3 +225,153 @@ public sealed class StorageTests : IDisposable
         if (Directory.Exists(_home)) Directory.Delete(_home, true);
     }
 }
+
+public sealed class MachineTests : IDisposable
+{
+    private readonly string _sys = Path.Combine(Path.GetTempPath(), "ballast-sys-" + Guid.NewGuid());
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_sys)) Directory.Delete(_sys, recursive: true);
+    }
+
+    private void Write(string relative, string text)
+    {
+        var path = Path.Combine(_sys, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text + "\n");
+    }
+
+    /// <summary>Lays out /sys/devices/system/cpu the way the kernel does.</summary>
+    private void Cpus(params (int Id, int Core, int? Capacity)[] cpus)
+    {
+        Write("devices/system/cpu/online", $"0-{cpus.Length - 1}");
+        foreach (var (id, core, capacity) in cpus)
+        {
+            Write($"devices/system/cpu/cpu{id}/topology/physical_package_id", "0");
+            Write($"devices/system/cpu/cpu{id}/topology/core_id", core.ToString());
+            if (capacity is { } c) Write($"devices/system/cpu/cpu{id}/cpu_capacity", c.ToString());
+        }
+    }
+
+    [Fact]
+    public void CpuListsExpandRanges()
+    {
+        Assert.Equal([0, 1, 2, 3, 8, 10, 11], Machine.ParseCpuList("0-3,8,10-11\n").Order());
+        Assert.Empty(Machine.ParseCpuList(null));
+        Assert.Empty(Machine.ParseCpuList("garbage"));
+    }
+
+    [Fact]
+    public void ThreadsOfOneCoreCountOnce()
+    {
+        Cpus((0, 0, null), (1, 0, null), (2, 1, null), (3, 1, null), (4, 2, null), (5, 2, null), (6, 3, null), (7, 3, null));
+        var cpus = new Machine(_sys).LogicalCpus();
+        Assert.Equal(8, cpus.Count);
+        Assert.Equal((4, 0), Machine.CountCores(cpus, new HashSet<int>()));
+    }
+
+    /// <summary>An i5-1235U: two hyperthreaded performance cores and eight efficiency cores.</summary>
+    [Fact]
+    public void IntelHybridEfficiencyCoresComeFromCpuAtom()
+    {
+        Cpus((0, 0, null), (1, 0, null), (2, 4, null), (3, 4, null),
+            (4, 8, null), (5, 9, null), (6, 10, null), (7, 11, null), (8, 12, null), (9, 13, null), (10, 14, null), (11, 15, null));
+        Write("devices/cpu_atom/cpus", "4-11");
+        var profile = new Machine(_sys).Profile(new Dictionary<string, ulong> { ["MemTotal"] = 8UL << 30 }, 256UL << 30, wsl: false);
+        Assert.Equal(2, profile.PerformanceCores);
+        Assert.Equal(8, profile.EfficiencyCores);
+        Assert.Equal(6, profile.EffectiveCores);
+    }
+
+    [Fact]
+    public void ArmLittleCoresHaveALowerCapacity()
+    {
+        Cpus((0, 0, 446), (1, 1, 446), (2, 2, 446), (3, 3, 446), (4, 0, 1024), (5, 1, 1024), (6, 2, 1024), (7, 3, 1024));
+        // big.LITTLE reuses core ids per cluster, so give each cluster its own package.
+        for (var id = 4; id < 8; id++) Write($"devices/system/cpu/cpu{id}/topology/physical_package_id", "1");
+        Assert.Equal((4, 4), Machine.CountCores(new Machine(_sys).LogicalCpus(), new HashSet<int>()));
+    }
+
+    [Fact]
+    public void ABatteryCountsOnlyWhileDischarging()
+    {
+        Assert.True(Machine.IsDischarging([("Mains", "Unknown"), ("Battery\n", "Discharging\n")]));
+        Assert.False(Machine.IsDischarging([("Battery", "Charging")]));
+        Assert.False(Machine.IsDischarging([]));
+    }
+
+    [Fact]
+    public void AProfileReadsEveryFact()
+    {
+        Cpus((0, 0, null), (1, 1, null), (2, 2, null), (3, 3, null));
+        Write("class/power_supply/BAT0/type", "Battery");
+        Write("class/power_supply/BAT0/status", "Discharging");
+        Write("devices/virtual/dmi/id/product_name", "XPS 13 9310");
+        var meminfo = Procfs.ParseMemInfo("MemTotal: 16777216 kB\nSUnreclaim: 524288 kB\nKernelStack: 32768 kB\nPageTables: 491520 kB\n");
+
+        var profile = new Machine(_sys).Profile(meminfo, 500UL << 30, wsl: false);
+
+        Assert.Equal(16, profile.RamGB);
+        Assert.Equal(1, profile.ReservedGB);
+        Assert.Equal(4, profile.PerformanceCores);
+        Assert.Equal(500, profile.DiskGB);
+        Assert.True(profile.OnBattery);
+        Assert.Equal("XPS 13 9310", profile.Model);
+    }
+
+    [Fact]
+    public void WslIsNamedAndNeverOnBattery()
+    {
+        Cpus((0, 0, null), (1, 1, null));
+        Write("class/power_supply/BAT0/type", "Battery");
+        Write("class/power_supply/BAT0/status", "Discharging");
+        var profile = new Machine(_sys).Profile(new Dictionary<string, ulong> { ["MemTotal"] = 8UL << 30 }, 1024UL << 30, wsl: true);
+        Assert.Equal("WSL", profile.Model);
+        Assert.False(profile.OnBattery);
+    }
+
+    [Fact]
+    public void WithoutTopologyEveryLogicalCpuIsACore()
+    {
+        Assert.Equal(Environment.ProcessorCount, new Machine(_sys).LogicalCpus().Count);
+    }
+
+    [Theory]
+    [InlineData("light", TuningMode.Light)]
+    [InlineData("BALANCED", TuningMode.Balanced)]
+    [InlineData("max", TuningMode.Max)]
+    [InlineData("turbo", null)]
+    [InlineData(null, null)]
+    public void ModesAreReadFromTheCommandLine(string? text, TuningMode? mode) => Assert.Equal(mode, Commands.ParseMode(text));
+
+    [Fact]
+    public async Task AnUnknownModeIsRefused()
+    {
+        Assert.Equal(2, await new Commands(new Version(1, 0)).RunAsync(["tune", "--mode", "turbo"]));
+        Assert.Equal(2, await new Commands(new Version(1, 0)).RunAsync(["tune", "--mode"]));
+        Assert.Equal(2, await new Commands(new Version(1, 0)).RunAsync(["tune", "--fast"]));
+    }
+
+    [Fact]
+    public void TheReportShowsWhatTheEngineComputes()
+    {
+        Screen.Color = false;
+        var machine = new MachineProfile(16, 3.6, 4, 0, 466, true, false, "ThinkPad X1");
+        var report = Commands.TuneReport(machine, TuningMode.Balanced, wsl: false);
+        var values = Tuner.Derive(machine, TuningMode.Balanced);
+
+        Assert.Contains("ThinkPad X1 · x86 · 4 cores", report);
+        Assert.Contains("16 GB memory, 3.6 GB held by the kernel, 12.4 GB usable · 466 GB disk · on battery", report);
+        Assert.Contains("try ballast tune --mode light or max", report);
+        foreach (var value in values.Values)
+        {
+            Assert.Contains($"{value.Label}", report);
+            Assert.Contains($" {value.Display}", report);
+            Assert.Contains(value.Why, report);
+        }
+        Assert.Contains($"{"Flag an app at",-32} {"4.3 GB",-11} 35% of your usable 12.4 GB", report);
+        Assert.DoesNotContain("WSL:", report);
+        Assert.Contains("WSL: memory is this WSL machine's limit", Commands.TuneReport(machine, TuningMode.Max, wsl: true));
+    }
+}

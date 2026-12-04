@@ -13,6 +13,9 @@
     <ProjectReference Include="../../src/Ballast.Core/Ballast.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../../../shared/tuning/machines.json" Link="machines.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Ballast.Core" />
   </ItemGroup>

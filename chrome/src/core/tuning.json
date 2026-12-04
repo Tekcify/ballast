@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "about": "How Ballast fits its limits to each machine. Read by every Ballast app; machines.json holds the expected results. Values round to the step given as floor(value / step + 0.5 + 1e-9) * step, so exact midpoints round up the same way in every language.",
+  "modes": ["light", "balanced", "max"],
+  "settings": {
+    "appFlagGB": {
+      "label": "Flag an app at",
+      "kind": "share", "basis": "usableGB", "unit": "GB", "step": 0.1,
+      "factor": { "light": 0.50, "balanced": 0.35, "max": 0.25 },
+      "min": 1.5, "max": 64
+    },
+    "adviceFloorMB": {
+      "label": "Ignore apps under",
+      "kind": "share", "basis": "usableMB", "unit": "MB", "step": 1,
+      "factor": { "light": 0.04, "balanced": 0.04, "max": 0.04 },
+      "min": 256, "max": 2048
+    },
+    "pressureFloorGB": {
+      "label": "Under pressure, count apps from",
+      "kind": "share", "basis": "usableGB", "unit": "GB", "step": 0.1,
+      "factor": { "light": 0.08, "balanced": 0.08, "max": 0.08 },
+      "min": 0.5, "max": 4
+    },
+    "swapWarningGB": {
+      "label": "Swap warning at",
+      "kind": "share", "basis": "ramGB", "unit": "GB", "step": 0.1,
+      "factor": { "light": 0.25, "balanced": 0.15, "max": 0.10 },
+      "min": 2, "max": 16
+    },
+    "leakMBPerMinute": {
+      "label": "Call it a leak at",
+      "kind": "share", "basis": "usableGB", "unit": "MB/min", "step": 1,
+      "factor": { "light": 12, "balanced": 8, "max": 5 },
+      "min": 30, "max": 300
+    },
+    "loadLimit": {
+      "label": "Load limit",
+      "kind": "share", "basis": "effectiveCores", "unit": "", "step": 1,
+      "factor": { "light": 3, "balanced": 2, "max": 1.5 },
+      "min": 2, "max": 256
+    },
+    "lowDiskGB": {
+      "label": "Low disk warning at",
+      "kind": "share", "basis": "diskGB", "unit": "GB", "step": 1,
+      "factor": { "light": 0.05, "balanced": 0.08, "max": 0.12 },
+      "min": 10, "max": 50
+    },
+    "heavyJobs": {
+      "label": "Heavy jobs at once",
+      "kind": "heavyJobs", "unit": "", "gbPerJob": 12, "coresPerJob": 4,
+      "add": { "light": 1, "balanced": 0, "max": -1 },
+      "min": 1, "max": 4
+    },
+    "scanJobs": {
+      "label": "Parallel scan jobs",
+      "kind": "scanJobs", "unit": "", "coresPerJob": 2, "batteryAdd": -1,
+      "add": { "light": -1, "balanced": 0, "max": 1 },
+      "min": 1, "max": 6
+    },
+    "refreshSeconds": {
+      "label": "Check every",
+      "kind": "refresh", "unit": "s",
+      "seconds": { "light": 10, "balanced": 5, "max": 5 },
+      "fast": { "mode": "max", "seconds": 3, "minCores": 8 }
+    },
+    "idleMinutes": { "label": "Idle after", "kind": "fixed", "unit": "min", "value": { "light": 30, "balanced": 20, "max": 10 } },
+    "cooldownMinutes": { "label": "Repeat alerts after", "kind": "fixed", "unit": "min", "value": { "light": 40, "balanced": 20, "max": 10 } },
+    "headsUpConfirmSeconds": { "label": "Heads-up waits", "kind": "fixed", "unit": "s", "value": { "light": 15, "balanced": 10, "max": 5 } },
+    "dormantDays": { "label": "Untouched rebuildables after", "kind": "fixed", "unit": "days", "value": { "light": 45, "balanced": 30, "max": 14 } },
+    "activeProjectDays": { "label": "Active project window", "kind": "fixed", "unit": "days", "value": { "light": 14, "balanced": 10, "max": 7 } },
+    "autoScanHours": { "label": "Auto scan every", "kind": "fixed", "unit": "h", "value": { "light": 48, "balanced": 24, "max": 12 } },
+    "autoScanOnBattery": { "label": "Auto scan on battery", "kind": "flag", "value": { "light": false, "balanced": true, "max": true } }
+  },
+  "chrome": {
+    "about": "Ballast for Chrome works per Chrome process and only knows installed memory, so it has its own smaller set. Balanced on 16 GB gives the extension's original defaults.",
+    "settings": {
+      "heavyMB": {
+        "label": "Call a process heavy at", "kind": "share", "basis": "ramMB", "unit": "MB", "step": 50,
+        "factor": { "light": 0.075, "balanced": 0.05, "max": 0.035 },
+        "min": 400, "max": 4000
+      },
+      "floorMB": {
+        "label": "Ignore processes under", "kind": "share", "basis": "ramMB", "unit": "MB", "step": 50,
+        "factor": { "light": 0.0125, "balanced": 0.0125, "max": 0.0125 },
+        "min": 150, "max": 1000
+      },
+      "pressureMB": {
+        "label": "Under pressure, count processes from", "kind": "share", "basis": "ramMB", "unit": "MB", "step": 50,
+        "factor": { "light": 0.018, "balanced": 0.018, "max": 0.018 },
+        "min": 200, "max": 2000
+      },
+      "growthMBPerMinute": {
+        "label": "Call it a leak at", "kind": "share", "basis": "ramGB", "unit": "MB/min", "step": 5,
+        "factor": { "light": 3, "balanced": 2, "max": 1.25 },
+        "min": 15, "max": 120
+      },
+      "idleMinutes": { "label": "Idle after", "kind": "fixed", "unit": "min", "value": { "light": 30, "balanced": 20, "max": 10 } }
+    }
+  }
+}

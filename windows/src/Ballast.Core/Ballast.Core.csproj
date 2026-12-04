@@ -7,4 +7,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Ballast.Core.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The rule sheet every Ballast app shares. Bundled straight from shared/, never copied. -->
+    <EmbeddedResource Include="../../../shared/tuning/tuning.json" LogicalName="Ballast.Core.tuning.json" Link="Tuning/tuning.json" />
+  </ItemGroup>
 </Project>

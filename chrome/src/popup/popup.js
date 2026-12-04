@@ -11,6 +11,7 @@ import { bytes, duration, percent, plural, rate } from '../core/fmt.js';
 import { GrowthTracker } from '../core/growth.js';
 import { categoryOf, discardableTabs, typeName } from '../core/model.js';
 import { Pressure, pressureClass, pressureLabel } from '../core/pressure.js';
+import { derive, loadSpec } from '../core/tuning.js';
 import {
   GRACE_MS, buildSnapshot, closeTabs, discardTabs, endProcess, faviconUrl, focusTab, freeUp,
   hasProcessesApi, measure, readMemory, readPrefs, readTabs, reclaimed, savePrefs,
@@ -909,9 +910,34 @@ function fillSettings() {
   $('pref-headsup').setAttribute('aria-checked', String(p.headsUp));
   renderBadgeChoice();
   renderIgnored();
+  renderFitted();
   setText($('settings-note'), state.live
     ? 'This Chrome exposes chrome.processes, so Ballast reads every process directly.'
     : 'chrome.processes only exists on Chrome Dev and Canary, so on this channel Ballast works tab by tab and cannot measure each tab.');
+}
+
+async function renderFitted() {
+  const list = $('fitted');
+  const note = $('fitted-note');
+  const capacity = state.memory?.capacity;
+  if (!capacity) {
+    list.replaceChildren();
+    setText(note, 'Chrome did not report this computer\'s memory, so there is nothing to fit yet.');
+    return;
+  }
+  let values;
+  try {
+    values = derive(await loadSpec(), capacity);
+  } catch {
+    list.replaceChildren();
+    setText(note, 'The tuning sheet could not be read.');
+    return;
+  }
+  list.replaceChildren(...Object.values(values).map(({ label, why, display }) =>
+    el('div', { class: 'setting' },
+      el('span', { class: 'setting-label' }, label, el('small', { class: 'caption secondary', text: why })),
+      el('span', { class: 'number', text: display }))));
+  setText(note, `Balanced for ${bytes(capacity)} of memory. A preview: your settings above stay in charge until tuning is switched on.`);
 }
 
 function renderBadgeChoice() {

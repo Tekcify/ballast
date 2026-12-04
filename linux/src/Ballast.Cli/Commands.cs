@@ -57,6 +57,9 @@ public sealed class Commands(Version version)
                 return Only("--deep") ? Scan(flags.Contains("--deep")) : 2;
             case "clean":
                 return Only("--deep", "--rebuilds", "--trash", "--dry-run", "--yes") ? Clean(flags) : 2;
+            case "tune":
+                if (!Only("--mode")) return 2;
+                return Tune(words.FirstOrDefault() ?? (flags.Contains("--mode") ? null : "balanced"));
             case "update":
                 return Only("--check") ? await Updates.RunAsync(version, flags.Contains("--check")) : 2;
             case "version" or "--version" or "-v":
@@ -84,6 +87,7 @@ public sealed class Commands(Version version)
               --deep                 include node_modules
               --dry-run              show the list and stop
               --yes                  don't ask
+          ballast tune [--mode M]    the limits Ballast fits to this machine (M: light, balanced, max)
           ballast update [--check]   get the latest version
           ballast version
         """);
@@ -130,6 +134,61 @@ public sealed class Commands(Version version)
             Console.WriteLine(Screen.Dim("To hand its memory back to Windows, run wsl --shutdown in PowerShell."));
         }
         return 0;
+    }
+
+    public static TuningMode? ParseMode(string? text) => text?.ToLowerInvariant() switch
+    {
+        "light" => TuningMode.Light,
+        "balanced" => TuningMode.Balanced,
+        "max" => TuningMode.Max,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Shows the machine as Ballast reads it and every limit tuning would set.
+    /// Read only for now: the commands above still use their built-in limits.
+    /// </summary>
+    private int Tune(string? modeText)
+    {
+        if (ParseMode(modeText) is not { } mode)
+        {
+            Console.Error.WriteLine("ballast tune: --mode takes light, balanced or max.");
+            return 2;
+        }
+        var wsl = InWsl;
+        var machine = new Machine().Profile(_proc.MemInfo(), Disk()?.TotalBytes ?? 0, wsl);
+        Console.Write(TuneReport(machine, mode, wsl));
+        return 0;
+    }
+
+    public static string TuneReport(MachineProfile machine, TuningMode mode, bool wsl)
+    {
+        var text = new StringBuilder();
+        var cores = machine.EfficiencyCores > 0
+            ? $"{machine.PerformanceCores} performance + {machine.EfficiencyCores} efficiency cores"
+            : $"{machine.PerformanceCores} cores";
+        string Gb(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " GB";
+        text.AppendLine($"{Screen.Bold("Machine")}  {Screen.Printable(machine.Model)} · {(machine.IsArm ? "Arm" : "x86")} · {cores}");
+        text.AppendLine($"         {Gb(machine.RamGB)} memory, {Gb(machine.ReservedGB)} held by the kernel, {Gb(machine.UsableGB)} usable · "
+            + $"{Gb(machine.DiskGB)} disk{(machine.OnBattery ? " · on battery" : "")}");
+        var others = string.Join(" or ", Enum.GetValues<TuningMode>().Where(m => m != mode).Select(m => TuningSpec.ModeKey(m)));
+        text.AppendLine($"{Screen.Bold("Mode")}     {TuningSpec.ModeKey(mode)}  {Screen.Dim($"(try ballast tune --mode {others})")}");
+        text.AppendLine();
+        text.AppendLine(Screen.Dim($"{"SETTING",-32} {"VALUE",-11} WHY"));
+        var values = Tuner.Derive(machine, mode);
+        foreach (var key in TuningSpec.Default.Settings.Keys)
+        {
+            var value = values[key];
+            text.AppendLine($"{Screen.Clip(value.Label, 32)} {value.Display,-11} {Screen.Dim(value.Why)}");
+        }
+        text.AppendLine();
+        text.AppendLine(Screen.Dim("Preview only: Ballast still uses its built-in limits. This is what it will use once tuning is switched on."));
+        if (wsl)
+        {
+            text.AppendLine(Screen.Dim("WSL: memory is this WSL machine's limit, and disk is the size of the Linux virtual disk,"));
+            text.AppendLine(Screen.Dim("not free space on Windows."));
+        }
+        return text.ToString();
     }
 
     private DiskSample? Disk()
