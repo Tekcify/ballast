@@ -31,7 +31,7 @@ struct ProcessNamerTests {
     }
 
     @Test func theBundledSheetIsTheSharedOne() throws {
-        let shared = try String(contentsOf: root.appendingPathComponent("shared/naming/process-names.json"), encoding: .utf8)
+        let shared = try String(contentsOf: Self.root.appendingPathComponent("shared/naming/process-names.json"), encoding: .utf8)
         #expect(ProcessNamesSheet.json + "\n" == shared, "run scripts/sync-shared.sh")
         #expect(NamingSpec.standard != nil)
     }
