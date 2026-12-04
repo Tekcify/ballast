@@ -62,6 +62,8 @@ curl -fsSL https://cdn.tekcify.com/ballast/install.sh | sh
 | `ballast quit <app>` | Asks an app to quit; `--force` ends what ignores it |
 | `ballast scan` | Lists caches and build output without deleting anything |
 | `ballast clean` | Shows the safe items, asks, then clears them. `--rebuilds`, `--trash` and `--deep` widen it |
+| `ballast tune` | Shows the limits Ballast fits to this machine, in Light, Balanced or Max mode |
+| `ballast gate -- <command>` | Runs a heavy job once the machine has room (see below) |
 | `ballast update` | Gets the latest version |
 
 It needs a glibc based distribution such as Ubuntu, Debian or Fedora. In WSL the memory numbers cover your Linux environment, and Ballast never cleans anything outside your Linux home folder.
@@ -129,6 +131,30 @@ On top of that:
 - A project with a running dev server keeps its cache. Ballast checks again right before deleting.
 - Anything written to in the last 10 minutes is never picked for you.
 - Every deletion is logged, so you can see exactly what went.
+
+## Run heavy jobs one at a time
+
+Type checks, test runs, builds and headless browsers each load the whole machine. When several terminals or AI coding agents start them at once, the machine can freeze. `ballast gate` holds a heavy job back until there is room, then runs it unchanged:
+
+```sh
+ballast gate -- npm test
+ballast gate status        # what is running, what is waiting, and why
+```
+
+It waits while too many heavy jobs are running, while the load is above this machine's limit, or while free memory is low. The limits come from `ballast tune`, so an 8 GB laptop runs one job at a time and a 64 GB workstation runs three. Heavy jobs started without the gate still count. The job's output and exit code pass straight through.
+
+For Claude Code, add a hook to `~/.claude/settings.json`. Heavy Bash commands then wait their turn and run exactly as written, so your permission rules still apply:
+
+```json
+"hooks": { "PreToolUse": [ { "matcher": "Bash",
+  "hooks": [ { "type": "command", "command": "ballast gate hook", "timeout": 600 } ] } ] }
+```
+
+On a Mac the tool is inside the app. Link it onto your PATH once:
+
+```sh
+ln -sf /Applications/Ballast.app/Contents/Helpers/ballast /usr/local/bin/ballast
+```
 
 ## Check it without the UI
 

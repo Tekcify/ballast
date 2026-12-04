@@ -1,0 +1,16 @@
+{
+  "about": "Commands that load the whole machine: type checks, test runs, builds, headless browsers and container builds. ballast gate counts any running process whose command line contains one of these as a heavy job, even if it was started without the gate. A pattern matches as a whole word. Excludes are editor helpers and idle daemons that would otherwise look like jobs forever.",
+  "version": 1,
+  "patterns": [
+    "tsc --noEmit", "tsc -b", "tsc --build", "vue-tsc",
+    "vitest", "jest", "pytest", "playwright", "puppeteer", "--headless",
+    "next build", "vite build", "webpack", "turbo run", "nx run", "eslint",
+    "cargo build", "cargo test", "swift build", "swift test", "xcodebuild",
+    "gradle", "mvn", "dotnet build", "dotnet test", "go build", "go test", "bazel",
+    "Blender --background", "docker compose up", "docker compose build", "docker-compose up", "docker-compose build", "docker build"
+  ],
+  "excludes": [
+    "Code Helper", ".vscode/extensions", ".cursor/extensions", "eslintServer", "copilot", "@playwright/mcp",
+    "GradleDaemon", "VBCSCompiler", "MSBuild.dll /nodemode", "ballast gate"
+  ]
+}

@@ -396,3 +396,187 @@ public sealed class MachineTests : IDisposable
         Assert.Contains("WSL: memory is this WSL machine's limit", Commands.TuneReport(machine, TuningMode.Max, wsl: true));
     }
 }
+
+public sealed class GateCommandTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "ballast-gate-" + Guid.NewGuid());
+    private static readonly GateLimits One = new(1, 8, 20);
+
+    private sealed class Probe(GateReading reading) : IGateProbe
+    {
+        public GateReading Read() => reading;
+        public MachineProfile Machine() => new(16, 3.6, 4, 0, 466, false, false);
+    }
+
+    private static readonly Probe Quiet = new(new GateReading(1, 70, []));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
+    }
+
+    private Gate Make(IGateProbe? probe = null, TextWriter? log = null) =>
+        new(probe ?? Quiet, new GateStore(_folder), One, log ?? TextWriter.Null) { Poll = TimeSpan.FromMilliseconds(50) };
+
+    [Fact]
+    public async Task TheJobRunsAndItsExitCodeComesBack()
+    {
+        Assert.Equal(3, await Make().RunAsync(["/bin/sh", "-c", "exit 3"], timeout: null));
+        Assert.Empty(new GateStore(_folder).Holders());
+    }
+
+    [Fact]
+    public async Task AJobThatCannotStartSaysSo()
+    {
+        var log = new StringWriter();
+        Assert.Equal(127, await Make(log: log).RunAsync(["/no/such/program"], timeout: null));
+        Assert.Contains("cannot run /no/such/program", log.ToString());
+    }
+
+    [Fact]
+    public async Task AJobSeesThatItIsGated()
+    {
+        var output = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
+        try
+        {
+            await Make().RunAsync(["/bin/sh", "-c", $"echo \"${Gate.HeldVariable}\" > {output}"], timeout: null);
+            Assert.Equal("1", File.ReadAllText(output).Trim());
+        }
+        finally
+        {
+            File.Delete(output);
+        }
+    }
+
+    [Fact]
+    public async Task ABusyMachineHoldsTheJobUntilTheTimeout()
+    {
+        var busy = new Probe(new GateReading(1, 70, [new GateProcess(10, 1, "npx vitest run")]));
+        var log = new StringWriter();
+        var marker = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
+        Assert.Equal(75, await Make(busy, log).RunAsync(["/usr/bin/touch", marker], TimeSpan.FromMilliseconds(200)));
+        Assert.False(File.Exists(marker));
+        Assert.Contains("waiting, 1 heavy job is running (vitest)", log.ToString());
+        Assert.Contains("gave up waiting", log.ToString());
+    }
+
+    [Fact]
+    public async Task TheSecondJobWaitsForTheFirst()
+    {
+        var first = Make().RunAsync(["/bin/sleep", "1"], timeout: null);
+        await Task.Delay(300);
+        var log = new StringWriter();
+        var started = DateTime.UtcNow;
+        Assert.Equal(0, await Make(log: log).RunAsync(["/usr/bin/true"], timeout: null));
+        Assert.True(DateTime.UtcNow - started > TimeSpan.FromMilliseconds(400));
+        Assert.Contains("1 gated job", log.ToString());
+        Assert.Equal(0, await first);
+    }
+
+    [Fact]
+    public async Task TheHookLetsLightCommandsThroughAtOnce()
+    {
+        var output = new StringWriter();
+        var busy = new Probe(new GateReading(90, 5, []));
+        Assert.Equal(0, await Make(busy).HookAsync(new StringReader("""{"tool_name":"Bash","tool_input":{"command":"ls -la"}}"""), output, TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, await Make(busy).HookAsync(new StringReader("""{"tool_name":"Read","tool_input":{"file_path":"/x"}}"""), output, TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, await Make(busy).HookAsync(new StringReader("not json"), output, TimeSpan.FromSeconds(5)));
+        Assert.Equal("", output.ToString());
+    }
+
+    [Fact]
+    public async Task TheHookReservesASlotForTheJobItLetsThrough()
+    {
+        var output = new StringWriter();
+        await Make().HookAsync(new StringReader("""{"tool_name":"Bash","tool_input":{"command":"npx vitest run"}}"""), output, TimeSpan.FromSeconds(5));
+        Assert.Equal("", output.ToString());
+        Assert.Equal("vitest", new GateStore(_folder).Leases(DateTime.UtcNow).Single().Name);
+        Assert.False(Make().Check().CanRun);
+    }
+
+    [Fact]
+    public async Task TheHookTellsClaudeWhyItHeldAJob()
+    {
+        var output = new StringWriter();
+        var busy = new Probe(new GateReading(30, 70, []));
+        await Make(busy).HookAsync(new StringReader("""{"tool_name":"Bash","tool_input":{"command":"npx tsc --noEmit"}}"""), output, TimeSpan.FromMilliseconds(200));
+        using var reply = System.Text.Json.JsonDocument.Parse(output.ToString());
+        var hook = reply.RootElement.GetProperty("hookSpecificOutput");
+        Assert.Equal("PreToolUse", hook.GetProperty("hookEventName").GetString());
+        Assert.Equal("deny", hook.GetProperty("permissionDecision").GetString());
+        Assert.Contains("tsc --noEmit", hook.GetProperty("permissionDecisionReason").GetString());
+        Assert.Contains("load is 30", hook.GetProperty("permissionDecisionReason").GetString());
+    }
+
+    [Fact]
+    public void StatusShowsEveryJobAndTheVerdict()
+    {
+        Screen.Color = false;
+        var store = new GateStore(_folder);
+        using var slot = store.TryClaim(1, 100, "next build")!;
+        slot.Started(4242);
+        var busy = new Probe(new GateReading(3, 70, [new GateProcess(10, 1, "npx tsc --noEmit")]));
+        var status = Make(busy).Status("balanced mode");
+        Assert.Contains("1 heavy job at once · load 8 · 20% memory free  (balanced mode)", status);
+        Assert.Contains("next build", status);
+        Assert.Contains("4242", status);
+        Assert.Contains("tsc --noEmit", status);
+        Assert.Contains("outside the gate", status);
+        Assert.Contains("A heavy job would wait: 2 heavy jobs are running", status);
+    }
+
+    [Theory]
+    [InlineData("90", 90)]
+    [InlineData("90s", 90)]
+    [InlineData("30m", 1800)]
+    [InlineData("2h", 7200)]
+    [InlineData("1.5m", 90)]
+    public void DurationsAreRead(string text, double seconds) => Assert.Equal(TimeSpan.FromSeconds(seconds), Gate.ParseDuration(text));
+
+    [Theory]
+    [InlineData("soon")]
+    [InlineData("-5")]
+    [InlineData("3d")]
+    [InlineData("")]
+    public void BadDurationsAreRefused(string text) => Assert.Null(Gate.ParseDuration(text));
+
+    [Theory]
+    [InlineData("--mode", "turbo")]
+    [InlineData("--jobs", "0")]
+    [InlineData("--free", "120")]
+    [InlineData("--timeout", "soon")]
+    [InlineData("--sideways", "x")]
+    public async Task BadOptionsAreRefused(string option, string value) =>
+        Assert.Equal(2, await GateCommand.RunAsync([option, value, "--", "true"], Quiet, TextReader.Null, TextWriter.Null, TextWriter.Null));
+
+    [Fact]
+    public void LinuxReadingsAreParsed()
+    {
+        Assert.Equal(3.42, LinuxGateProbe.ParseLoad("3.42 2.10 1.05 2/812 4242\n"));
+        Assert.Equal(25, LinuxGateProbe.FreePercent(new Dictionary<string, ulong> { ["MemTotal"] = 16, ["MemAvailable"] = 4 }));
+    }
+
+    [Fact]
+    public void MacReadingsAreParsed()
+    {
+        var processes = MacGateProbe.ParsePs("  101     1 /usr/sbin/syslogd\n 2200   900 node /app/node_modules/.bin/vitest run --reporter dot\n\n");
+        Assert.Equal([new GateProcess(101, 1, "/usr/sbin/syslogd"), new GateProcess(2200, 900, "node /app/node_modules/.bin/vitest run --reporter dot")], processes);
+        const string vmStat = "Mach Virtual Memory Statistics: (page size of 4096 bytes)\nPages free:  1000.\nPages wired down:  262144.\n";
+        Assert.Equal(1_073_741_824, MacGateProbe.WiredBytes(vmStat));
+    }
+
+    [Fact]
+    public void OnAMacTheRealReadingsMakeSense()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var probe = new MacGateProbe();
+        var reading = probe.Read();
+        Assert.InRange(reading.MemoryFreePercent, 1, 100);
+        Assert.True(reading.Load1 >= 0);
+        Assert.Contains(reading.Processes, p => p.Pid == Environment.ProcessId);
+        var machine = probe.Machine();
+        Assert.True(machine.RamGB >= 4);
+        Assert.InRange(machine.ReservedGB, 0.1, machine.RamGB);
+        Assert.True(machine.PerformanceCores >= 1);
+    }
+}

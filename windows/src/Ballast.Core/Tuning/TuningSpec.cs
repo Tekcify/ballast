@@ -19,11 +19,9 @@ public sealed class TuningSpec
         "usableGB", "usableMB", "ramGB", "diskGB", "effectiveCores",
     };
 
-    public int Version { get; init; }
-    public List<string> Modes { get; init; } = [];
-    public Dictionary<string, TuningRule> Settings { get; init; } = [];
-
-    private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
+    public int Version { get; set; }
+    public List<string> Modes { get; set; } = [];
+    public Dictionary<string, TuningRule> Settings { get; set; } = [];
 
     private static readonly Lazy<TuningSpec> Bundled = new(() =>
     {
@@ -39,7 +37,7 @@ public sealed class TuningSpec
 
     public static TuningSpec Parse(string json)
     {
-        var spec = JsonSerializer.Deserialize<TuningSpec>(json, Options)
+        var spec = JsonSerializer.Deserialize(json, CoreJson.Default.TuningSpec)
             ?? throw new InvalidDataException("tuning spec is empty");
         spec.Validate();
         return spec;
@@ -97,27 +95,27 @@ public sealed class TuningSpec
 
 public sealed class TuningRule
 {
-    public string Kind { get; init; } = "";
-    public string Label { get; init; } = "";
-    public string? Basis { get; init; }
-    public string Unit { get; init; } = "";
-    public double? Step { get; init; }
-    public Dictionary<string, double>? Factor { get; init; }
-    public double Min { get; init; }
-    public double Max { get; init; } = double.MaxValue;
-    public double GbPerJob { get; init; } = 1;
-    public double CoresPerJob { get; init; } = 1;
-    public Dictionary<string, double>? Add { get; init; }
-    public double BatteryAdd { get; init; }
-    public Dictionary<string, double>? Seconds { get; init; }
-    public FastRefresh? Fast { get; init; }
-    public Dictionary<string, JsonElement>? Value { get; init; }
+    public string Kind { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string? Basis { get; set; }
+    public string Unit { get; set; } = "";
+    public double? Step { get; set; }
+    public Dictionary<string, double>? Factor { get; set; }
+    public double Min { get; set; }
+    public double Max { get; set; } = double.MaxValue;
+    public double GbPerJob { get; set; } = 1;
+    public double CoresPerJob { get; set; } = 1;
+    public Dictionary<string, double>? Add { get; set; }
+    public double BatteryAdd { get; set; }
+    public Dictionary<string, double>? Seconds { get; set; }
+    public FastRefresh? Fast { get; set; }
+    public Dictionary<string, JsonElement>? Value { get; set; }
 }
 
 public sealed class FastRefresh
 {
-    public string Mode { get; init; } = "";
-    public double Seconds { get; init; }
+    public string Mode { get; set; } = "";
+    public double Seconds { get; set; }
     [JsonPropertyName("minCores")]
-    public double MinCores { get; init; }
+    public double MinCores { get; set; }
 }

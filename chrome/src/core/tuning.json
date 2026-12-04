@@ -51,6 +51,11 @@
       "add": { "light": 1, "balanced": 0, "max": -1 },
       "min": 1, "max": 4
     },
+    "gateMemoryFreePercent": {
+      "label": "Hold jobs below free memory",
+      "kind": "fixed", "unit": "%",
+      "value": { "light": 15, "balanced": 20, "max": 25 }
+    },
     "scanJobs": {
       "label": "Parallel scan jobs",
       "kind": "scanJobs", "unit": "", "coresPerJob": 2, "batteryAdd": -1,

@@ -12,6 +12,17 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp .build/release/Ballast "$APP/Contents/MacOS/Ballast"
+
+# ballast gate, the command-line tool, compiled ahead of time from linux/src/Ballast.Cli.
+# Building it needs the .NET 10 SDK; without it the app is built without the tool.
+if command -v dotnet >/dev/null; then
+  case "$(uname -m)" in arm64) RID=osx-arm64 ;; *) RID=osx-x64 ;; esac
+  dotnet publish ../linux/src/Ballast.Cli -c Release -r "$RID" -p:BallastMac=true -o build/cli >/dev/null
+  mkdir -p "$APP/Contents/Helpers"
+  cp build/cli/ballast "$APP/Contents/Helpers/ballast"
+else
+  echo "note: .NET SDK not found, so the ballast command-line tool is not bundled"
+fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 [ -f Resources/Ballast.icns ] && cp Resources/Ballast.icns "$APP/Contents/Resources/"
 
@@ -31,10 +42,13 @@ if [ -z "$IDENTITY" ]; then
     | grep "Developer ID Application" | head -1 | sed -E 's/.*"(.*)"/\1/' || true)
 fi
 
+HELPER="$APP/Contents/Helpers/ballast"
 if [ -n "$IDENTITY" ]; then
+  [ -f "$HELPER" ] && codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$HELPER" >/dev/null
   codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$APP" >/dev/null
   echo "signed as: $IDENTITY"
 else
+  [ -f "$HELPER" ] && codesign --force --sign - "$HELPER" >/dev/null
   codesign --force --sign - "$APP" >/dev/null
   echo "signed ad-hoc (notifications will use the scripting fallback)"
 fi

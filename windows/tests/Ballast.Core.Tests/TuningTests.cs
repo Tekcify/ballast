@@ -99,11 +99,14 @@ public class TuningTests
     {
         var intel = Tuner.Derive(Profile(Machine("mbp-2019-intel-16")), TuningMode.Balanced);
         Assert.All(intel.Values, v => Assert.False(string.IsNullOrWhiteSpace(v.Label)));
+        // ballast tune prints labels in a 32-character column.
+        Assert.All(intel.Values, v => Assert.True(v.Label.Length <= 32, v.Label));
         Assert.Equal("Flag an app at", intel["appFlagGB"].Label);
         Assert.Equal("4.3 GB", intel["appFlagGB"].Display);
         Assert.Equal("8", intel["loadLimit"].Display);
         Assert.Equal("99 MB/min", intel["leakMBPerMinute"].Display);
         Assert.Equal("yes", intel["autoScanOnBattery"].Display);
+        Assert.Equal("20%", intel["gateMemoryFreePercent"].Display);
         Assert.Equal("no", Tuner.Derive(Profile(Machine("mbp-2019-intel-16")), TuningMode.Light)["autoScanOnBattery"].Display);
     }
 

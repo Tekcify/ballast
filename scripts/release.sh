@@ -73,6 +73,16 @@ else
   echo "warning: Aspekta not found, the app will fall back to the system font"
 fi
 
+# ballast gate: one universal command-line tool, compiled ahead of time for both chips.
+for RID in osx-arm64 osx-x64; do
+  dotnet publish linux/src/Ballast.Cli -c Release -r "$RID" -p:BallastMac=true -o "$WORK/cli-$RID" >/dev/null
+done
+mkdir -p "$APP/Contents/Helpers"
+lipo -create "$WORK/cli-osx-arm64/ballast" "$WORK/cli-osx-x64/ballast" -output "$APP/Contents/Helpers/ballast"
+lipo -info "$APP/Contents/Helpers/ballast"
+"$APP/Contents/Helpers/ballast" gate --help >/dev/null || { echo "bundled ballast does not run"; exit 1; }
+codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP/Contents/Helpers/ballast"
+
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
 codesign --verify --strict --deep "$APP"
 

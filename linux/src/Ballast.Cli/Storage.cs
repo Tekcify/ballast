@@ -180,7 +180,7 @@ public sealed class Storage(string home, Func<IReadOnlyList<LinuxProcess>> proce
                     ["path"] = item.Path,
                     ["bytes"] = item.SizeBytes.ToString(CultureInfo.InvariantCulture),
                     ["method"] = method,
-                }));
+                }, CliJson.Default.DictionaryStringString));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

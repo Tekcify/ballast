@@ -16,7 +16,8 @@ public sealed record TunedValue(string Key, double Value, string Unit, string Wh
         {
             if (IsFlag) return IsOn ? "yes" : "no";
             var number = Value.ToString("0.#", CultureInfo.InvariantCulture);
-            return Unit.Length == 0 ? number : $"{number} {Unit}";
+            if (Unit.Length == 0) return number;
+            return Unit.StartsWith('%') ? number + Unit : $"{number} {Unit}";
         }
     }
 }

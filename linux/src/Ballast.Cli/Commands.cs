@@ -33,6 +33,12 @@ public sealed class Commands(Version version)
     {
         Console.OutputEncoding = Encoding.UTF8;
         var command = args.Length == 0 ? "status" : args[0];
+        // gate passes everything after it to the job, so it reads its own options.
+        if (command == "gate")
+        {
+            IGateProbe probe = OperatingSystem.IsMacOS() ? new MacGateProbe() : new LinuxGateProbe(_proc);
+            return await GateCommand.RunAsync(args[1..], probe, Console.In, Console.Out, Console.Error);
+        }
         var rest = args.Skip(1).ToArray();
         var flags = rest.Where(a => a.StartsWith('-')).ToHashSet(StringComparer.Ordinal);
         var words = rest.Where(a => !a.StartsWith('-')).ToArray();
@@ -88,6 +94,7 @@ public sealed class Commands(Version version)
               --dry-run              show the list and stop
               --yes                  don't ask
           ballast tune [--mode M]    the limits Ballast fits to this machine (M: light, balanced, max)
+          ballast gate -- <command>  run a heavy job once the machine has room (ballast gate --help)
           ballast update [--check]   get the latest version
           ballast version
         """);

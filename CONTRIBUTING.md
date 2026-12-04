@@ -109,6 +109,18 @@ swift test                                          # heads-up timing, smart pic
 The Windows core has unit tests for its guard and advisor. A matching Swift test
 target for the Mac guard would be a very welcome contribution.
 
+## Shared rule sheets
+
+Some rules live once in `shared/` and every app reads them, so the apps cannot drift apart:
+
+| File | What it decides |
+| --- | --- |
+| `shared/tuning/tuning.json` | The limits fitted to each machine, in Light, Balanced and Max mode |
+| `shared/naming/process-names.json` | How node, python and other runtimes are named by what they run |
+| `shared/gate/heavy-commands.json` | Which commands `ballast gate` counts as heavy jobs |
+
+Each sheet has sample inputs and expected results beside it (`machines.json`, `samples.json`), and every app's tests run them. The .NET apps bundle the files straight from `shared/`. The Mac app and Ballast for Chrome carry copies, so after editing a sheet run `scripts/sync-shared.sh`. The tests fail while a copy is out of date.
+
 ## Adding a cleanup target
 
 Targets live in `macos/Sources/Ballast/Storage/CleanupTarget.swift` on the Mac and

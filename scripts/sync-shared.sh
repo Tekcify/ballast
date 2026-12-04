@@ -20,3 +20,6 @@ fi
   echo '}'
 } > "$OUT"
 echo "wrote $OUT"
+
+cp shared/tuning/tuning.json chrome/src/core/tuning.json
+echo "wrote chrome/src/core/tuning.json"

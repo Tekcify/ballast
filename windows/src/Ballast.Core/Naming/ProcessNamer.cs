@@ -10,25 +10,23 @@ namespace Ballast.Core;
 /// </summary>
 public sealed class NamingSpec
 {
-    public List<string> Runtimes { get; init; } = [];
-    public List<string> Launchers { get; init; } = [];
-    public List<string> PackageRunners { get; init; } = [];
-    public List<string> PackageCommands { get; init; } = [];
-    public List<string> ScriptCommands { get; init; } = [];
-    public List<string> SubcommandRuntimes { get; init; } = [];
-    public List<string> SubcommandSkips { get; init; } = [];
-    public Dictionary<string, string> Aliases { get; init; } = [];
-    public List<string> ModuleFlags { get; init; } = [];
-    public List<string> JarFlags { get; init; } = [];
-    public List<string> ValueFlags { get; init; } = [];
-    public List<string> ScriptExtensions { get; init; } = [];
-    public List<string> GenericFiles { get; init; } = [];
-    public List<string> GenericFolders { get; init; } = [];
-    public List<NamingRule> Rules { get; init; } = [];
+    public List<string> Runtimes { get; set; } = [];
+    public List<string> Launchers { get; set; } = [];
+    public List<string> PackageRunners { get; set; } = [];
+    public List<string> PackageCommands { get; set; } = [];
+    public List<string> ScriptCommands { get; set; } = [];
+    public List<string> SubcommandRuntimes { get; set; } = [];
+    public List<string> SubcommandSkips { get; set; } = [];
+    public Dictionary<string, string> Aliases { get; set; } = [];
+    public List<string> ModuleFlags { get; set; } = [];
+    public List<string> JarFlags { get; set; } = [];
+    public List<string> ValueFlags { get; set; } = [];
+    public List<string> ScriptExtensions { get; set; } = [];
+    public List<string> GenericFiles { get; set; } = [];
+    public List<string> GenericFolders { get; set; } = [];
+    public List<NamingRule> Rules { get; set; } = [];
 
     internal const string ResourceName = "Ballast.Core.process-names.json";
-
-    private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
 
     private static readonly Lazy<NamingSpec> Bundled = new(() =>
     {
@@ -42,7 +40,7 @@ public sealed class NamingSpec
 
     public static NamingSpec Parse(string json)
     {
-        var spec = JsonSerializer.Deserialize<NamingSpec>(json, Options)
+        var spec = JsonSerializer.Deserialize(json, CoreJson.Default.NamingSpec)
             ?? throw new InvalidDataException("naming sheet is empty");
         foreach (var rule in spec.Rules)
         {
@@ -56,11 +54,11 @@ public sealed class NamingSpec
 
 public sealed class NamingRule
 {
-    public string Name { get; init; } = "";
-    public List<string> Executables { get; init; } = [];
+    public string Name { get; set; } = "";
+    public List<string> Executables { get; set; } = [];
     [JsonPropertyName("contains")]
-    public List<string> Contains { get; init; } = [];
-    public List<string> Names { get; init; } = [];
+    public List<string> Contains { get; set; } = [];
+    public List<string> Names { get; set; } = [];
 }
 
 /// <summary>
