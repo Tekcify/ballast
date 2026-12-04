@@ -17,7 +17,7 @@ struct AdvisorTests {
             id: bundle ?? name, name: name, bundleIdentifier: nil, bundlePath: bundle, projectPath: nil,
             pids: [pid_t(size + 100)], memoryBytes: size * gb, cpuPercent: 0, isApproximate: false,
             isSystemOwned: false, isRunningApp: running, isFrontmost: false, isHidden: false,
-            startedAt: now.addingTimeInterval(-3600)
+            startedAt: now.addingTimeInterval(-3600), startTimes: [pid_t(size + 100): 1_000]
         )
     }
 
@@ -38,7 +38,7 @@ struct AdvisorTests {
     @Test func bigAppsGetAQuitSuggestion() {
         let advice = Advisor.advise(input([group("Chrome", gb: 8, bundle: "/Applications/Chrome.app")]), prefs: prefs(), now: now)
         #expect(advice.count == 1)
-        #expect(advice[0].action == .quit(name: "Chrome", pids: [108]))
+        #expect(advice[0].action == .quit(name: "Chrome", processes: [ProcessRef(pid: 108, started: 1_000)]))
     }
 
     @Test func ignoredAppsAreNeverSuggested() {
@@ -61,7 +61,7 @@ struct AdvisorTests {
         var current = group("Chrome", gb: 2, bundle: bundle)
         current.memoryBytes += 7 * 300 * 1_048_576
         let advice = Advisor.advise(input([current], growth: growth), prefs: prefs(), now: now)
-        #expect(advice.first?.action == .relaunch(name: "Chrome", pids: current.pids, bundlePath: bundle))
+        #expect(advice.first?.action == .relaunch(name: "Chrome", processes: current.processes, bundlePath: bundle))
         #expect(advice.first?.appTarget?.name == "Chrome")
     }
 

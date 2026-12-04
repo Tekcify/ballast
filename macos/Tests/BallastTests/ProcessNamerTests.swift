@@ -99,7 +99,7 @@ struct LabelledGroupingTests {
         Probes.RawProcess(
             pid: pid, ppid: 1, uid: 501, name: "node", execPath: "/usr/local/bin/node",
             memoryBytes: mb << 20, memoryIsApproximate: false, cpuNanos: 0,
-            startedAt: Date(timeIntervalSince1970: 1_000), label: label
+            startedAt: Date(timeIntervalSince1970: 1_000), startMicros: 1_000_000_000, label: label
         )
     }
 

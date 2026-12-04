@@ -444,16 +444,16 @@ struct PressureSummary: View {
 
     struct Suggestion {
         var name: String
-        var pids: [pid_t]
+        var processes: [ProcessRef]
         var bytes: UInt64
         var bundlePath: String?
     }
 
     private var adviceSuggestions: [Suggestion] {
         monitor.advice.compactMap { advice in
-            guard case .quit(let name, let pids) = advice.action else { return nil }
+            guard case .quit(let name, let processes) = advice.action else { return nil }
             let group = monitor.groups.first { "quit:\($0.id)" == advice.id }
-            return Suggestion(name: name, pids: pids, bytes: advice.reclaimBytes, bundlePath: group?.bundlePath)
+            return Suggestion(name: name, processes: processes, bytes: advice.reclaimBytes, bundlePath: group?.bundlePath)
         }
     }
 
@@ -465,7 +465,7 @@ struct PressureSummary: View {
         return monitor.listedGroups
             .filter { !Grouping.isEssential($0) && !$0.isFrontmost }
             .prefix(3)
-            .map { Suggestion(name: $0.name, pids: $0.pids, bytes: $0.memoryBytes, bundlePath: $0.bundlePath) }
+            .map { Suggestion(name: $0.name, processes: $0.processes, bytes: $0.memoryBytes, bundlePath: $0.bundlePath) }
     }
 
     private var suggestionsTitle: String {
@@ -486,7 +486,7 @@ private struct SuggestionRow: View {
             Spacer(minLength: 6)
             Text(Fmt.bytes(suggestion.bytes)).font(Theme.number)
             QuietButton(title: "Quit", tint: Theme.critical) {
-                Task { await monitor.quit(name: suggestion.name, pids: suggestion.pids) }
+                Task { await monitor.quit(name: suggestion.name, processes: suggestion.processes) }
             }
         }
         .padding(.vertical, 4)

@@ -7,8 +7,8 @@ struct Advice: Identifiable, Sendable {
     }
 
     enum Action: Sendable, Equatable {
-        case quit(name: String, pids: [pid_t])
-        case relaunch(name: String, pids: [pid_t], bundlePath: String)
+        case quit(name: String, processes: [ProcessRef])
+        case relaunch(name: String, processes: [ProcessRef], bundlePath: String)
         case openStorage
         case none
     }
@@ -25,9 +25,9 @@ struct Advice: Identifiable, Sendable {
     var isSystemWide = false
     var holdsLiveState = false
 
-    var appTarget: (name: String, pids: [pid_t])? {
+    var appTarget: (name: String, processes: [ProcessRef])? {
         switch action {
-        case .quit(let name, let pids), .relaunch(let name, let pids, _): (name, pids)
+        case .quit(let name, let processes), .relaunch(let name, let processes, _): (name, processes)
         case .openStorage, .none: nil
         }
     }

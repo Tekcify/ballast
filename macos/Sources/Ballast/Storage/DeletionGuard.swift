@@ -22,8 +22,11 @@ nonisolated struct DeletionGuard: Sendable {
 
         func matches(_ path: String) -> Bool {
             switch kind {
+            // A target naming one folder or file allows that path and nothing
+            // inside or beside it. The Trash is emptied through its own path,
+            // never child by child, so it needs nothing more.
             case .exact:
-                return path == base || (path as NSString).deletingLastPathComponent == base
+                return path == base
             case .children:
                 return (path as NSString).deletingLastPathComponent == base
             case .nested(let depth, let leaf):

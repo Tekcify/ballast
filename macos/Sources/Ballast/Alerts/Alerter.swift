@@ -12,13 +12,13 @@ final class Alerter: NSObject {
     private var lastPosted: [String: Date] = [:]
     private var authorized = false
     private var useFallback = false
-    private var onQuit: ((String, [pid_t]) -> Void)?
+    private var onQuit: ((String, [ProcessRef]) -> Void)?
 
     /// Which delivery path is in use, for the diagnostic and the settings note.
     private(set) var deliveryPath = "not started"
     private(set) var lastError: String?
 
-    func start(onQuit: @escaping (String, [pid_t]) -> Void) {
+    func start(onQuit: @escaping (String, [ProcessRef]) -> Void) {
         self.onQuit = onQuit
 
         guard Bundle.main.bundleIdentifier != nil else {
@@ -61,7 +61,7 @@ final class Alerter: NSObject {
         body: String,
         subject: String,
         cooldown: TimeInterval,
-        quit: (name: String, pids: [pid_t])? = nil
+        quit: (name: String, processes: [ProcessRef])? = nil
     ) {
         if let last = lastPosted[subject], Date().timeIntervalSince(last) < cooldown { return }
         lastPosted[subject] = Date()
@@ -77,7 +77,7 @@ final class Alerter: NSObject {
         content.sound = .default
         if let quit {
             content.categoryIdentifier = Self.category
-            content.userInfo = ["name": quit.name, "pids": quit.pids.map(Int.init)]
+            content.userInfo = Self.userInfo(name: quit.name, processes: quit.processes)
         }
 
         UNUserNotificationCenter.current().add(
@@ -121,8 +121,34 @@ extension Alerter: UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse
     ) async {
         guard response.actionIdentifier == Self.quitAction else { return }
-        let info = response.notification.request.content.userInfo
-        guard let name = info["name"] as? String, let raw = info["pids"] as? [Int] else { return }
-        onQuit?(name, raw.map(pid_t.init))
+        guard let quit = Self.quitTarget(from: response.notification.request.content.userInfo) else { return }
+        onQuit?(quit.name, quit.processes)
+    }
+}
+
+extension Alerter {
+    /// What a notification's Quit button needs: the name, and each process with
+    /// its start time, so a late tap can tell whether the pids changed hands.
+    nonisolated static func userInfo(name: String, processes: [ProcessRef]) -> [String: Any] {
+        [
+            "name": name,
+            "pids": processes.map { Int($0.pid) },
+            "starts": processes.map { Int($0.started) },
+        ]
+    }
+
+    /// Nil for anything incomplete, including notifications posted by an older
+    /// build that only carried pids. Those are left alone rather than trusted.
+    nonisolated static func quitTarget(from info: [AnyHashable: Any]) -> (name: String, processes: [ProcessRef])? {
+        guard let name = info["name"] as? String,
+              let pids = info["pids"] as? [Int],
+              let starts = info["starts"] as? [Int],
+              pids.count == starts.count
+        else { return nil }
+        let processes = zip(pids, starts).compactMap { pid, start -> ProcessRef? in
+            guard let pid = pid_t(exactly: pid), pid > 0, start > 0 else { return nil }
+            return ProcessRef(pid: pid, started: UInt64(start))
+        }
+        return (name, processes)
     }
 }

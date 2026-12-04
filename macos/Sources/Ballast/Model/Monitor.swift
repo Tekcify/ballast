@@ -101,8 +101,8 @@ final class Monitor {
         guard loop == nil else { return }
         applyLoginDefault()
         applyHeadsUpSettings()
-        alerter.start { [weak self] name, pids in
-            Task { @MainActor in await self?.quit(name: name, pids: pids) }
+        alerter.start { [weak self] name, processes in
+            Task { @MainActor in await self?.quit(name: name, processes: processes) }
         }
         updater.onToast = { [weak self] message, isError in self?.show(message, tone: isError ? .bad : .good) }
         updater.onAnnounce = { [weak self] release in
@@ -313,8 +313,8 @@ final class Monitor {
             ?? urgent.first
         else { return }
 
-        var quit: (name: String, pids: [pid_t])?
-        if case .quit(let name, let pids) = top.action { quit = (name, pids) }
+        var quit: (name: String, processes: [ProcessRef])?
+        if case .quit(let name, let processes) = top.action { quit = (name, processes) }
 
         alerter.post(
             title: top.headline,
@@ -409,21 +409,25 @@ final class Monitor {
 
     // MARK: Actions
 
-    private func footprint(of pids: [pid_t]) -> UInt64 {
-        let wanted = Set(pids)
-        return groups.filter { !wanted.isDisjoint(with: $0.pids) }.reduce(0) { $0 + $1.memoryBytes }
+    /// Memory held by the groups these exact processes belong to. Matching on
+    /// the start time as well keeps a reused pid from counting another app.
+    private func footprint(of processes: [ProcessRef]) -> UInt64 {
+        let wanted = Set(processes)
+        return groups.filter { !wanted.isDisjoint(with: $0.processes) }.reduce(0) { $0 + $1.memoryBytes }
     }
 
-    func quit(name: String, pids: [pid_t]) async {
+    func quit(name: String, processes: [ProcessRef]) async {
         guard !busyApps.contains(name) else { return }
         busyApps.insert(name)
         defer { busyApps.remove(name) }
-        let holding = footprint(of: pids)
+        let holding = footprint(of: processes)
         show("Asking \(name) to dip…")
-        let outcome = await Quitter.quit(name: name, pids: pids)
+        let outcome = await Quitter.quit(name: name, processes: processes)
         lastQuitOutcome = outcome.summary
         alerter.resetCooldown(for: "quit:\(name)")
-        if outcome.stillRunning == 0 {
+        if outcome.alreadyGone == outcome.requested {
+            show(outcome.summary)
+        } else if outcome.stillRunning == 0 {
             wins.addQuit(freed: holding, at: Date())
             ledger.save(wins)
             show(holding > 0 ? "\(outcome.summary) Got back \(Fmt.bytes(holding))." : outcome.summary, tone: .good)
@@ -433,13 +437,13 @@ final class Monitor {
         await refresh()
     }
 
-    func relaunch(name: String, pids: [pid_t], bundlePath: String) async {
+    func relaunch(name: String, processes: [ProcessRef], bundlePath: String) async {
         guard !busyApps.contains(name) else { return }
         busyApps.insert(name)
         defer { busyApps.remove(name) }
-        let holding = footprint(of: pids)
+        let holding = footprint(of: processes)
         show("Restarting \(name)…")
-        let outcome = await Quitter.quit(name: name, pids: pids)
+        let outcome = await Quitter.quit(name: name, processes: processes)
         guard outcome.stillRunning == 0 else {
             show(outcome.summary, tone: .bad)
             await refresh()
@@ -471,14 +475,14 @@ final class Monitor {
         isMakingRoom = true
         defer { isMakingRoom = false }
         let usedBefore = vm?.usedBytes ?? 0
-        let holding = targets.map { (name: $0.name, bytes: footprint(of: $0.pids)) }
+        let holding = targets.map { (name: $0.name, bytes: footprint(of: $0.processes)) }
         show("Clearing out \(targets.map(\.name).formatted(.list(type: .and)))…")
         busyApps.formUnion(targets.map(\.name))
         defer { busyApps.subtract(targets.map(\.name)) }
 
         let outcomes = await withTaskGroup(of: QuitOutcome.self) { group in
             for target in targets {
-                group.addTask { await Quitter.quit(name: target.name, pids: target.pids) }
+                group.addTask { await Quitter.quit(name: target.name, processes: target.processes) }
             }
             var all: [QuitOutcome] = []
             for await outcome in group { all.append(outcome) }

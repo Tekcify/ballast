@@ -20,8 +20,17 @@ struct AppGroup: Identifiable, Sendable {
     var isFrontmost: Bool
     var isHidden: Bool
     var startedAt: Date
+    /// Each pid's exact start time, so a quit can tell it from a later process
+    /// that reuses the pid.
+    var startTimes: [pid_t: UInt64] = [:]
 
     var processCount: Int { pids.count }
+
+    /// The group's processes as they were sampled. A pid without a recorded
+    /// start time is left out, so it can never be signalled.
+    var processes: [ProcessRef] {
+        pids.compactMap { pid in startTimes[pid].map { ProcessRef(pid: pid, started: $0) } }
+    }
 }
 
 enum Grouping {
@@ -106,6 +115,7 @@ enum Grouping {
             var bundlePath: String?
             var projectPath: String?
             var pids: [pid_t] = []
+            var startTimes: [pid_t: UInt64] = [:]
             var memory: UInt64 = 0
             var cpu: Double = 0
             var approximate = false
@@ -142,6 +152,7 @@ enum Grouping {
             }
 
             accumulator.pids.append(process.pid)
+            accumulator.startTimes[process.pid] = process.startMicros
             accumulator.memory += process.memoryBytes
             accumulator.cpu += cpuPercents[process.pid] ?? 0
             accumulator.approximate = accumulator.approximate || process.memoryIsApproximate
@@ -170,7 +181,8 @@ enum Grouping {
                 isRunningApp: app != nil,
                 isFrontmost: value.bundlePath != nil && value.bundlePath == frontmostBundlePath,
                 isHidden: app?.isHidden ?? false,
-                startedAt: value.started == .distantFuture ? Date() : value.started
+                startedAt: value.started == .distantFuture ? Date() : value.started,
+                startTimes: value.startTimes
             )
         }
         .sorted { $0.memoryBytes > $1.memoryBytes }

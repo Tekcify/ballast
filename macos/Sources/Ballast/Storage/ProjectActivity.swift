@@ -87,29 +87,44 @@ nonisolated final class ProjectActivity: @unchecked Sendable {
 nonisolated struct RunningProcesses: Sendable {
     var executables: [String]
     var emulatorArguments: [String]
+    /// False when the process list could not be read in full. Nothing can then
+    /// be shown not to be running, so every check answers as if it were.
+    var isComplete = true
+
+    static let unknownHolder = "an app Ballast couldn't check"
 
     static func snapshot() -> RunningProcesses {
-        let comm = Shell.run("/bin/ps", ["-axww", "-o", "comm="], timeout: 20) ?? ""
-        let args = Shell.run("/bin/ps", ["-axww", "-o", "args="], timeout: 20) ?? ""
-        let executables = comm.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-        let emulators = args.split(separator: "\n")
+        let comm = Shell.run("/bin/ps", ["-axww", "-o", "comm="], timeout: 20)
+        let args = Shell.run("/bin/ps", ["-axww", "-o", "args="], timeout: 20)
+        return parse(comm: comm, args: args)
+    }
+
+    static func parse(comm: String?, args: String?) -> RunningProcesses {
+        let executables = (comm ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let emulators = (args ?? "").split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { line in
                 let executable = line.split(separator: " ").first.map(String.init) ?? ""
                 return (executable as NSString).lastPathComponent.hasPrefix("qemu-system")
             }
-        return RunningProcesses(executables: executables, emulatorArguments: emulators)
+        return RunningProcesses(
+            executables: executables,
+            emulatorArguments: emulators,
+            isComplete: comm != nil && args != nil && !executables.isEmpty
+        )
     }
 
     func holder(matching patterns: [String]) -> String? {
         guard !patterns.isEmpty else { return nil }
+        guard isComplete else { return Self.unknownHolder }
         guard let path = executables.first(where: { path in patterns.contains { path.contains($0) } })
         else { return nil }
         return Self.appName(from: path)
     }
 
     func isEmulatorRunning(_ name: String) -> Bool {
-        emulatorArguments.contains { line in
+        guard isComplete else { return true }
+        return emulatorArguments.contains { line in
             line.contains("-avd \(name) ") || line.hasSuffix("-avd \(name)") || line.contains("@\(name)")
         }
     }

@@ -28,6 +28,21 @@ struct DeletionGuardTests {
         #expect(guardrail.rejection(for: home + "/Downloads/big") == "not a path Ballast knows how to clean")
     }
 
+    /// A target that names one folder or file allows exactly that path, not
+    /// whatever happens to sit inside or beside it.
+    @Test func singlePathTargetsAllowOnlyThemselves() {
+        #expect(guardrail.rejection(for: home + "/.npm/_cacache") == nil)
+        #expect(guardrail.rejection(for: home + "/Library/Caches/com.apple.dt.Xcode") == nil)
+        let dockerDisk = home + "/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"
+        #expect(guardrail.rejection(for: dockerDisk) == nil)
+
+        #expect(guardrail.rejection(for: home + "/.Trash/report.pdf") == "not a path Ballast knows how to clean")
+        #expect(guardrail.rejection(for: home + "/.npm/_cacache/index-v5") == "not a path Ballast knows how to clean")
+        #expect(guardrail.rejection(for: home + "/Library/Caches/com.apple.dt.Xcode/SomeIndex") != nil)
+        #expect(guardrail.rejection(for: home + "/Library/Containers/com.docker.docker/Data/vms/0/data/other.img")
+            == "inside Library, which Ballast never deletes from")
+    }
+
     @Test func cachesTheGuardWouldRefuseAreShownButNeverOffered() {
         let refused = guardrail.offer(.safe, reason: "r", for: home + "/Documents/web/.next/cache")
         #expect(refused.risk == .reportOnly)
