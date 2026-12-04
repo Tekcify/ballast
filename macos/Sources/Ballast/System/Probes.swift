@@ -130,6 +130,9 @@ nonisolated enum Probes {
         /// Cumulative CPU nanoseconds, or nil when not readable.
         var cpuNanos: UInt64?
         var startedAt: Date
+        /// What a runtime runs, such as chrome-devtools-mcp for node. Nil when
+        /// the executable's own name is best. See `ProcessNamer`.
+        var label: String? = nil
     }
 
     nonisolated static func processList() -> [RawProcess] {
@@ -147,6 +150,8 @@ nonisolated enum Probes {
         let fallback = residentSizeFallback()
         var out: [RawProcess] = []
         out.reserveCapacity(count)
+        var live: [(pid: pid_t, started: TimeInterval)] = []
+        live.reserveCapacity(count)
 
         for index in 0..<count {
             let entry = buffer[index]
@@ -160,6 +165,12 @@ nonisolated enum Probes {
             let usage = resourceUsage(pid)
             let seconds = TimeInterval(entry.kp_proc.p_un.__p_starttime.tv_sec)
             let micros = TimeInterval(entry.kp_proc.p_un.__p_starttime.tv_usec) / 1_000_000
+            live.append((pid, seconds + micros))
+            // Apps are named by their bundle; only tools outside one are named
+            // by what they run.
+            let label = path.flatMap { $0.contains(".app/") ? nil : $0 }.flatMap {
+                ProcessArguments.label(pid: pid, started: seconds + micros, executable: $0)
+            }
 
             out.append(RawProcess(
                 pid: pid,
@@ -170,9 +181,11 @@ nonisolated enum Probes {
                 memoryBytes: usage?.footprint ?? fallback[pid] ?? 0,
                 memoryIsApproximate: usage == nil,
                 cpuNanos: usage.map { $0.userNanos + $0.systemNanos },
-                startedAt: Date(timeIntervalSince1970: seconds + micros)
+                startedAt: Date(timeIntervalSince1970: seconds + micros),
+                label: label
             ))
         }
+        ProcessArguments.keep(only: live)
         return out
     }
 

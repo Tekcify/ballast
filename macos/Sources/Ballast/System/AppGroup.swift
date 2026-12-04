@@ -130,9 +130,12 @@ enum Grouping {
                     guard cwd.hasPrefix(home), cwd != home else { return nil }
                     return cwd
                 }
-                key = project.map { "\(process.name)|\($0)" } ?? process.name
+                // Runtimes are named by what they run, so three MCP servers under
+                // node are one group and a dev server is another.
+                let name = process.label ?? process.name
+                key = project.map { "\(name)|\($0)" } ?? name
                 accumulator = buckets[key] ?? Accumulator(
-                    name: process.name,
+                    name: name,
                     bundlePath: nil,
                     projectPath: project
                 )

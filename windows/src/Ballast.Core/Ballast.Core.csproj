@@ -7,4 +7,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Ballast.Core.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../../shared/naming/process-names.json" LogicalName="Ballast.Core.process-names.json" Link="Naming/process-names.json" />
+  </ItemGroup>
 </Project>

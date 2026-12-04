@@ -97,6 +97,30 @@ public class GroupingTests
     }
 
     [Fact]
+    public void RuntimesAreGroupedByWhatTheyRun()
+    {
+        const string node = @"C:\Program Files\nodejs\node.exe";
+        var groups = Grouping.Build(
+            [
+                Proc(40, "node.exe", node, 1400) with { Label = "chrome-devtools-mcp" },
+                Proc(41, "node.exe", node, 1300) with { Label = "chrome-devtools-mcp" },
+                Proc(42, "node.exe", node, 700) with { Label = "Next.js" },
+                Proc(43, "node.exe", node, 100),
+            ],
+            new Dictionary<int, WindowPresence>(),
+            foregroundPid: null,
+            describe: _ => "Node.js JavaScript Runtime",
+            Now);
+
+        Assert.Equal(["chrome-devtools-mcp", "Next.js", "Node.js JavaScript Runtime"], groups.Select(g => g.Name));
+        var mcp = groups[0];
+        Assert.Equal([40, 41], mcp.Pids);
+        Assert.Equal("node", mcp.ProcessName);
+        Assert.True(mcp.CanQuit);
+        Assert.NotEqual(mcp.Id, groups[1].Id);
+    }
+
+    [Fact]
     public void ServicesOutsideTheWindowsFolderCannotBeQuit()
     {
         var groups = Grouping.Build(

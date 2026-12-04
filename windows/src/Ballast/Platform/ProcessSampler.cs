@@ -7,6 +7,8 @@ internal sealed class ProcessSampler
 {
     private readonly Dictionary<(int Pid, long Created), long> _cpu = [];
     private readonly Dictionary<(int Pid, long Created), string?> _paths = [];
+    private readonly Dictionary<(int Pid, long Created), string?> _labels = [];
+    private readonly int _session = Process.GetCurrentProcess().SessionId;
     private readonly Dictionary<string, string?> _descriptions = new(StringComparer.OrdinalIgnoreCase);
     private long _lastSampleTicks;
 
@@ -115,12 +117,14 @@ internal sealed class ProcessSampler
                         compressed = (ulong)info->WorkingSetSize;
                     }
 
+                    var path = PathFor(key);
                     result.Add(new RawProcess
                     {
                         Pid = pid,
                         ParentPid = (int)info->InheritedFromUniqueProcessId,
                         ImageName = name,
-                        ExecutablePath = PathFor(key),
+                        ExecutablePath = path,
+                        Label = LabelFor(key, path ?? name, (int)info->SessionId),
                         MemoryBytes = memory,
                         MemoryIsApproximate = approximate,
                         CpuPercent = cpu,
@@ -136,8 +140,31 @@ internal sealed class ProcessSampler
 
         foreach (var stale in _cpu.Keys.Where(k => !seen.Contains(k)).ToArray()) _cpu.Remove(stale);
         foreach (var stale in _paths.Keys.Where(k => !seen.Contains(k)).ToArray()) _paths.Remove(stale);
+        foreach (var stale in _labels.Keys.Where(k => !seen.Contains(k)).ToArray()) _labels.Remove(stale);
         CompressedBytes = compressed;
         return result;
+    }
+
+    /// <summary>
+    /// What a runtime such as node.exe is running, named from its command line.
+    /// A process's command line never changes, so each is read once; the line
+    /// itself is dropped as soon as the name is made.
+    /// </summary>
+    private string? LabelFor((int Pid, long Created) key, string executable, int session)
+    {
+        if (_labels.TryGetValue(key, out var cached)) return cached;
+        string? label = null;
+        if (session == _session && ProcessNamer.WantsArguments(executable))
+        {
+            var line = StorageSystem.CommandLine(key.Pid);
+            if (line is not null) label = ProcessNamer.Name(executable, ProcessNamer.SplitWindows(line));
+        }
+        else if (!ProcessNamer.WantsArguments(executable))
+        {
+            label = ProcessNamer.Name(executable, []);
+        }
+        _labels[key] = label;
+        return label;
     }
 
     private unsafe string? PathFor((int Pid, long Created) key)

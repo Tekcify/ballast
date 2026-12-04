@@ -58,6 +58,27 @@ public sealed class AppsTests
     [Fact]
     public void VersionNamedBinariesUseTheCommandName() =>
         Assert.Equal("node", Apps.NameOf(P(1, 0, "node") with { Executable = "/opt/node/22.1.0" }));
+
+    [Fact]
+    public void RuntimesAreNamedAndGroupedByWhatTheyRun()
+    {
+        var mcp = new[] { "npm exec chrome-devtools-mcp@latest --autoConnect" };
+        var apps = Apps.Group(
+        [
+            P(40, 1, "node") with { Arguments = mcp },
+            P(41, 1, "node") with { Executable = "/home/sam/.nvm/versions/node/22.1.0", Arguments = mcp },
+            P(42, 1, "node") with { Arguments = ["node", "/home/sam/web/node_modules/next/dist/bin/next", "dev"] },
+            P(43, 1, "node") with { Arguments = ["node"] },
+            P(44, 1, "claude", mb: 250) with { Executable = "/home/sam/.local/share/claude/versions/2.1.325" },
+        ], 1000, 99);
+
+        var servers = apps.Single(a => a.Name == "chrome-devtools-mcp");
+        Assert.Equal([40, 41], servers.Processes.Select(p => p.Pid));
+        Assert.True(servers.CanQuit);
+        Assert.Contains(apps, a => a.Name == "Next.js");
+        Assert.Contains(apps, a => a.Name == "node");
+        Assert.Contains(apps, a => a.Name == "Claude Code");
+    }
 }
 
 public sealed class GuardTests

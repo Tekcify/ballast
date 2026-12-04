@@ -43,11 +43,18 @@ public static class Apps
             .ToList();
     }
 
+    /// <summary>
+    /// What the process runs, such as chrome-devtools-mcp for a node process,
+    /// otherwise its executable's name. Shared with the other apps through
+    /// <see cref="ProcessNamer"/>.
+    /// </summary>
     public static string NameOf(LinuxProcess process)
     {
         if (process.Executable is not { Length: > 0 } executable) return process.Command;
         var leaf = executable[(executable.LastIndexOf('/') + 1)..];
-        return leaf.Length == 0 || char.IsAsciiDigit(leaf[0]) ? process.Command : leaf;
+        // Version managers install node as …/22.1.0, so the command name says more.
+        var own = leaf.Length == 0 || char.IsAsciiDigit(leaf[0]) ? process.Command : leaf;
+        return ProcessNamer.Name(own == leaf ? executable : own, process.Arguments) ?? own;
     }
 
     private static HashSet<int> Ancestors(IReadOnlyList<LinuxProcess> processes, int pid)

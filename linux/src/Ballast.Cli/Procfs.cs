@@ -13,6 +13,8 @@ public sealed record LinuxProcess
     public string? Executable { get; init; }
     public string? WorkingDirectory { get; init; }
     public string CommandLine { get; init; } = "";
+    /// <summary>The command line as the kernel keeps it, one entry per argument.</summary>
+    public IReadOnlyList<string> Arguments { get; init; } = [];
     public uint UserId { get; init; }
     public ulong MemoryBytes { get; init; }
     public ulong StartTicks { get; init; }
@@ -99,6 +101,7 @@ public sealed class Procfs(string root = "/proc")
             var fields = ParseStatus(status);
             if (fields.ResidentBytes == 0) continue;
             var rollup = TryRead(Path.Combine(directory, "smaps_rollup"));
+            var cmdline = TryRead(Path.Combine(directory, "cmdline")) ?? "";
             var proportional = rollup is null ? 0 : ParseMemInfo(rollup).GetValueOrDefault("Pss");
             result.Add(new LinuxProcess
             {
@@ -110,7 +113,8 @@ public sealed class Procfs(string root = "/proc")
                 MemoryBytes = proportional > 0 ? proportional : fields.ResidentBytes,
                 Executable = Executable(LinkTarget(Path.Combine(directory, "exe"))),
                 WorkingDirectory = LinkTarget(Path.Combine(directory, "cwd")),
-                CommandLine = (TryRead(Path.Combine(directory, "cmdline")) ?? "").Replace('\0', ' ').Trim(),
+                CommandLine = cmdline.Replace('\0', ' ').Trim(),
+                Arguments = cmdline.Split('\0', StringSplitOptions.RemoveEmptyEntries),
             });
         }
         return result;

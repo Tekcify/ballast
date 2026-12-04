@@ -1,0 +1,40 @@
+{
+  "about": "Real command line shapes (secrets replaced) and the name each must give. null means Ballast keeps the executable's own name. Every Ballast app's tests run these.",
+  "samples": [
+    { "why": "npm sets its title to the whole command (report: 3 of these held ~4 GB)", "executable": "/usr/local/bin/node", "argv": ["npm exec chrome-devtools-mcp@latest --no-usage-statistics --no-performance-crux --autoConnect"], "name": "chrome-devtools-mcp" },
+    { "why": "npx through node", "executable": "/usr/local/bin/node", "argv": ["node", "/usr/local/lib/node_modules/npm/bin/npx-cli.js", "-y", "@modelcontextprotocol/server-filesystem", "/Users/me/code"], "name": "@modelcontextprotocol/server-filesystem" },
+    { "why": "Next.js renames its server process", "executable": "/usr/local/bin/node", "argv": ["next-server (v16.5.0)"], "name": "Next.js" },
+    { "why": "next dev from a pnpm store", "executable": "/usr/local/bin/node", "argv": ["node", "/Users/me/web/node_modules/.pnpm/next@16.5.0_react@19.2.0/node_modules/next/dist/bin/next", "dev"], "name": "Next.js" },
+    { "why": "pnpm running a package script", "executable": "/usr/local/bin/node", "argv": ["node", "/usr/local/lib/node_modules/pnpm/bin/pnpm.cjs", "start:dev"], "name": "pnpm start:dev" },
+    { "why": "npm run", "executable": "/usr/local/bin/node", "argv": ["npm", "run", "dev"], "name": "npm run dev" },
+    { "why": "yarn from a versioned release file", "executable": "/usr/local/bin/node", "argv": ["node", "/Users/me/app/.yarn/releases/yarn-4.5.0.cjs", "dev"], "name": "yarn dev" },
+    { "why": "tsserver inside the typescript package", "executable": "/usr/local/bin/node", "argv": ["node", "--max-old-space-size=1536", "/Users/me/web/node_modules/typescript/lib/tsserver.js", "--useInferredProjectPerProjectRoot"], "name": "tsserver" },
+    { "why": "Claude Code's native binary from the VS Code extension", "executable": "/Users/me/.vscode/extensions/anthropic.claude-code-2.1.325-darwin-x64/resources/native-binary/claude", "argv": ["/Users/me/.vscode/extensions/anthropic.claude-code-2.1.325-darwin-x64/resources/native-binary/claude", "--output-format", "stream-json", "--max-thinking-tokens=REDACTED"], "name": "Claude Code" },
+    { "why": "Claude Code installed with npm", "executable": "/usr/local/bin/node", "argv": ["node", "/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js"], "name": "Claude Code" },
+    { "why": "a script named after a tool", "executable": "/usr/local/bin/node", "argv": ["node", "/Users/me/.local/bin/codex"], "name": "Codex" },
+    { "why": "Antigravity's hub (report: orphaned copies)", "executable": "/Users/me/.gemini/bin/agy", "argv": ["/Users/me/.gemini/bin/agy", "--hub", "--hub-port=49197", "--app_data_dir=antigravity", "--add-dir=/Users/me/Documents/Internship Applications 2027"], "name": "Antigravity" },
+    { "why": "python -m", "executable": "/opt/homebrew/bin/python3.12", "argv": ["python3.12", "-m", "http.server", "8000"], "name": "http.server" },
+    { "why": "a python script", "executable": "/usr/bin/python3", "argv": ["python3", "/Users/me/tools/sync_photos.py", "--dry-run"], "name": "sync_photos" },
+    { "why": "a generic file name takes its folder's name", "executable": "/usr/bin/python3", "argv": ["python3", "/Users/me/projects/scraper/main.py"], "name": "scraper" },
+    { "why": "a generic file under dist takes the project's name", "executable": "/usr/local/bin/node", "argv": ["node", "/Users/me/projects/billing/dist/server.js", "--api-key", "sk-live-REDACTED"], "name": "billing" },
+    { "why": "a Jupyter kernel", "executable": "/usr/bin/python3", "argv": ["python3", "-m", "ipykernel_launcher", "-f", "/Users/me/Library/Jupyter/runtime/kernel-1.json"], "name": "Jupyter" },
+    { "why": "java -jar", "executable": "/usr/bin/java", "argv": ["java", "-Xmx2g", "-jar", "/opt/tools/metabase.jar"], "name": "metabase" },
+    { "why": "a Gradle daemon is named by its main class", "executable": "/usr/bin/java", "argv": ["java", "-cp", "/Users/me/.gradle/wrapper/dists/gradle-8.10/lib/gradle-launcher-8.10.jar", "org.gradle.launcher.daemon.bootstrap.GradleDaemon", "8.10"], "name": "Gradle" },
+    { "why": "dotnet subcommand", "executable": "/usr/local/share/dotnet/dotnet", "argv": ["dotnet", "watch", "run"], "name": "dotnet watch" },
+    { "why": "dotnet running a built app", "executable": "/usr/local/share/dotnet/dotnet", "argv": ["dotnet", "exec", "/Users/me/api/bin/Debug/net10.0/Api.dll"], "name": "Api" },
+    { "why": "the C# language server", "executable": "/usr/local/share/dotnet/dotnet", "argv": ["dotnet", "/Users/me/.vscode/extensions/ms-dotnettools.csharp-2.0.0/.roslyn/Microsoft.CodeAnalysis.LanguageServer.dll", "--logLevel", "Information"], "name": "Roslyn" },
+    { "why": "a binary from node_modules/.bin", "executable": "/usr/local/bin/node", "argv": ["node", "/Users/me/app/node_modules/.bin/vite", "--port", "5173"], "name": "Vite" },
+    { "why": "bun run", "executable": "/Users/me/.bun/bin/bun", "argv": ["bun", "run", "dev"], "name": "bun run dev" },
+    { "why": "deno run with a generic file", "executable": "/opt/homebrew/bin/deno", "argv": ["deno", "run", "-A", "/Users/me/bots/main.ts"], "name": "bots" },
+    { "why": "node with nothing to go on stays node", "executable": "/usr/local/bin/node", "argv": ["node"], "name": null },
+    { "why": "inline code is not a name", "executable": "/usr/local/bin/node", "argv": ["node", "-e", "console.log(1)"], "name": null },
+    { "why": "something shaped like a key is never shown", "executable": "/usr/local/bin/node", "argv": ["npx", "--yes", "sk0123456789abcdefABCDEF0123"], "name": null },
+    { "why": "an ordinary program keeps its own name", "executable": "/opt/homebrew/bin/redis-server", "argv": ["redis-server *:6379"], "name": null },
+    { "why": "editor helpers stay with their editor", "executable": "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "argv": ["/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "/Users/me/.vscode/extensions/dbaeumer.vscode-eslint-3.0.34/server/out/eslintServer.js", "--node-ipc"], "name": null }
+  ],
+  "windows": [
+    { "why": "Gemini CLI on Windows", "executable": "C:\\Program Files\\nodejs\\node.exe", "commandLine": "\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@google\\gemini-cli\\dist\\index.js\"", "name": "Gemini CLI" },
+    { "why": "npx on Windows", "executable": "C:\\Program Files\\nodejs\\node.exe", "commandLine": "\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npx-cli.js\" -y chrome-devtools-mcp@latest", "name": "chrome-devtools-mcp" },
+    { "why": "a script in a folder with spaces", "executable": "C:\\Python312\\python.exe", "commandLine": "C:\\Python312\\python.exe \"C:\\Users\\me\\My Tools\\backup_photos.py\"", "name": "backup_photos" }
+  ]
+}
