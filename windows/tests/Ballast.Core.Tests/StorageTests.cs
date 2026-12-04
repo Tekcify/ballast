@@ -123,6 +123,22 @@ public class DeletionGuardTests
         Assert.Null(guard.Rejection(@"C:\Users\me\work\web\.turbo"));
     }
 
+    /// A target naming one folder or file allows exactly that path, not what
+    /// sits inside it. Temp is emptied entry by entry, so its direct children
+    /// stay allowed, and only those.
+    [Fact]
+    public void SinglePathTargetsAllowOnlyThemselves()
+    {
+        var guard = Guard();
+        Assert.Null(guard.Rejection(@"C:\Users\me\.gradle\caches"));
+        Assert.Equal("not a path Ballast knows how to clean", guard.Rejection(@"C:\Users\me\.gradle\caches\modules-2"));
+        Assert.NotNull(guard.Rejection(@"C:\Users\me\AppData\Local\npm-cache\_cacache\index-v5"));
+
+        Assert.Null(guard.Rejection(@"C:\Users\me\AppData\Local\Temp"));
+        Assert.Null(guard.Rejection(@"C:\Users\me\AppData\Local\Temp\installer-123"));
+        Assert.NotNull(guard.Rejection(@"C:\Users\me\AppData\Local\Temp\installer-123\payload"));
+    }
+
     [Fact]
     public void ReportOnlyTargetsAreNeverAllowed()
     {

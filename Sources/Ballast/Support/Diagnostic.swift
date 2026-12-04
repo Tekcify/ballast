@@ -157,7 +157,7 @@ enum Diagnostic {
     private static func runNotify() {
         _ = NSApplication.shared
         let alerter = Alerter()
-        alerter.start { name, pids in print("quit action: \(name) \(pids)") }
+        alerter.start { name, processes in print("quit action: \(name) \(processes.map(\.pid))") }
 
         // Launched through LaunchServices there is no stdout, so report to a file.
         let report = URL(fileURLWithPath: "/tmp/ballast-notify.txt")

@@ -34,8 +34,9 @@ public sealed class DeletionGuard
         {
             switch (Kind)
             {
+                // One folder or file: that path, nothing inside or beside it.
                 case Kind.Exact:
-                    return WinPath.SameAs(path, Base) || WinPath.SameAs(WinPath.Parent(path), Base);
+                    return WinPath.SameAs(path, Base);
                 case Kind.Children:
                     return WinPath.IsInside(path, Base) && WinPath.SameAs(WinPath.Parent(path), Base);
                 case Kind.Nested:
@@ -64,9 +65,14 @@ public sealed class DeletionGuard
             switch (target.Shape)
             {
                 case ShapeKind.Directory:
-                case ShapeKind.Contents:
                 case ShapeKind.File:
                     _rules.Add(new Rule(basePath, Kind.Exact));
+                    break;
+                // Emptied entry by entry, and each entry is checked here, so the
+                // folder's direct children are allowed as well as the folder.
+                case ShapeKind.Contents:
+                    _rules.Add(new Rule(basePath, Kind.Exact));
+                    _rules.Add(new Rule(basePath, Kind.Children));
                     break;
                 case ShapeKind.Children:
                     _rules.Add(new Rule(basePath, Kind.Children));

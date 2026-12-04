@@ -338,14 +338,14 @@ private struct AdviceRow: View {
     private var action: some View {
         let busy = advice.appTarget.map { monitor.busyApps.contains($0.name) } ?? false
         switch advice.action {
-        case .quit(let name, let pids):
+        case .quit(let name, let processes):
             QuietButton(title: busy ? "Quitting…" : "Quit", tint: Theme.critical) {
-                Task { await monitor.quit(name: name, pids: pids) }
+                Task { await monitor.quit(name: name, processes: processes) }
             }
             .disabled(busy)
-        case .relaunch(let name, let pids, let bundlePath):
+        case .relaunch(let name, let processes, let bundlePath):
             QuietButton(title: busy ? "Restarting…" : "Restart", tint: Theme.warning) {
-                Task { await monitor.relaunch(name: name, pids: pids, bundlePath: bundlePath) }
+                Task { await monitor.relaunch(name: name, processes: processes, bundlePath: bundlePath) }
             }
             .disabled(busy)
             .help("Quit \(name) and open it again, which hands back the memory it leaked")
@@ -484,7 +484,7 @@ private struct GroupRow: View {
             Button("Quit \(group.name)") { quit() }
             if group.isRunningApp, let bundle = group.bundlePath {
                 Button("Restart \(group.name)") {
-                    Task { await monitor.relaunch(name: group.name, pids: group.pids, bundlePath: bundle) }
+                    Task { await monitor.relaunch(name: group.name, processes: group.processes, bundlePath: bundle) }
                 }
             }
             Divider()
@@ -507,7 +507,7 @@ private struct GroupRow: View {
 
     private func quit() {
         guard !essential else { return }
-        Task { await monitor.quit(name: group.name, pids: group.pids) }
+        Task { await monitor.quit(name: group.name, processes: group.processes) }
     }
 
     private var subtitle: String? {

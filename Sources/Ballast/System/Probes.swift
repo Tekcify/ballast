@@ -130,6 +130,26 @@ nonisolated enum Probes {
         /// Cumulative CPU nanoseconds, or nil when not readable.
         var cpuNanos: UInt64?
         var startedAt: Date
+        /// The same start time to the microsecond, which identifies the process
+        /// exactly where `startedAt` could round.
+        var startMicros: UInt64
+    }
+
+    nonisolated static func micros(_ time: timeval) -> UInt64 {
+        UInt64(max(time.tv_sec, 0)) * 1_000_000 + UInt64(max(time.tv_usec, 0))
+    }
+
+    /// Start time of the process holding `pid` right now, or nil when no
+    /// process does. Compared against a `ProcessRef` before any signal is sent.
+    nonisolated static func startTime(of pid: pid_t) -> UInt64? {
+        guard pid > 0 else { return nil }
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0, info.kp_proc.p_pid == pid else {
+            return nil
+        }
+        return micros(info.kp_proc.p_un.__p_starttime)
     }
 
     nonisolated static func processList() -> [RawProcess] {
@@ -170,7 +190,8 @@ nonisolated enum Probes {
                 memoryBytes: usage?.footprint ?? fallback[pid] ?? 0,
                 memoryIsApproximate: usage == nil,
                 cpuNanos: usage.map { $0.userNanos + $0.systemNanos },
-                startedAt: Date(timeIntervalSince1970: seconds + micros)
+                startedAt: Date(timeIntervalSince1970: seconds + micros),
+                startMicros: Self.micros(entry.kp_proc.p_un.__p_starttime)
             ))
         }
         return out

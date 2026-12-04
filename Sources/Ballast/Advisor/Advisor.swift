@@ -175,9 +175,9 @@ enum Advisor {
                 let group = candidate.group
                 let canRelaunch = candidate.isLeak && group.isRunningApp && !candidate.livesInside
                 let action: Advice.Action = if canRelaunch, let bundle = group.bundlePath {
-                    .relaunch(name: group.name, pids: group.pids, bundlePath: bundle)
+                    .relaunch(name: group.name, processes: group.processes, bundlePath: bundle)
                 } else {
-                    .quit(name: group.name, pids: group.pids)
+                    .quit(name: group.name, processes: group.processes)
                 }
                 return Advice(
                     id: "quit:\(group.id)",

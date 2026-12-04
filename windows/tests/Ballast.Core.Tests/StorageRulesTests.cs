@@ -624,13 +624,16 @@ public class CleanerFlowTests
         Assert.Empty(report.Failures);
     }
 
+    /// Crash dumps are offered as one folder. A single file inside it is not a
+    /// path any target produces, so the guard refuses it and nothing is removed.
     [Fact]
-    public void FilesAreDeletedAsFiles()
+    public void AFileInsideAFolderTargetIsRefused()
     {
         var dump = Home + @"\AppData\Local\CrashDumps\app.exe.1234.dmp";
-        var (_, ops) = Run(_ => { }, Item(dump, isFile: true));
+        var (report, ops) = Run(_ => { }, Item(dump, isFile: true));
 
-        Assert.Equal([dump], ops.DeletedFiles);
+        Assert.Empty(ops.DeletedFiles);
         Assert.Empty(ops.Deleted);
+        Assert.Equal(dump, Assert.Single(report.Failures).Path);
     }
 }
