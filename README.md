@@ -73,7 +73,7 @@ It takes about a minute.
 | | Windows | Mac |
 | --- | --- | --- |
 | You need | Windows 10 or 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | macOS 14 or later and Xcode 26 or later |
-| Run | `git clone https://github.com/tekcify/ballast.git`<br>`cd ballast\windows`<br>`.\build.ps1` | `git clone https://github.com/tekcify/ballast.git`<br>`cd ballast`<br>`./build.sh` |
+| Run | `git clone https://github.com/tekcify/ballast.git`<br>`cd ballast\windows`<br>`.\build.ps1` | `git clone https://github.com/tekcify/ballast.git`<br>`cd ballast/macos`<br>`./build.sh` |
 | It lands in | Your user folder and the Start menu, no admin needed | Your Applications folder |
 
 Either way, Ballast starts with your computer from then on. You can turn that off in Settings.

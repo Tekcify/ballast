@@ -38,7 +38,7 @@ for arg in "$@"; do
   esac
 done
 
-VERSION=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+VERSION=$(plutil -extract CFBundleShortVersionString raw macos/Resources/Info.plist)
 OUT="build/release"
 WORK="build/release-work"
 
@@ -55,20 +55,20 @@ IDENTITY="${BALLAST_SIGN_IDENTITY:-$(security find-identity -v -p codesigning \
 
 echo "== Ballast $VERSION, signing as $IDENTITY"
 
-swift build -c release --arch arm64 --arch x86_64
-BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Ballast"
+swift build --package-path macos -c release --arch arm64 --arch x86_64
+BIN="$(swift build --package-path macos -c release --arch arm64 --arch x86_64 --show-bin-path)/Ballast"
 lipo -info "$BIN"
 vtool -show-build "$BIN" | grep -q "minos 14.0" || { echo "binary does not target macOS 14"; exit 1; }
 
 APP="$WORK/Ballast.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Ballast"
-cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp Resources/Ballast.icns "$APP/Contents/Resources/"
+cp macos/Resources/Info.plist "$APP/Contents/Info.plist"
+cp macos/Resources/Ballast.icns "$APP/Contents/Resources/"
 FONT="$HOME/Library/Fonts/AspektaVF.ttf"
 if [ -f "$FONT" ]; then
   cp "$FONT" "$APP/Contents/Resources/AspektaVF.ttf"
-  [ -f Resources/Aspekta-OFL.txt ] && cp Resources/Aspekta-OFL.txt "$APP/Contents/Resources/"
+  [ -f macos/Resources/Aspekta-OFL.txt ] && cp macos/Resources/Aspekta-OFL.txt "$APP/Contents/Resources/"
 else
   echo "warning: Aspekta not found, the app will fall back to the system font"
 fi

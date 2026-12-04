@@ -5,7 +5,7 @@ for storage changes is higher than for most projects. This guide covers how to
 get set up and what a good change looks like.
 
 Ballast is two native apps that follow the same rules: the Windows app in
-`windows/` (.NET) and the Mac app at the repo root (Swift). Set up whichever
+`windows/` (.NET) and the Mac app in `macos/` (Swift). Set up whichever
 one you are changing. Storage rules should stay in step across both.
 
 ## The Windows app
@@ -47,9 +47,12 @@ CI runs it on every push. Rules that decide what gets deleted belong in
 You need macOS 14 or later and Xcode 26 or later (Swift 6.2). There are no
 third party dependencies.
 
+The Mac app lives in `macos/`, next to `windows/`, `linux/` and `chrome/`. Run
+the commands below from there.
+
 ```sh
 git clone https://github.com/tekcify/ballast.git
-cd ballast
+cd ballast/macos
 swift build
 ```
 
@@ -63,20 +66,20 @@ open build/Ballast.app
 `build.sh` signs ad-hoc when you have no Developer ID identity, which is fine for
 development. Alerts then arrive as plain AppleScript notifications.
 
-The project is a Swift package, so you can also open the folder in Xcode with
+The project is a Swift package, so you can also open `macos/` in Xcode with
 `xed .` and run the `Ballast` scheme.
 
 ### Mac project layout
 
 | Folder | What lives there |
 | --- | --- |
-| `Sources/Ballast/System` | Memory and process probes, app grouping, quitting |
-| `Sources/Ballast/Advisor` | Scores apps and decides what to recommend |
-| `Sources/Ballast/Alerts` | Notification delivery and the fallback path |
-| `Sources/Ballast/Storage` | Cleanup targets, the scanner, the cleaner and `DeletionGuard` |
-| `Sources/Ballast/Model` | The `Monitor` that drives the UI, preferences, login item |
-| `Sources/Ballast/UI` | The SwiftUI panes and shared theme |
-| `Sources/Ballast/Support` | Diagnostics, formatting and the shell helper |
+| `macos/Sources/Ballast/System` | Memory and process probes, app grouping, quitting |
+| `macos/Sources/Ballast/Advisor` | Scores apps and decides what to recommend |
+| `macos/Sources/Ballast/Alerts` | Notification delivery and the fallback path |
+| `macos/Sources/Ballast/Storage` | Cleanup targets, the scanner, the cleaner and `DeletionGuard` |
+| `macos/Sources/Ballast/Model` | The `Monitor` that drives the UI, preferences, login item |
+| `macos/Sources/Ballast/UI` | The SwiftUI panes and shared theme |
+| `macos/Sources/Ballast/Support` | Diagnostics, formatting and the shell helper |
 
 The package uses Swift 6 language mode with the main actor as the default
 isolation. Plain data types read by actors need to be marked `nonisolated`.
@@ -84,7 +87,7 @@ isolation. Plain data types read by actors need to be marked `nonisolated`.
 ### Checking a Mac change
 
 The diagnostic modes are the main test harness for the Mac app, and every pull
-request should say which ones you ran.
+request should say which ones you ran. Run them from `macos/`.
 
 ```sh
 swift build -c release
@@ -93,7 +96,7 @@ BALLAST_DIAGNOSTIC=scan   .build/release/Ballast   # storage dry run, deletes no
 BALLAST_DIAGNOSTIC=layout .build/release/Ballast   # fails if the popover collapses
 BALLAST_DIAGNOSTIC=render .build/release/Ballast   # writes /tmp/ballast-*.png
 BALLAST_DIAGNOSTIC=headsup .build/release/Ballast  # shows the heads-up card for ten seconds
-BALLAST_DIAGNOSTIC=readme .build/release/Ballast   # re-renders the README screenshots into assets/
+BALLAST_DIAGNOSTIC=readme BALLAST_OUT=../assets .build/release/Ballast   # re-renders the README screenshots
 swift test                                          # heads-up timing, smart pick, saved scans
 ```
 
@@ -108,7 +111,7 @@ target for the Mac guard would be a very welcome contribution.
 
 ## Adding a cleanup target
 
-Targets live in `Sources/Ballast/Storage/CleanupTarget.swift` on the Mac and
+Targets live in `macos/Sources/Ballast/Storage/CleanupTarget.swift` on the Mac and
 `windows/src/Ballast.Core/Storage/CleanupTarget.cs` on Windows. A new target
 needs:
 
@@ -140,7 +143,7 @@ issue.
    `fix/scan-timeout` or `feature/docker-cache`.
 2. Keep each pull request to one change, and keep unrelated reformatting out of
    it.
-3. Make sure `swift build -c release` passes without new warnings, and for
+3. Make sure `swift build -c release` passes in `macos/` without new warnings, and for
    Windows changes that `dotnet build windows/Ballast.slnx -c Release` and
    `dotnet test windows/tests/Ballast.Core.Tests` pass.
 4. Fill in the pull request template, including which checks you ran and on
