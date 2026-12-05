@@ -35,6 +35,9 @@ final class SettingsWindowController {
     private let selection = SettingsSelection()
 
     func show(monitor: Monitor, section: SettingsSection? = nil) {
+        // The island only collapses on clicks outside Ballast, and this window
+        // is Ballast's own, so shrink it back to the pill before opening.
+        (monitor.headsUp as? IslandController)?.collapsePanel()
         if let section { selection.section = section }
         let window = window ?? Self.makeWindow(
             rootView: SettingsWindowView(monitor: monitor, selection: selection)
