@@ -34,6 +34,9 @@ public class GateTests
     [InlineData("git commit -m \"run vitest in CI\"", null)]
     [InlineData("echo next build; ls", null)]
     [InlineData("grep -rn webpack src", null)]
+    [InlineData("ls -d ~/.cache/puppeteer/chrome*/*/chrome-mac*/*.app", null)]
+    [InlineData("find ~/Library/Caches/ms-playwright -maxdepth 3", null)]
+    [InlineData("ls ~/.cache/puppeteer; npx playwright test", "playwright")]
     [InlineData("bash --norc vitest.sh", null)]
     [InlineData("ballast gate -- npx vitest", null)]
     public void TheHookReadsCommandsLikeAShell(string command, string? pattern) =>

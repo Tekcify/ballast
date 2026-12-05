@@ -569,6 +569,16 @@ public sealed class GateCommandTests : IDisposable
     }
 
     [Fact]
+    public void WindowsLoadIsTheBusyShareTimesTheCpus()
+    {
+        Assert.Equal(6, WindowsGateMath.LoadFrom(idle: 250, total: 1_000, cpus: 8), 6);
+        Assert.Equal(0, WindowsGateMath.LoadFrom(idle: 0, total: 0, cpus: 8));
+        Assert.Equal(8, WindowsGateMath.LoadFrom(idle: -5, total: 100, cpus: 8));
+        Assert.Equal(50, WindowsGateMath.CpuPercent(kernel100ns: 100_000_000, user100ns: 200_000_000, TimeSpan.FromMinutes(1)), 6);
+        Assert.Equal(-1, WindowsGateMath.CpuPercent(1, 1, TimeSpan.Zero));
+    }
+
+    [Fact]
     public void MacReadingsAreParsed()
     {
         var processes = MacGateProbe.ParsePs(

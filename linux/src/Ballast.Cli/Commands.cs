@@ -36,7 +36,9 @@ public sealed class Commands(Version version)
         // gate passes everything after it to the job, so it reads its own options.
         if (command == "gate")
         {
-            IGateProbe probe = OperatingSystem.IsMacOS() ? new MacGateProbe() : new LinuxGateProbe(_proc);
+            IGateProbe probe = OperatingSystem.IsWindows() ? new WindowsGateProbe()
+                : OperatingSystem.IsMacOS() ? new MacGateProbe()
+                : new LinuxGateProbe(_proc);
             return await GateCommand.RunAsync(args[1..], probe, Console.In, Console.Out, Console.Error);
         }
         var rest = args.Skip(1).ToArray();
