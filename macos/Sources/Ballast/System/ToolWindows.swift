@@ -284,11 +284,11 @@ nonisolated struct ToolLine: Sendable, Identifiable {
 
 /// Plain-words lines for the tools view. Mirrors `ToolSummary` and `ToolLines` in the Windows core.
 nonisolated enum ToolLines {
-    /// Such as "3 Claude Code sessions, 2 idle for 40m or more".
+    /// Such as "3 sessions, 2 idle for 40m or more"; the line's name says which agent.
     static func agents(_ label: String, idle: [TimeInterval?], idleAfter: TimeInterval) -> String {
         let count = idle.count
         let sleeping = idle.compactMap { $0 }.filter { $0 >= idleAfter }
-        let head = count == 1 ? "1 \(label) session" : "\(count) \(label) sessions"
+        let head = count == 1 ? "1 session" : "\(count) sessions"
         guard let least = sleeping.min() else { return head }
         let tail = sleeping.count == count
             ? (count == 1 ? "idle for \(Fmt.duration(least))" : "all idle for \(Fmt.duration(least)) or more")

@@ -99,6 +99,9 @@ struct MemoryPane: View {
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                 }
+                Text(Headroom.line(vm))
+                    .font(Theme.caption)
+                    .foregroundStyle(.secondary)
 
                 if monitor.history.isChartable {
                     VStack(alignment: .leading, spacing: 4) {
@@ -143,6 +146,10 @@ struct MemoryPane: View {
             if let cpu = monitor.cpuUsage {
                 StatCard(label: "CPU", value: Fmt.percent(cpu), note: cpu >= 0.85 ? "Running hot" : "processor",
                          tint: cpu >= 0.85 ? Theme.warning : nil)
+            }
+            if let load = monitor.load {
+                let busy = load.isOverloaded || load.isHot
+                StatCard(label: "Load", value: load.value, note: load.note, tint: busy ? Theme.warning : nil)
             }
             if let swap = monitor.swap {
                 let high = swap.used >= monitor.prefs.swapThresholdBytes
@@ -241,6 +248,15 @@ struct MemoryPane: View {
                 .font(Theme.body)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if monitor.spikeCount > 0 {
+                Button("\(monitor.spikeCount) saved \(monitor.spikeCount == 1 ? "snapshot" : "snapshots") of what was running") {
+                    try? FileManager.default.createDirectory(at: SpikeRecorder.folder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(SpikeRecorder.folder)
+                }
+                .buttonStyle(.link)
+                .font(Theme.caption)
+            }
 
             if showDay || staticRender {
                 VStack(spacing: 2) {

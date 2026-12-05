@@ -172,10 +172,10 @@ public class ToolWindowsTests
     public void SummaryCountsIdleSessions()
     {
         var idleAfter = TimeSpan.FromMinutes(20);
-        Assert.Equal("1 Claude Code session", ToolSummary.Agents("Claude Code", [null], idleAfter));
-        Assert.Equal("4 Claude Code sessions, 3 idle for 40m or more",
+        Assert.Equal("1 session", ToolSummary.Agents("Claude Code", [null], idleAfter));
+        Assert.Equal("4 sessions, 3 idle for 40m or more",
             ToolSummary.Agents("Claude Code", [null, TimeSpan.FromMinutes(40), TimeSpan.FromMinutes(55), TimeSpan.FromHours(2)], idleAfter));
-        Assert.Equal("2 Codex sessions, all idle for 60m or more",
+        Assert.Equal("2 sessions, all idle for 60m or more",
             ToolSummary.Agents("Codex", [TimeSpan.FromHours(1), TimeSpan.FromHours(3)], idleAfter));
     }
 
@@ -189,7 +189,7 @@ public class ToolWindowsTests
         Assert.True(lines[0].IsWarning);
         Assert.Contains("Nothing in shop needs it", lines[0].Detail);
         Assert.Equal("Language server", lines[1].Detail);
-        Assert.Equal("1 Claude Code session, idle for 45m", lines[2].Detail);
+        Assert.Equal("1 session, idle for 45m", lines[2].Detail);
         Assert.Equal("VS Code · shop", ToolLines.Title(shop));
     }
 

@@ -234,4 +234,13 @@ public class AdvisorTests
         Assert.Equal("node keeps growing, kinda sus", advice.Headline);
         Assert.EndsWith("Restart it and you get that memory back.", advice.Detail);
     }
+
+    [Fact]
+    public void HeadroomLeavesOutTheNonpagedPool()
+    {
+        var sample = new MemorySample { TotalBytes = 16UL << 30, KernelBytes = 1UL << 30 };
+        Assert.Equal(15UL << 30, sample.HeadroomBytes);
+        Assert.StartsWith("Apps have 15", sample.HeadroomLine);
+        Assert.Contains("Windows holds 1", sample.HeadroomLine);
+    }
 }

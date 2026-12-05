@@ -301,12 +301,12 @@ public sealed class ToolActivity
 /// <summary>Plain-words summaries for the tools view.</summary>
 public static class ToolSummary
 {
-    /// <summary>Such as "3 Claude Code sessions, 2 idle for 40 min".</summary>
+    /// <summary>Such as "3 sessions, 2 idle for 40m or more"; the line's name says which agent.</summary>
     public static string Agents(string label, IReadOnlyList<TimeSpan?> idle, TimeSpan idleAfter)
     {
         var count = idle.Count;
         var sleeping = idle.Where(i => i is { } span && span >= idleAfter).Select(i => i!.Value).ToArray();
-        var head = count == 1 ? $"1 {label} session" : $"{count} {label} sessions";
+        var head = count == 1 ? "1 session" : $"{count} sessions";
         if (sleeping.Length == 0) return head;
         var least = sleeping.Min();
         var tail = sleeping.Length == count

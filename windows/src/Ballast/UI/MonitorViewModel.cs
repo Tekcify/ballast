@@ -386,6 +386,7 @@ public sealed class MonitorViewModel : Observable
     public bool HasMemory => _memory is not null;
     public string UsedText => _memory is null ? "" : Fmt.Bytes(_memory.UsedBytes);
     public string OfText => _memory is null ? "" : $"of {Fmt.Bytes(_memory.TotalBytes)} in use";
+    public string HeadroomText => _memory is null || _memory.KernelBytes == 0 ? "" : _memory.HeadroomLine;
     public IReadOnlyList<MeterSegment> Segments => _segments;
     public IReadOnlyList<LegendItem> Legend => _legend;
     public IReadOnlyList<Vital> Vitals => _vitals;

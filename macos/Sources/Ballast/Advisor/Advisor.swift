@@ -13,6 +13,8 @@ struct AdvisorInput {
     var diskForecast: DiskHistory.Forecast?
     /// Named tools found in the same process list as `groups`.
     var tools: ToolReport = .empty
+    /// How fast memory is being unpacked and read back from swap.
+    var churn: ChurnRate? = nil
 }
 
 enum Advisor {
@@ -22,6 +24,7 @@ enum Advisor {
         advice.append(contentsOf: systemAdvice(input, prefs: prefs))
         advice.append(contentsOf: processAdvice(input, prefs: prefs, now: now))
         advice.append(contentsOf: toolAdvice(input, prefs: prefs))
+        if let churn = churnAdvice(input) { advice.append(churn) }
 
         return advice.sorted {
             if $0.severity != $1.severity { return $0.severity > $1.severity }
@@ -202,6 +205,30 @@ enum Advisor {
                     holdsLiveState: candidate.livesInside
                 )
             }
+    }
+
+    // MARK: Compression churn
+
+    /// The pressure level can read normal while the Mac spends its time unpacking
+    /// compressed memory and reading swap. Only said when the pressure card is not.
+    static func churnAdvice(_ input: AdvisorInput) -> Advice? {
+        guard input.pressure == .normal, let churn = input.churn, churn.isThrashing else { return nil }
+        var parts: [String] = []
+        if churn.decompressBytesPerSecond >= ChurnRate.decompressLimit {
+            parts.append("unpacking \(Fmt.rate(churn.decompressBytesPerSecond)) of squeezed memory")
+        }
+        if churn.swapInBytesPerSecond >= ChurnRate.swapInLimit {
+            parts.append("reading \(Fmt.rate(churn.swapInBytesPerSecond)) back from swap")
+        }
+        return Advice(
+            id: "churn",
+            headline: "Your Mac is slow from compression, even though pressure looks fine",
+            detail: "macOS is \(parts.joined(separator: " and ")). Apps wait while it does. Quitting the biggest app gives it room.",
+            severity: .warning,
+            action: .none,
+            reclaimBytes: 0,
+            isSystemWide: true
+        )
     }
 
     // MARK: Named tools

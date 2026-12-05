@@ -44,6 +44,14 @@ final class Monitor {
     var lastQuitOutcome: String?
     /// Whole-machine CPU use between the last two samples, 0 to 1.
     var cpuUsage: Double?
+    /// Load average and thermal state from the last sample.
+    var load: LoadReading?
+    /// Compressor and swap traffic over the last minute.
+    var churn: ChurnRate?
+    /// Snapshots saved when the Mac got into trouble.
+    var spikeCount = SpikeRecorder.count()
+    private var churnTracker = ChurnTracker()
+    private var spikeRecorder = SpikeRecorder()
     private var previousTicks: Probes.CPUTicks?
     /// Held here rather than read from `SMAppService` in each view, because the
     /// service is not observable and a toggle bound to it never redraws.
@@ -148,6 +156,7 @@ final class Monitor {
         var processes: [Probes.RawProcess]
         var workingDirectories: [pid_t: String]
         var battery: BatteryReading?
+        var load: (one: Double, five: Double, fifteen: Double)?
         var tools: ToolReport
         var toolWindows: [ToolWindow]
         var languageGaps: [LanguageGap]
@@ -212,6 +221,7 @@ final class Monitor {
             processes: processes,
             workingDirectories: directories,
             battery: BatteryProbe.read(),
+            load: Probes.loadAverage(),
             tools: tools,
             toolWindows: windows,
             languageGaps: gaps,
@@ -253,6 +263,12 @@ final class Monitor {
         )
         approximateCount = groups.filter(\.isApproximate).count
         tools = sample.tools
+        churnTracker.record(sample.vm, at: sample.at)
+        churn = churnTracker.rate
+        load = sample.load.map {
+            LoadReading(one: $0.one, five: $0.five, cores: ProcessInfo.processInfo.activeProcessorCount,
+                        thermal: ProcessInfo.processInfo.thermalState)
+        }
         toolActivity.record(sample.tools.copies, at: sample.at)
         let idleAfter = prefs.idleMinutes * 60
         toolWindowLines = sample.toolWindows
@@ -279,15 +295,46 @@ final class Monitor {
                 lastActive: lastActive,
                 reclaimableStorage: reclaimableBytes > 0 ? reclaimableBytes : nil,
                 diskForecast: diskForecast,
-                tools: tools
+                tools: tools,
+                churn: churn
             ),
             prefs: prefs,
             now: sample.at
         )
+        recordSpike(sample)
 
         updateHeadsUp(at: sample.at)
         notify()
         await maybeAutoScan()
+    }
+
+    /// Saves a snapshot when pressure, load, heat or churn spike, at most every 15 minutes.
+    private func recordSpike(_ sample: Sample) {
+        let reasons = SpikeRecorder.reasons(pressure: sample.pressure, load: load, churn: churn)
+        guard spikeRecorder.shouldSave(reasons: reasons, at: sample.at) else { return }
+        let snapshot = SpikeSnapshot(
+            at: sample.at,
+            reasons: reasons,
+            pressure: String(describing: sample.pressure),
+            load1: load?.one,
+            thermal: load?.thermalLabel,
+            usedBytes: sample.vm.usedBytes,
+            totalBytes: sample.vm.totalBytes,
+            wiredBytes: sample.vm.wiredBytes,
+            compressedBytes: sample.vm.compressedBytes,
+            swapUsedBytes: sample.swap?.used,
+            decompressBytesPerSecond: churn?.decompressBytesPerSecond,
+            swapInBytesPerSecond: churn?.swapInBytesPerSecond,
+            apps: groups.prefix(40).map { .init(name: $0.name, memoryBytes: $0.memoryBytes, cpuPercent: $0.cpuPercent, processes: $0.processCount) },
+            tools: toolWindowLines.flatMap { entry in
+                entry.lines.map { .init(window: ToolLines.title(entry.window), name: $0.name, detail: $0.detail, memoryBytes: $0.memoryBytes) }
+            }
+        )
+        Task.detached(priority: .utility) {
+            SpikeRecorder.save(snapshot)
+            let count = SpikeRecorder.count()
+            await MainActor.run { self.spikeCount = count }
+        }
     }
 
     private func recordTimeline(_ sample: Sample) {

@@ -125,10 +125,10 @@ struct ToolWindowsTests {
     }
 
     @Test func summaryCountsIdleSessions() {
-        #expect(ToolLines.agents("Claude Code", idle: [nil], idleAfter: 1_200) == "1 Claude Code session")
+        #expect(ToolLines.agents("Claude Code", idle: [nil], idleAfter: 1_200) == "1 session")
         #expect(ToolLines.agents("Claude Code", idle: [nil, 2_400, 3_300, 7_200], idleAfter: 1_200)
-            == "4 Claude Code sessions, 3 idle for 40m or more")
-        #expect(ToolLines.agents("Codex", idle: [3_600, 10_800], idleAfter: 1_200) == "2 Codex sessions, all idle for 60m or more")
+            == "4 sessions, 3 idle for 40m or more")
+        #expect(ToolLines.agents("Codex", idle: [3_600, 10_800], idleAfter: 1_200) == "2 sessions, all idle for 60m or more")
     }
 
     @Test func linesPutAgentsTogetherAndWarnAboutUnneededServers() throws {
@@ -138,7 +138,7 @@ struct ToolWindowsTests {
         #expect(lines.map(\.name) == ["Pylance", "tsserver", "Claude Code"])
         #expect(lines[0].isWarning)
         #expect(lines[0].detail.contains("Nothing in shop needs it"))
-        #expect(lines[2].detail == "1 Claude Code session, idle for 45m")
+        #expect(lines[2].detail == "1 session, idle for 45m")
         #expect(ToolLines.title(shop) == "VS Code · shop")
     }
 }

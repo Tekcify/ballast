@@ -16,8 +16,24 @@ nonisolated enum Probes {
         var freeBytes: UInt64
         var pageInsBytes: UInt64
         var pageOutsBytes: UInt64
+        /// Running totals since boot of memory squeezed into and unpacked from
+        /// the compressor, and read from and written to swap.
+        var compressionsBytes: UInt64 = 0
+        var decompressionsBytes: UInt64 = 0
+        var swapInsBytes: UInt64 = 0
+        var swapOutsBytes: UInt64 = 0
 
         var usedBytes: UInt64 { wiredBytes + compressedBytes + appBytes }
+
+        /// Memory apps can have: everything but what the kernel has wired down.
+        var headroomBytes: UInt64 { totalBytes > wiredBytes ? totalBytes - wiredBytes : 0 }
+    }
+
+    /// The 1, 5 and 15 minute load averages.
+    nonisolated static func loadAverage() -> (one: Double, five: Double, fifteen: Double)? {
+        var loads = [Double](repeating: 0, count: 3)
+        guard getloadavg(&loads, 3) == 3 else { return nil }
+        return (loads[0], loads[1], loads[2])
     }
 
     nonisolated static func vmSample() -> VMSample? {
@@ -47,7 +63,11 @@ nonisolated enum Probes {
             cachedBytes: (external + purgeable) * ps,
             freeBytes: UInt64(stats.free_count + stats.speculative_count) * ps,
             pageInsBytes: UInt64(stats.pageins) * ps,
-            pageOutsBytes: UInt64(stats.pageouts) * ps
+            pageOutsBytes: UInt64(stats.pageouts) * ps,
+            compressionsBytes: UInt64(stats.compressions) * ps,
+            decompressionsBytes: UInt64(stats.decompressions) * ps,
+            swapInsBytes: UInt64(stats.swapins) * ps,
+            swapOutsBytes: UInt64(stats.swapouts) * ps
         )
     }
 

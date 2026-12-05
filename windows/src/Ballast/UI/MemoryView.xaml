@@ -17,6 +17,8 @@
                 <TextBlock Text="{Binding UsedText}" Style="{StaticResource T.Display}" />
                 <TextBlock Text="{Binding OfText}" Style="{StaticResource T.Body}" VerticalAlignment="Bottom" Margin="8,0,0,8" />
             </StackPanel>
+            <TextBlock Text="{Binding HeadroomText}" Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                       Visibility="{Binding HeadroomText, Converter={StaticResource Visible}}" />
 
             <StackPanel Visibility="{Binding IsChartable, Converter={StaticResource Visible}}" Margin="0,8,0,0">
                 <ui:HistoryChart Height="40" Points="{Binding ChartPoints}" />
