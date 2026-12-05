@@ -25,10 +25,10 @@
     "orphanKinds": ["agent", "mcp", "languageServer"],
     "duplicateKinds": ["mcp"],
     "hosts": [
-      { "name": "VS Code", "paths": ["/Visual Studio Code.app/", "/Visual Studio Code - Insiders.app/", "\\Microsoft VS Code\\", "\\Microsoft VS Code Insiders\\"] },
-      { "name": "Cursor", "paths": ["/Cursor.app/", "\\Programs\\cursor\\"] },
-      { "name": "Antigravity", "paths": ["/Antigravity.app/", "\\Programs\\Antigravity\\"] },
-      { "name": "Windsurf", "paths": ["/Windsurf.app/", "\\Programs\\Windsurf\\"] },
+      { "name": "VS Code", "settingsFolders": ["Code", "Code - Insiders"], "paths": ["/Visual Studio Code.app/", "/Visual Studio Code - Insiders.app/", "\\Microsoft VS Code\\", "\\Microsoft VS Code Insiders\\"] },
+      { "name": "Cursor", "settingsFolders": ["Cursor"], "paths": ["/Cursor.app/", "\\Programs\\cursor\\"] },
+      { "name": "Antigravity", "settingsFolders": ["Antigravity"], "paths": ["/Antigravity.app/", "\\Programs\\Antigravity\\"] },
+      { "name": "Windsurf", "settingsFolders": ["Windsurf"], "paths": ["/Windsurf.app/", "\\Programs\\Windsurf\\"] },
       { "name": "Zed", "paths": ["/Zed.app/", "\\Zed\\"] },
       { "name": "JetBrains", "paths": ["/IntelliJ IDEA", "/PyCharm", "/WebStorm", "/Rider.app/", "/GoLand", "\\JetBrains\\"] },
       { "name": "Terminal", "paths": ["/Terminal.app/", "/iTerm.app/", "/Ghostty.app/", "/Warp.app/", "/WezTerm.app/", "/kitty.app/", "/Alacritty.app/", "\\Microsoft.WindowsTerminal_", "\\WindowsTerminal.exe"] }

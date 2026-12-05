@@ -136,14 +136,15 @@ internal static class Probes
         foreach (var process in processes)
         {
             if (process.SessionId != session || process.Pid == self || process.Pid <= 4) continue;
-            var cwd = WorkingDirectory(process.Pid);
+            var cwd = WorkingDirectoryOf(process.Pid);
             if (cwd is null || !WinPath.IsInside(cwd, Home)) continue;
             map[WinPath.Normalize(cwd)] = Grouping.StemOf(process.ImageName);
         }
         return map;
     }
 
-    private static unsafe string? WorkingDirectory(int pid)
+    /// <summary>The working folder of a process in this session, or null when it cannot be read.</summary>
+    public static unsafe string? WorkingDirectoryOf(int pid)
     {
         var handle = Native.OpenProcess(Native.ProcessQueryInformation | Native.ProcessVmRead, false, pid);
         if (handle == 0) return null;

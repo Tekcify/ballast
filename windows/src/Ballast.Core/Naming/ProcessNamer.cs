@@ -90,6 +90,11 @@ public sealed class ToolKinds
 public sealed class ToolHost
 {
     public string Name { get; set; } = "";
+    /// <summary>
+    /// The editor's folder under Application Support or AppData\Roaming, where
+    /// User/globalStorage/storage.json lists its open windows. Empty for terminals.
+    /// </summary>
+    public List<string> SettingsFolders { get; set; } = [];
     public List<string> Paths { get; set; } = [];
 
     public bool Matches(string? executablePath) =>

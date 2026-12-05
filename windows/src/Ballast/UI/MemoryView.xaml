@@ -263,5 +263,43 @@
 
         <Button HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource B.Quiet}" Content="{Binding ShowAllText}"
                 Command="{Binding ToggleShowAll}" Visibility="{Binding ShowAllVisible, Converter={StaticResource Visible}}" />
+
+        <StackPanel Visibility="{Binding HasToolWindows, Converter={StaticResource Visible}}">
+            <Border Style="{StaticResource Gap}" />
+            <TextBlock Text="CODING TOOLS" Style="{StaticResource T.Section}" Margin="0,0,0,8" />
+            <ItemsControl ItemsSource="{Binding ToolWindowItems}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8" Padding="12,10">
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding MemoryText}" Style="{StaticResource T.Number}" FontSize="12" />
+                                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"
+                                               TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding Lines}" Focusable="False" Margin="0,4,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,4,0,0">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding MemoryText}" Style="{StaticResource T.Caption}" Margin="10,0,0,0" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource Ink}" />
+                                                    <TextBlock x:Name="Detail" Text="{Binding Detail}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                                                    <Setter TargetName="Detail" Property="Foreground" Value="#FFC67A2E" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
     </StackPanel>
 </UserControl>

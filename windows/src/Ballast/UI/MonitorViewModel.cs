@@ -239,6 +239,59 @@ public sealed class MonitorViewModel : Observable
 
     /// <summary>Named tools from the last sample: agents, MCP servers, language servers.</summary>
     public ToolReport Tools { get; private set; } = ToolReport.Empty;
+
+    private readonly ToolActivity _toolActivity = new();
+    private readonly Dictionary<string, (DateTime At, bool? Found)> _fileChecks = [];
+    private (DateTime At, IReadOnlyList<OpenWorkspace> Workspaces) _editorState = (DateTime.MinValue, []);
+    private static readonly string RoamingFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+    /// <summary>Each editor window or terminal with its agents and language servers.</summary>
+    public IReadOnlyList<ToolWindowItem> ToolWindowItems { get; private set; } = [];
+
+    public bool HasToolWindows => ToolWindowItems.Count > 0;
+
+    /// <summary>Runs on the sampling thread: reads working folders, editor state and project files.</summary>
+    private (IReadOnlyList<ToolWindow> Windows, IReadOnlyList<LanguageGap> Gaps) BuildToolWindows(ToolReport tools, DateTime now)
+    {
+        if (tools.Copies.Count == 0) return ([], []);
+        var folders = new Dictionary<int, string>();
+        foreach (var copy in tools.Copies)
+        {
+            if (Probes.WorkingDirectoryOf(copy.Root.Pid) is { } cwd) folders[copy.Root.Pid] = cwd;
+        }
+        if (now - _editorState.At > TimeSpan.FromSeconds(30)) _editorState = (now, EditorState.Read(RoamingFolder));
+        var windows = ToolWindows.Build(tools, folders, _editorState.Workspaces);
+        var gaps = ToolWindows.LanguageGaps(windows, (root, patterns) =>
+        {
+            // A project's files change slowly, and the walk is not free.
+            var key = root + "|" + string.Join(',', patterns);
+            lock (_fileChecks)
+            {
+                if (_fileChecks.TryGetValue(key, out var known) && now - known.At < TimeSpan.FromMinutes(10)) return known.Found;
+            }
+            var found = ToolWindows.HasFiles(root, patterns);
+            lock (_fileChecks) _fileChecks[key] = (now, found);
+            return found;
+        });
+        return (windows, gaps);
+    }
+
+    private void ApplyToolWindows(IReadOnlyList<ToolWindow> windows, IReadOnlyList<LanguageGap> gaps, DateTime now)
+    {
+        _toolActivity.Record(Tools.Copies.Select(c => (c.Root, c.CpuPercent >= 1.0)), now);
+        var idleAfter = TimeSpan.FromMinutes(Settings.IdleMinutes);
+        ToolWindowItems = windows
+            .Where(w => w.Tools.Any(t => t.Kind is ToolKind.Agent or ToolKind.LanguageServer or ToolKind.Mcp))
+            .Select(w => new ToolWindowItem(
+                ToolLines.Title(w),
+                Fmt.Bytes(w.MemoryBytes),
+                ToolLines.For(w, gaps, root => _toolActivity.IdleFor(root, now), idleAfter)
+                    .Select(l => new ToolLineItem(l.Name, l.Detail, Fmt.Bytes(l.MemoryBytes), l.IsWarning))
+                    .ToArray()))
+            .ToArray();
+        Raise(nameof(ToolWindowItems));
+        Raise(nameof(HasToolWindows));
+    }
     private IReadOnlyList<MeterSegment> _segments = [];
     private IReadOnlyList<LegendItem> _legend = [];
     private IReadOnlyList<Vital> _vitals = [];
@@ -520,9 +573,12 @@ public sealed class MonitorViewModel : Observable
                 var windows = Probes.Windows(out var foreground);
                 var groups = Grouping.Build(processes, windows, foreground, _sampler.Describe, now);
                 var tools = ToolFinder.Find(processes);
-                return (Memory: Probes.Memory(_sampler.CompressedBytes), Disk: Probes.Disk(), Groups: groups, Tools: tools, At: now);
+                var windowsOfTools = BuildToolWindows(tools, now);
+                return (Memory: Probes.Memory(_sampler.CompressedBytes), Disk: Probes.Disk(), Groups: groups, Tools: tools,
+                    ToolWindows: windowsOfTools, At: now);
             });
             Tools = snapshot.Tools;
+            ApplyToolWindows(snapshot.ToolWindows.Windows, snapshot.ToolWindows.Gaps, snapshot.At);
             Apply(snapshot.Memory, snapshot.Disk, snapshot.Groups, snapshot.At);
         }
         catch (Exception ex)
@@ -859,3 +915,7 @@ public sealed class MonitorViewModel : Observable
         _ => string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1],
     };
 }
+
+public sealed record ToolLineItem(string Name, string Detail, string MemoryText, bool IsWarning);
+
+public sealed record ToolWindowItem(string Title, string MemoryText, IReadOnlyList<ToolLineItem> Lines);
