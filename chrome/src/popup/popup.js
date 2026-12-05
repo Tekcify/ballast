@@ -11,6 +11,7 @@ import { bytes, duration, percent, plural, rate } from '../core/fmt.js';
 import { GrowthTracker } from '../core/growth.js';
 import { categoryOf, discardableTabs, typeName } from '../core/model.js';
 import { Pressure, pressureClass, pressureLabel } from '../core/pressure.js';
+import { auditLine, everySiteExtensions } from '../core/extensions.js';
 import { derive, loadSpec } from '../core/tuning.js';
 import {
   GRACE_MS, buildSnapshot, closeTabs, discardTabs, endProcess, faviconUrl, focusTab, freeUp,
@@ -911,9 +912,30 @@ function fillSettings() {
   renderBadgeChoice();
   renderIgnored();
   renderFitted();
+  renderExtensions();
   setText($('settings-note'), state.live
     ? 'This Chrome exposes chrome.processes, so Ballast reads every process directly.'
     : 'chrome.processes only exists on Chrome Dev and Canary, so on this channel Ballast works tab by tab and cannot measure each tab.');
+}
+
+/** The extension audit. Needs the optional "management" permission, asked for on a click. */
+async function renderExtensions() {
+  const granted = await chrome.permissions.contains({ permissions: ['management'] }).catch(() => false);
+  $('extensions-check').hidden = granted;
+  const list = $('extensions-list');
+  if (!granted) {
+    list.hidden = true;
+    return;
+  }
+  const all = await chrome.management.getAll();
+  const others = all.filter((e) => e.enabled && e.type === 'extension' && e.id !== chrome.runtime.id);
+  const found = everySiteExtensions(all, chrome.runtime.id);
+  setText($('extensions-line'), auditLine(found, others.length));
+  list.hidden = found.length === 0;
+  list.replaceChildren(...found.map(({ name, settingsUrl }) =>
+    el('div', { class: 'setting' },
+      el('span', { class: 'setting-label', text: name }),
+      el('button', { class: 'quiet tint-blue', type: 'button', text: 'Site access', 'aria-label': `Site access for ${name}`, 'data-url': settingsUrl }))));
 }
 
 async function renderFitted() {
@@ -1081,6 +1103,15 @@ async function start() {
     render();
   });
 
+  $('extensions-check').addEventListener('click', async () => {
+    // Must run inside the click: Chrome only shows the prompt for a user gesture.
+    const granted = await chrome.permissions.request({ permissions: ['management'] }).catch(() => false);
+    if (granted) renderExtensions();
+  });
+  $('extensions-list').addEventListener('click', (event) => {
+    const url = event.target.closest('[data-url]')?.dataset.url;
+    if (url) chrome.tabs.create({ url });
+  });
   $('tab-memory').addEventListener('click', () => setPane('memory'));
   $('open-settings').addEventListener('click', () => setPane('settings'));
   for (const [id, key, min, max, step] of NUMBER_PREFS) {
