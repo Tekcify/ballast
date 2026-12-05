@@ -6,6 +6,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case headsUp = "Heads-up"
     case alerts = "Alerts"
     case storage = "Storage"
+    case checkup = "Checkup"
     case advanced = "Advanced"
     case about = "About"
 
@@ -17,6 +18,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .headsUp: "capsule.portrait"
         case .alerts: "bell"
         case .storage: "internaldrive"
+        case .checkup: "checklist"
         case .advanced: "slider.horizontal.3"
         case .about: "info.circle"
         }
@@ -132,6 +134,7 @@ struct SettingsWindowView: View {
         case .headsUp: HeadsUpSettings(monitor: monitor)
         case .alerts: AlertSettings(monitor: monitor)
         case .storage: StorageSettings(monitor: monitor)
+        case .checkup: CheckupSettings(monitor: monitor)
         case .advanced: AdvancedSettings(monitor: monitor)
         case .about: AboutSettings(monitor: monitor)
         }
@@ -843,6 +846,109 @@ private struct AdvancedSettings: View {
                         Spacer(minLength: 8)
                         Text(value.display).font(Theme.number)
                     }
+                }
+            }
+        }
+    }
+}
+
+/// The setup checkup: the settings outside Ballast that decide how well a
+/// developer's Mac copes with memory. Reads other apps' settings, never edits them.
+private struct CheckupSettings: View {
+    var monitor: Monitor
+    @State private var items: [CheckItem] = []
+    @State private var confirming: CheckItem.Action?
+    @State private var note: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SettingsGroup(
+                title: items.isEmpty ? "Checking" : Checkup.score(items),
+                footer: note ?? "Ballast reads these settings and never changes another app's. Lines for tools you don't have are left out."
+            ) {
+                ForEach(Array(items.filter { $0.passed != nil }.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { SettingsDivider() }
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: item.passed == true ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                            .foregroundStyle(item.passed == true ? Theme.appMemory : Theme.warning)
+                            .accessibilityLabel(item.passed == true ? "Done" : "Needs a change")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title).font(Theme.font(12.5, 500))
+                            Text(item.detail)
+                                .font(Theme.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        if let action = item.action, let title = item.actionTitle {
+                            QuietButton(title: title, tint: Theme.appMemory) { confirming = action }
+                        }
+                    }
+                }
+            }
+
+            SettingsGroup(title: "Docker cache", footer: "Clears the build cache and images nothing uses. Containers and volumes, so your local databases, are kept.") {
+                HStack {
+                    Text("Docker must be running.").font(Theme.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    QuietButton(title: "Clear Docker cache", tint: Theme.appMemory) { confirming = .clearDockerCache }
+                }
+            }
+        }
+        .task { refresh() }
+        .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
+            Button(confirmButton) { if let action = confirming { run(action) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(confirmMessage)
+        }
+    }
+
+    private var confirmTitle: String {
+        switch confirming {
+        case .keepSpotlightOut(let folders): "Keep Spotlight out of \(folders.count) \(folders.count == 1 ? "folder" : "folders")?"
+        case .clearDockerCache: "Clear Docker's build cache?"
+        case nil: ""
+        }
+    }
+
+    private var confirmButton: String {
+        if case .clearDockerCache = confirming { return "Clear cache" }
+        return "Keep Spotlight out"
+    }
+
+    private var confirmMessage: String {
+        switch confirming {
+        case .keepSpotlightOut(let folders):
+            "Adds an empty .metadata_never_index file to " + folders.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+                + ". Delete the file to undo."
+        case .clearDockerCache:
+            "Runs docker builder prune and docker image prune. The next build downloads and rebuilds what it needs. Containers and volumes are kept."
+        case nil: ""
+        }
+    }
+
+    private func refresh() {
+        let ram = ProcessInfo.processInfo.physicalMemory
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        Task.detached(priority: .userInitiated) {
+            let found = Checkup.gather(ramBytes: ram, cores: cores)
+            await MainActor.run { items = found }
+        }
+    }
+
+    private func run(_ action: CheckItem.Action) {
+        switch action {
+        case .keepSpotlightOut(let folders):
+            let done = Checkup.keepSpotlightOut(folders)
+            note = "Spotlight now skips \(done.count) of \(folders.count) folders."
+            refresh()
+        case .clearDockerCache:
+            note = "Clearing Docker's cache…"
+            Task.detached(priority: .userInitiated) {
+                let freed = await Checkup.clearDockerCache()
+                await MainActor.run {
+                    note = freed.map { "Docker gave back \(Fmt.bytes($0))." } ?? "Docker isn't running, so there was nothing to clear."
                 }
             }
         }

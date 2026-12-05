@@ -91,6 +91,9 @@ enum Diagnostic {
                 print("  LINE \(line.isWarning ? "!" : " ") \(line.name) \(line.memoryBytes) :: \(line.detail)")
             }
         }
+        for item in Checkup.gather(ramBytes: vm.totalBytes, cores: ProcessInfo.processInfo.activeProcessorCount) {
+            print("CHECK \(item.passed.map { $0 ? "ok  " : "fix " } ?? "n/a ")\(item.title) :: \(item.detail)")
+        }
         for set in tools.duplicates {
             print("DUPLICATE \(set.label) \(set.copies.count) copies, keep \(set.keep.root.pid), extra \(set.extraBytes)")
         }

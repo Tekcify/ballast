@@ -203,6 +203,12 @@ actor Cleaner {
             .appendingPathComponent("Library/Application Support/Ballast/cleanup-log.jsonl")
     }
 
+    /// Logs a removal another tool made at Ballast's request, such as Docker
+    /// clearing its build cache, so every removal is in one log.
+    func logExternal(path: String, bytes: UInt64, method: String, category: String) {
+        append([LogEntry(at: Date(), path: path, bytes: bytes, method: method, risk: "review", category: category)])
+    }
+
     private func append(_ entries: [LogEntry]) {
         guard !entries.isEmpty else { return }
         let url = Self.logURL(home: home)

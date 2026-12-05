@@ -66,7 +66,7 @@ enum RenderPreview {
             monitor.pressure = actual
 
             let selection = SettingsSelection()
-            for section in [SettingsSection.headsUp, .general, .alerts, .advanced, .about] {
+            for section in [SettingsSection.headsUp, .general, .alerts, .checkup, .advanced, .about] {
                 selection.section = section
                 renderInSettingsWindow(SettingsWindowView(monitor: monitor, selection: selection),
                                        to: "/tmp/ballast-settings-\(section.rawValue.lowercased()).png")
