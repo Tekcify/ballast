@@ -299,4 +299,40 @@ nonisolated enum Probes {
         else { return nil }
         return DiskSample(total: UInt64(total), available: UInt64(max(available, 0)))
     }
+
+    // MARK: Machine
+
+    nonisolated static func sysctlInt(_ name: String) -> Int? {
+        var value: Int64 = 0
+        var size = MemoryLayout<Int64>.size
+        guard sysctlbyname(name, &value, &size, nil, 0) == 0 else { return nil }
+        return size == MemoryLayout<Int32>.size ? Int(Int32(truncatingIfNeeded: value)) : Int(value)
+    }
+
+    nonisolated static func sysctlString(_ name: String) -> String? {
+        var size = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return nil }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctlbyname(name, &buffer, &size, nil, 0) == 0 else { return nil }
+        return String(decoding: buffer.prefix { $0 != 0 }, as: UTF8.self)
+    }
+
+    /// The hardware facts tuning works from. Wired memory stands in for what
+    /// apps can never use: the kernel and graphics memory carved out of RAM.
+    nonisolated static func machineProfile() -> MachineProfile {
+        let gib = 1_073_741_824.0
+        let hybrid = (sysctlInt("hw.nperflevels") ?? 1) > 1
+        let performance = (hybrid ? sysctlInt("hw.perflevel0.physicalcpu") : nil)
+            ?? sysctlInt("hw.physicalcpu") ?? ProcessInfo.processInfo.activeProcessorCount
+        return MachineProfile(
+            ramGB: Double(ProcessInfo.processInfo.physicalMemory) / gib,
+            reservedGB: Double(vmSample()?.wiredBytes ?? 0) / gib,
+            performanceCores: performance,
+            efficiencyCores: hybrid ? sysctlInt("hw.perflevel1.physicalcpu") ?? 0 : 0,
+            diskGB: Double(diskSample()?.total ?? 0) / gib,
+            onBattery: BatteryProbe.read()?.state == .onBattery,
+            isArm: sysctlInt("hw.optional.arm64") == 1,
+            model: sysctlString("hw.model") ?? "Mac"
+        )
+    }
 }

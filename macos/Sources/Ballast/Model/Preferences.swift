@@ -81,6 +81,11 @@ final class Preferences {
     var rankStorageBySize: Bool {
         didSet { defaults.set(rankStorageBySize, forKey: "rankStorageBySize") }
     }
+    /// The tuning mode the Advanced page previews. Nothing reads it to set a
+    /// limit yet: the settings above stay in charge until tuning is switched on.
+    var tuningMode: TuningMode {
+        didSet { defaults.set(tuningMode.rawValue, forKey: "tuningMode") }
+    }
     var activeProjectDays: Double {
         didSet { defaults.set(activeProjectDays, forKey: "activeProjectDays") }
     }
@@ -180,6 +185,7 @@ final class Preferences {
         checkForUpdates = defaults.object(forKey: "checkForUpdates") as? Bool ?? true
         rankStorageBySize = defaults.object(forKey: "rankStorageBySize") as? Bool ?? true
         activeProjectDays = defaults.object(forKey: "activeProjectDays") as? Double ?? 10
+        tuningMode = defaults.string(forKey: "tuningMode").flatMap(TuningMode.init) ?? .balanced
         headsUpStyle = (defaults.string(forKey: "headsUpStyle")).flatMap(HeadsUpStyle.init) ?? .island
         islandScreen = (defaults.string(forKey: "islandScreen")).flatMap(IslandScreen.init) ?? .notch
         islandCornerRadius = defaults.object(forKey: "islandCornerRadius") as? Double ?? Self.islandDefaults.radius

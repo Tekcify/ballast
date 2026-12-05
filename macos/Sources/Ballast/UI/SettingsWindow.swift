@@ -6,6 +6,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case headsUp = "Heads-up"
     case alerts = "Alerts"
     case storage = "Storage"
+    case advanced = "Advanced"
     case about = "About"
 
     var id: String { rawValue }
@@ -16,6 +17,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .headsUp: "capsule.portrait"
         case .alerts: "bell"
         case .storage: "internaldrive"
+        case .advanced: "slider.horizontal.3"
         case .about: "info.circle"
         }
     }
@@ -130,6 +132,7 @@ struct SettingsWindowView: View {
         case .headsUp: HeadsUpSettings(monitor: monitor)
         case .alerts: AlertSettings(monitor: monitor)
         case .storage: StorageSettings(monitor: monitor)
+        case .advanced: AdvancedSettings(monitor: monitor)
         case .about: AboutSettings(monitor: monitor)
         }
     }
@@ -757,6 +760,90 @@ private struct StorageSettings: View {
                 QuietButton(title: "Open storage manager") { monitor.showStorageWindow() }
                 QuietButton(title: "Cleanup log") { monitor.revealInFinder(Cleaner.logURL.path) }
                 Spacer()
+            }
+        }
+    }
+}
+
+/// What tuning would set on this Mac, and why. A preview: the limits on the
+/// other pages stay in charge until tuning is switched on.
+private struct AdvancedSettings: View {
+    var monitor: Monitor
+    @State private var machine = Probes.machineProfile()
+
+    private var prefs: Preferences { monitor.prefs }
+
+    private var values: [TunedValue] { Tuner.derive(machine, prefs.tuningMode) }
+
+    private var chip: String {
+        let cores = machine.efficiencyCores > 0
+            ? "\(machine.performanceCores) performance + \(machine.efficiencyCores) efficiency cores"
+            : "\(machine.performanceCores) cores"
+        return "\(machine.isArm ? "Apple silicon" : "Intel") · \(cores)"
+    }
+
+    private var memory: String {
+        "\(Tuner.number(machine.ramGB)) GB memory, \(Tuner.number(machine.reservedGB)) GB held by macOS, "
+            + "\(Tuner.number(machine.usableGB)) GB for apps"
+    }
+
+    private var modeDetail: String {
+        switch prefs.tuningMode {
+        case .light: "Warns late and stays out of the way."
+        case .balanced: "Warns when it matters. The default."
+        case .max: "Warns early, so you can act before your Mac slows down."
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SettingsGroup(footer: "Read from this Mac each time you open this page.") {
+                HStack(spacing: 12) {
+                    Image(systemName: "desktopcomputer")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Theme.appMemory)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(machine.model) · \(chip)").font(Theme.font(13, 580))
+                        Text(memory).font(Theme.caption).foregroundStyle(.secondary)
+                        Text("\(Tuner.number(machine.diskGB)) GB disk\(machine.onBattery ? " · on battery" : "")")
+                            .font(Theme.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+            }
+
+            SettingsGroup(title: "Mode", footer: "Safety rules never change with the mode: what can be deleted, and what is never touched, stay the same.") {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Fit Ballast to this Mac").font(Theme.font(12.5, 500))
+                        Text(modeDetail).font(Theme.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Segmented(
+                        options: TuningMode.allCases.map { ($0, $0.label) },
+                        selection: Binding(get: { prefs.tuningMode }, set: { prefs.tuningMode = $0 })
+                    )
+                }
+            }
+
+            SettingsGroup(
+                title: "What \(prefs.tuningMode.label) would set",
+                footer: "A preview. The limits on the other pages stay in charge until tuning is switched on."
+            ) {
+                ForEach(Array(values.enumerated()), id: \.element.id) { index, value in
+                    if index > 0 { SettingsDivider() }
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(value.label).font(Theme.font(12.5, 500))
+                            Text(value.why)
+                                .font(Theme.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        Text(value.display).font(Theme.number)
+                    }
+                }
             }
         }
     }
