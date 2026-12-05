@@ -106,8 +106,19 @@ swift test                                          # heads-up timing, smart pic
   popover too, since offscreen rendering does not draw scroll view contents.
 - For storage changes, run the `scan` dry run and check every line it prints.
 
-The Windows core has unit tests for its guard and advisor. A matching Swift test
-target for the Mac guard would be a very welcome contribution.
+`swift test` needs Swift 6.2: Xcode 26, or Command Line Tools for Xcode 26.x
+(26.1 installs on macOS 15.6 and later; 26.4.1 needs macOS 26.2). With Command Line
+Tools alone, Swift Testing lives outside the default search path and its
+Foundation overlay is missing, so pass the path and turn overlays off:
+
+```sh
+F=/Library/Developer/CommandLineTools/Library/Developer/Frameworks
+swift test -j 2 -Xswiftc -F -Xswiftc $F -Xswiftc -Xfrontend -Xswiftc -disable-cross-import-overlays \
+  -Xlinker -F -Xlinker $F -Xlinker -rpath -Xlinker $F
+```
+
+`-j 2` keeps a 4-core Mac usable while it compiles. With Xcode installed, plain
+`swift test` works.
 
 ## Shared rule sheets
 
