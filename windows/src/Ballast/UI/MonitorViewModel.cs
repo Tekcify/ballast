@@ -236,6 +236,9 @@ public sealed class MonitorViewModel : Observable
     private MemorySample? _memory;
     private DiskSample? _disk;
     private IReadOnlyList<AppGroup> _groups = [];
+
+    /// <summary>Named tools from the last sample: agents, MCP servers, language servers.</summary>
+    public ToolReport Tools { get; private set; } = ToolReport.Empty;
     private IReadOnlyList<MeterSegment> _segments = [];
     private IReadOnlyList<LegendItem> _legend = [];
     private IReadOnlyList<Vital> _vitals = [];
@@ -516,8 +519,10 @@ public sealed class MonitorViewModel : Observable
                 var processes = _sampler.Sample();
                 var windows = Probes.Windows(out var foreground);
                 var groups = Grouping.Build(processes, windows, foreground, _sampler.Describe, now);
-                return (Memory: Probes.Memory(_sampler.CompressedBytes), Disk: Probes.Disk(), Groups: groups, At: now);
+                var tools = ToolFinder.Find(processes);
+                return (Memory: Probes.Memory(_sampler.CompressedBytes), Disk: Probes.Disk(), Groups: groups, Tools: tools, At: now);
             });
+            Tools = snapshot.Tools;
             Apply(snapshot.Memory, snapshot.Disk, snapshot.Groups, snapshot.At);
         }
         catch (Exception ex)
@@ -635,6 +640,7 @@ public sealed class MonitorViewModel : Observable
             LastActive = _lastActive,
             ReclaimableStorage = Storage.Reclaimable,
             DiskForecast = DiskForecast,
+            Tools = Tools,
         }, Settings, now);
 
         CollectionSync.Sync(Advice, _advice, a => a.Id, vm => vm.Id, a => new AdviceItem(a, this), (vm, a) => vm.Update(a));

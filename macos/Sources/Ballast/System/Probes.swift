@@ -186,9 +186,10 @@ nonisolated enum Probes {
             let seconds = TimeInterval(entry.kp_proc.p_un.__p_starttime.tv_sec)
             let micros = TimeInterval(entry.kp_proc.p_un.__p_starttime.tv_usec) / 1_000_000
             live.append((pid, seconds + micros))
-            // Apps are named by their bundle; only tools outside one are named
-            // by what they run.
-            let label = path.flatMap { $0.contains(".app/") ? nil : $0 }.flatMap {
+            // Apps are named by their bundle; only tools outside one, and an
+            // editor's plugin helper running a language server, are named by
+            // what they run.
+            let label = path.flatMap { $0.contains(".app/") && !ProcessNamer.wantsArguments($0) ? nil : $0 }.flatMap {
                 ProcessArguments.label(pid: pid, started: seconds + micros, executable: $0)
             }
 

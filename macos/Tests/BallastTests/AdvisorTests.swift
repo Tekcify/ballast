@@ -65,6 +65,24 @@ struct AdvisorTests {
         #expect(advice.first?.appTarget?.name == "Chrome")
     }
 
+    @Test func growingDevServersGetTheirTip() {
+        var growth = GrowthTracker()
+        for step in 0..<8 {
+            var leaking = group("Next.js", gb: 2, running: false)
+            leaking.memoryBytes += UInt64(step) * 300 * 1_048_576
+            growth.record([leaking], at: now.addingTimeInterval(Double(step) * 15))
+        }
+        var current = group("Next.js", gb: 2, running: false)
+        current.memoryBytes += 7 * 300 * 1_048_576
+        let advice = Advisor.advise(input([current], growth: growth), prefs: prefs(), now: now)
+        #expect(advice.first?.detail.contains("NODE_OPTIONS=--max-old-space-size") == true)
+    }
+
+    @Test func devServersThatOnlyRunBigGetNoTip() {
+        let advice = Advisor.advise(input([group("Next.js", gb: 8, running: false)]), prefs: prefs(), now: now)
+        #expect(advice.first?.detail.contains("NODE_OPTIONS") == false)
+    }
+
     @Test func liveStateAppsAreFlaggedSoMakeRoomSkipsThem() {
         let advice = Advisor.advise(input([group("colima", gb: 8)]), prefs: prefs(), now: now)
         #expect(advice.first?.holdsLiveState == true)

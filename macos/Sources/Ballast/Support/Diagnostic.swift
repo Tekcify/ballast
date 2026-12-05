@@ -74,10 +74,20 @@ enum Diagnostic {
             print("GROUP \(group.memoryBytes) \(group.processCount) \(group.pids.prefix(4).map(String.init).joined(separator: ",")) [\(flags)] \(group.name)")
         }
 
+        let tools = ToolFinder.find(processes)
+        for copy in tools.copies.prefix(20) {
+            let flags = [copy.isOrphan ? "orphan" : nil, copy.host.map { "in \($0) \(copy.hostProcess ?? 0)" }].compactMap { $0 }
+            print("TOOL \(copy.memoryBytes) \(copy.root.pid) \(copy.kind) [\(flags.joined(separator: ","))] \(copy.label) (\(copy.processes.count) processes)")
+        }
+        for set in tools.duplicates {
+            print("DUPLICATE \(set.label) \(set.copies.count) copies, keep \(set.keep.root.pid), extra \(set.extraBytes)")
+        }
+
         let advice = Advisor.advise(
             AdvisorInput(
                 vm: vm, swap: swap, pressure: Probes.pressure(), disk: disk,
-                groups: groups, growth: GrowthTracker(), lastActive: [:], reclaimableStorage: nil
+                groups: groups, growth: GrowthTracker(), lastActive: [:], reclaimableStorage: nil,
+                tools: tools
             ),
             prefs: Preferences()
         )

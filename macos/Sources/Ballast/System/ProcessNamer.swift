@@ -8,8 +8,14 @@ nonisolated struct NamingSpec: Decodable, Sendable {
         var executables: [String]
         var contains: [String]
         var names: [String]
+        /// agent, mcp, languageServer, devServer, daemon or notebook.
+        var kind: String?
+        /// Extensions (".py") or file names a language server needs in its folder.
+        var workspaceFiles: [String]
+        /// Advice shown when the tool keeps growing.
+        var tip: String?
 
-        private enum CodingKeys: String, CodingKey { case name, executables, contains, names }
+        private enum CodingKeys: String, CodingKey { case name, executables, contains, names, kind, workspaceFiles, tip }
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -17,7 +23,32 @@ nonisolated struct NamingSpec: Decodable, Sendable {
             executables = try container.decodeIfPresent([String].self, forKey: .executables) ?? []
             contains = try container.decodeIfPresent([String].self, forKey: .contains) ?? []
             names = try container.decodeIfPresent([String].self, forKey: .names) ?? []
+            kind = try container.decodeIfPresent(String.self, forKey: .kind)
+            workspaceFiles = try container.decodeIfPresent([String].self, forKey: .workspaceFiles) ?? []
+            tip = try container.decodeIfPresent(String.self, forKey: .tip)
         }
+    }
+
+    /// An editor or terminal that agents run inside, found by its install path.
+    nonisolated struct Host: Decodable, Sendable {
+        var name: String
+        var paths: [String]
+
+        func matches(_ executablePath: String?) -> Bool {
+            guard let executablePath else { return false }
+            return paths.contains { executablePath.range(of: $0, options: .caseInsensitive) != nil }
+        }
+    }
+
+    /// How the sheet sorts names into kinds of tool.
+    nonisolated struct Kinds: Decodable, Sendable {
+        var mcpWords: [String]
+        var mcpContains: [String]
+        var orphanKinds: [String]
+        var duplicateKinds: [String]
+        var hosts: [Host]
+
+        static let none = Kinds(mcpWords: [], mcpContains: [], orphanKinds: [], duplicateKinds: [], hosts: [])
     }
 
     nonisolated struct SheetError: Error, Sendable {
@@ -25,6 +56,12 @@ nonisolated struct NamingSpec: Decodable, Sendable {
     }
 
     var runtimes: [String]
+    /// Editors that run extension scripts with their own executable. They count
+    /// as a runtime only for a script inside one of `editorScriptFolders`.
+    private var editorRuntimeList: [String]?
+    private var editorScriptFolderList: [String]?
+    var editorRuntimes: [String] { editorRuntimeList ?? [] }
+    var editorScriptFolders: [String] { editorScriptFolderList ?? [] }
     var launchers: [String]
     var packageRunners: [String]
     var packageCommands: [String]
@@ -38,7 +75,22 @@ nonisolated struct NamingSpec: Decodable, Sendable {
     var scriptExtensions: [String]
     var genericFiles: [String]
     var genericFolders: [String]
+    /// Install folders of desktop apps, which keep their own names. Optional so an
+    /// older or test sheet without it still loads.
+    private var appPathList: [String]?
+    var appPaths: [String] { appPathList ?? [] }
     var rules: [Rule]
+    private var kindList: Kinds?
+    var kinds: Kinds { kindList ?? .none }
+
+    private enum CodingKeys: String, CodingKey {
+        case runtimes, launchers, packageRunners, packageCommands, scriptCommands, subcommandRuntimes, subcommandSkips
+        case aliases, moduleFlags, jarFlags, valueFlags, scriptExtensions, genericFiles, genericFolders, rules
+        case appPathList = "appPaths"
+        case editorRuntimeList = "editorRuntimes"
+        case editorScriptFolderList = "editorScriptFolders"
+        case kindList = "kinds"
+    }
 
     /// The bundled sheet. Nil only if the copy is broken, which a test catches;
     /// processes then keep their executable's name.
@@ -70,18 +122,32 @@ nonisolated enum ProcessNamer {
     static func wantsArguments(_ executable: String?, spec: NamingSpec? = NamingSpec.standard) -> Bool {
         guard let spec, let executable else { return false }
         let leaf = lookup(leafOf(executable), spec)
-        return spec.runtimes.contains(leaf) || spec.launchers.contains(leaf)
+        return spec.runtimes.contains(leaf) || spec.launchers.contains(leaf) || spec.editorRuntimes.contains(leaf)
     }
 
     static func name(executable: String?, arguments: [String], spec: NamingSpec? = NamingSpec.standard) -> String? {
         guard let spec else { return nil }
-        let tokens = tokenize(arguments)
+        if let executable, spec.appPaths.contains(where: { executable.range(of: $0, options: .caseInsensitive) != nil }) {
+            return nil
+        }
+        var tokens = tokenize(arguments)
         let exeLeaf = lookup(leafOf(executable ?? tokens.first ?? ""), spec)
 
         for rule in spec.rules where rule.executables.contains(exeLeaf) {
             return rule.name
         }
-        guard spec.runtimes.contains(exeLeaf) || spec.launchers.contains(exeLeaf), !tokens.isEmpty,
+        if spec.editorRuntimes.contains(exeLeaf) {
+            // Only an extension's script makes the editor a runtime; a file or
+            // folder it was asked to open does not.
+            guard let script = tokens.dropFirst().first(where: { !$0.hasPrefix("-") })?.replacingOccurrences(of: "\\", with: "/"),
+                  script.lowercased().hasSuffix(".js"),
+                  spec.editorScriptFolders.contains(where: { script.range(of: $0, options: .caseInsensitive) != nil })
+            else { return nil }
+            tokens = ["node"] + tokens.dropFirst()
+        } else if !(spec.runtimes.contains(exeLeaf) || spec.launchers.contains(exeLeaf)) {
+            return nil
+        }
+        guard !tokens.isEmpty,
               let derived = derive(tokens, spec)
         else { return nil }
 

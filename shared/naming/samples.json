@@ -30,11 +30,30 @@
     { "why": "inline code is not a name", "executable": "/usr/local/bin/node", "argv": ["node", "-e", "console.log(1)"], "name": null },
     { "why": "something shaped like a key is never shown", "executable": "/usr/local/bin/node", "argv": ["npx", "--yes", "sk0123456789abcdefABCDEF0123"], "name": null },
     { "why": "an ordinary program keeps its own name", "executable": "/opt/homebrew/bin/redis-server", "argv": ["redis-server *:6379"], "name": null },
-    { "why": "editor helpers stay with their editor", "executable": "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "argv": ["/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "/Users/me/.vscode/extensions/dbaeumer.vscode-eslint-3.0.34/server/out/eslintServer.js", "--node-ipc"], "name": null }
+    { "why": "VS Code runs language servers with its own Node, a plugin helper inside the app", "executable": "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "argv": ["/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "--max-old-space-size=1536", "/Applications/Visual Studio Code.app/Contents/Resources/app/extensions/node_modules/typescript/lib/tsserver.js", "--serverMode", "partialSemantic", "--useInferredProjectPerProjectRoot"], "name": "tsserver" },
+    { "why": "an extension's language server under the plugin helper", "executable": "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "argv": ["/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "/Users/me/.vscode/extensions/dbaeumer.vscode-eslint-3.0.34/server/out/eslintServer.js", "--node-ipc", "--clientProcessId=63678"], "name": "ESLint" },
+    { "why": "Pylance's bundle has a generic name but lives in the Pylance extension", "executable": "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "argv": ["/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "/Users/me/.vscode/extensions/ms-python.vscode-pylance-2026.4.1/dist/server.bundle.js", "--cancellationReceive=file:0123abcd"], "name": "Pylance" },
+    { "why": "the extension host itself is only flags, so it keeps the helper's name", "executable": "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "argv": ["/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", "--type=utility", "--utility-sub-type=node.mojom.NodeService", "--lang=en-GB", "--user-data-dir=/Users/me/Library/Application Support/Code"], "name": null}
   ],
   "windows": [
     { "why": "Gemini CLI on Windows", "executable": "C:\\Program Files\\nodejs\\node.exe", "commandLine": "\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@google\\gemini-cli\\dist\\index.js\"", "name": "Gemini CLI" },
     { "why": "npx on Windows", "executable": "C:\\Program Files\\nodejs\\node.exe", "commandLine": "\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npx-cli.js\" -y chrome-devtools-mcp@latest", "name": "chrome-devtools-mcp" },
-    { "why": "a script in a folder with spaces", "executable": "C:\\Python312\\python.exe", "commandLine": "C:\\Python312\\python.exe \"C:\\Users\\me\\My Tools\\backup_photos.py\"", "name": "backup_photos" }
+    { "why": "the Claude desktop app shares the CLI's file name but is an app, not an agent", "executable": "C:\\Users\\me\\AppData\\Local\\AnthropicClaude\\app-1.2.3\\claude.exe", "commandLine": "\"C:\\Users\\me\\AppData\\Local\\AnthropicClaude\\app-1.2.3\\claude.exe\"", "name": null },
+    { "why": "Claude Code's own installer puts it in .local", "executable": "C:\\Users\\me\\.local\\bin\\claude.exe", "commandLine": "claude", "name": "Claude Code" },
+    { "why": "a script in a folder with spaces", "executable": "C:\\Python312\\python.exe", "commandLine": "C:\\Python312\\python.exe \"C:\\Users\\me\\My Tools\\backup_photos.py\"", "name": "backup_photos" },
+    { "why": "on Windows VS Code runs tsserver as Code.exe itself", "executable": "C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe", "commandLine": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe\" --max-old-space-size=3072 \"c:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\resources\\app\\extensions\\node_modules\\typescript\\lib\\tsserver.js\" --serverMode partialSemantic", "name": "tsserver" },
+    { "why": "opening a script in the editor is not running it", "executable": "C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe", "commandLine": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe\" \"C:\\Users\\me\\code\\shop\\seed.js\"", "name": null},
+    { "why": "the editor opened on a folder keeps its own name", "executable": "C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe", "commandLine": "\"C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe\" C:\\Users\\me\\code\\shop", "name": null}
+  ],
+  "kinds": [
+    { "name": "chrome-devtools-mcp", "kind": "mcp" },
+    { "name": "@modelcontextprotocol/server-filesystem", "kind": "mcp" },
+    { "name": "mcp-remote", "kind": "mcp" },
+    { "name": "github_mcp_server", "kind": "mcp" },
+    { "name": "Claude Code", "kind": "agent" },
+    { "name": "Pylance", "kind": "languageServer" },
+    { "name": "Next.js", "kind": "devServer" },
+    { "name": "mcpx", "kind": null },
+    { "name": "webpack", "kind": null }
   ]
 }

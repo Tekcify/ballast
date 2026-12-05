@@ -11,6 +11,12 @@ namespace Ballast.Core;
 public sealed class NamingSpec
 {
     public List<string> Runtimes { get; set; } = [];
+    /// <summary>
+    /// Editors that run extension scripts with their own executable. They count
+    /// as a runtime only for a script inside one of <see cref="EditorScriptFolders"/>.
+    /// </summary>
+    public List<string> EditorRuntimes { get; set; } = [];
+    public List<string> EditorScriptFolders { get; set; } = [];
     public List<string> Launchers { get; set; } = [];
     public List<string> PackageRunners { get; set; } = [];
     public List<string> PackageCommands { get; set; } = [];
@@ -24,7 +30,10 @@ public sealed class NamingSpec
     public List<string> ScriptExtensions { get; set; } = [];
     public List<string> GenericFiles { get; set; } = [];
     public List<string> GenericFolders { get; set; } = [];
+    /// <summary>Install folders of desktop apps, which keep their own names.</summary>
+    public List<string> AppPaths { get; set; } = [];
     public List<NamingRule> Rules { get; set; } = [];
+    public ToolKinds Kinds { get; set; } = new();
 
     internal const string ResourceName = "Ballast.Core.process-names.json";
 
@@ -59,6 +68,66 @@ public sealed class NamingRule
     [JsonPropertyName("contains")]
     public List<string> Contains { get; set; } = [];
     public List<string> Names { get; set; } = [];
+    /// <summary>agent, mcp, languageServer, devServer, daemon or notebook.</summary>
+    public string? Kind { get; set; }
+    /// <summary>Extensions (".py") or file names a language server needs in its folder.</summary>
+    public List<string> WorkspaceFiles { get; set; } = [];
+    /// <summary>Advice shown when the tool keeps growing.</summary>
+    public string? Tip { get; set; }
+}
+
+/// <summary>How the sheet sorts names into kinds of tool.</summary>
+public sealed class ToolKinds
+{
+    public List<string> McpWords { get; set; } = [];
+    public List<string> McpContains { get; set; } = [];
+    public List<string> OrphanKinds { get; set; } = [];
+    public List<string> DuplicateKinds { get; set; } = [];
+    public List<ToolHost> Hosts { get; set; } = [];
+}
+
+/// <summary>An editor or terminal that agents run inside, found by its install path.</summary>
+public sealed class ToolHost
+{
+    public string Name { get; set; } = "";
+    public List<string> Paths { get; set; } = [];
+
+    public bool Matches(string? executablePath) =>
+        executablePath is not null && Paths.Any(p => executablePath.Contains(p, StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>The kinds of tool the naming sheet knows.</summary>
+public static class ToolKind
+{
+    public const string Agent = "agent";
+    public const string Mcp = "mcp";
+    public const string LanguageServer = "languageServer";
+    public const string DevServer = "devServer";
+
+    private static readonly char[] WordBreaks = ['-', '_', '/', '@', '.', ' ', ':'];
+
+    /// <summary>The sheet rule a shown name came from, if any.</summary>
+    public static NamingRule? RuleFor(string? name, NamingSpec? spec = null)
+    {
+        if (string.IsNullOrEmpty(name)) return null;
+        spec ??= NamingSpec.Default;
+        return spec.Rules.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// What sort of tool a shown name is, or null for anything else. MCP servers
+    /// have no fixed names, so they are found by a whole word "mcp" in the name.
+    /// </summary>
+    public static string? Of(string? name, NamingSpec? spec = null)
+    {
+        if (string.IsNullOrEmpty(name)) return null;
+        spec ??= NamingSpec.Default;
+        if (RuleFor(name, spec)?.Kind is { } kind) return kind;
+        var words = name.Split(WordBreaks, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Any(w => spec.Kinds.McpWords.Contains(w, StringComparer.OrdinalIgnoreCase))) return Mcp;
+        if (spec.Kinds.McpContains.Any(c => name.Contains(c, StringComparison.OrdinalIgnoreCase))) return Mcp;
+        return null;
+    }
 }
 
 /// <summary>
@@ -81,12 +150,13 @@ public static class ProcessNamer
     {
         spec ??= NamingSpec.Default;
         var leaf = Lookup(Leaf(executable ?? ""), spec);
-        return spec.Runtimes.Contains(leaf) || spec.Launchers.Contains(leaf);
+        return spec.Runtimes.Contains(leaf) || spec.Launchers.Contains(leaf) || spec.EditorRuntimes.Contains(leaf);
     }
 
     public static string? Name(string? executable, IReadOnlyList<string> argv, NamingSpec? spec = null)
     {
         spec ??= NamingSpec.Default;
+        if (executable is not null && spec.AppPaths.Any(p => executable.Contains(p, StringComparison.OrdinalIgnoreCase))) return null;
         var tokens = Tokens(argv);
         var exeLeaf = Lookup(Leaf(executable ?? (tokens.Count > 0 ? tokens[0] : "")), spec);
 
@@ -94,7 +164,16 @@ public static class ProcessNamer
         {
             if (rule.Executables.Contains(exeLeaf)) return rule.Name;
         }
-        if (!spec.Runtimes.Contains(exeLeaf) && !spec.Launchers.Contains(exeLeaf)) return null;
+        if (spec.EditorRuntimes.Contains(exeLeaf))
+        {
+            // Only an extension's script makes the editor a runtime; a file or
+            // folder it was asked to open does not.
+            var script = tokens.Skip(1).FirstOrDefault(t => !t.StartsWith('-'))?.Replace('\\', '/');
+            if (script is null || !script.EndsWith(".js", StringComparison.OrdinalIgnoreCase)
+                || !spec.EditorScriptFolders.Any(f => script.Contains(f, StringComparison.OrdinalIgnoreCase))) return null;
+            tokens = ["node", .. tokens.Skip(1)];
+        }
+        else if (!spec.Runtimes.Contains(exeLeaf) && !spec.Launchers.Contains(exeLeaf)) return null;
         if (tokens.Count == 0) return null;
 
         if (Derive(tokens, spec) is not { } derived) return null;

@@ -25,6 +25,26 @@ public class ProcessNamerTests
         return data;
     }
 
+    [Fact]
+    public void EveryNameGetsItsKind()
+    {
+        foreach (var sample in Samples.RootElement.GetProperty("kinds").EnumerateArray())
+        {
+            var name = sample.GetProperty("name").GetString();
+            var want = sample.GetProperty("kind").ValueKind == JsonValueKind.Null ? null : sample.GetProperty("kind").GetString();
+            Assert.True(want == ToolKind.Of(name), $"{name}: expected {want ?? "null"}, got {ToolKind.Of(name) ?? "null"}");
+        }
+    }
+
+    [Fact]
+    public void LanguageServersSayWhichFilesTheyNeed()
+    {
+        Assert.Contains(".py", ToolKind.RuleFor("Pylance")!.WorkspaceFiles);
+        Assert.Contains(".csproj", ToolKind.RuleFor("Roslyn")!.WorkspaceFiles);
+        Assert.Contains("NODE_OPTIONS", ToolKind.RuleFor("Next.js")!.Tip);
+        Assert.All(NamingSpec.Default.Rules, r => Assert.False(string.IsNullOrEmpty(r.Kind), $"{r.Name} has no kind"));
+    }
+
     [Theory]
     [MemberData(nameof(UnixCases))]
     public void EverySampleGetsItsName(int index)

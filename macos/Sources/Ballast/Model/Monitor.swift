@@ -11,6 +11,8 @@ final class Monitor {
     var pressure: Probes.Pressure = .normal
     var disk: Probes.DiskSample?
     var groups: [AppGroup] = []
+    /// Named tools from the last sample: agents, MCP servers, language servers.
+    var tools: ToolReport = .empty
     var advice: [Advice] = []
     var lastSampledAt: Date?
     var approximateCount = 0
@@ -207,6 +209,7 @@ final class Monitor {
             frontmostBundlePath: frontmost
         )
         approximateCount = groups.filter(\.isApproximate).count
+        tools = ToolFinder.find(sample.processes)
 
         for group in groups where group.isFrontmost { lastActive[group.id] = sample.at }
         growth.record(groups, at: sample.at)
@@ -222,7 +225,8 @@ final class Monitor {
                 growth: growth,
                 lastActive: lastActive,
                 reclaimableStorage: reclaimableBytes > 0 ? reclaimableBytes : nil,
-                diskForecast: diskForecast
+                diskForecast: diskForecast,
+                tools: tools
             ),
             prefs: prefs,
             now: sample.at

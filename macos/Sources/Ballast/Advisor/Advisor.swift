@@ -11,6 +11,8 @@ struct AdvisorInput {
     var lastActive: [String: Date]
     var reclaimableStorage: UInt64?
     var diskForecast: DiskHistory.Forecast?
+    /// Named tools found in the same process list as `groups`.
+    var tools: ToolReport = .empty
 }
 
 enum Advisor {
@@ -19,6 +21,7 @@ enum Advisor {
 
         advice.append(contentsOf: systemAdvice(input, prefs: prefs))
         advice.append(contentsOf: processAdvice(input, prefs: prefs, now: now))
+        advice.append(contentsOf: toolAdvice(input, prefs: prefs))
 
         return advice.sorted {
             if $0.severity != $1.severity { return $0.severity > $1.severity }
@@ -110,6 +113,10 @@ enum Advisor {
             guard !Grouping.isEssential(group) else { continue }
             guard !prefs.isIgnored(group.name) else { continue }
             guard group.memoryBytes > 512 * 1_048_576 else { continue }
+            // The duplicates card already covers it, and quits only the extra copies.
+            guard !input.tools.duplicates.contains(where: { $0.label == group.name && $0.extraBytes >= duplicateFloor }) else {
+                continue
+            }
 
             let growth = input.growth.growthRate(group.id)
             let isLeak = (growth ?? 0) >= prefs.growthBytesPerSecond
@@ -185,7 +192,8 @@ enum Advisor {
                         ? "\(group.name) keeps growing, kinda sus"
                         : "\(group.name) is hogging RAM",
                     detail: sentence(candidate.clauses)
-                        + (candidate.isLeak ? ". Restart it and you get that memory back." : "."),
+                        + (candidate.isLeak ? ". Restart it and you get that memory back." : ".")
+                        + (candidate.isLeak ? ToolKind.rule(for: group.name)?.tip.map { " " + $0 } ?? "" : ""),
                     severity: candidate.isLeak
                         ? .warning
                         : (input.pressure > .normal ? .warning : .info),
@@ -194,6 +202,50 @@ enum Advisor {
                     holdsLiveState: candidate.livesInside
                 )
             }
+    }
+
+    // MARK: Named tools
+
+    /// Below these a duplicate or orphan is not worth a card.
+    static let duplicateFloor: UInt64 = 100 * 1_048_576
+    static let orphanFloor: UInt64 = 50 * 1_048_576
+
+    private static func toolAdvice(_ input: AdvisorInput, prefs: Preferences) -> [Advice] {
+        let severity: Advice.Severity = input.pressure > .normal ? .warning : .info
+        var advice: [Advice] = []
+
+        for set in input.tools.duplicates where set.extraBytes >= duplicateFloor && !prefs.isIgnored(set.label) {
+            let extra = set.extra
+            let total = set.copies.reduce(0) { $0 + $1.memoryBytes }
+            advice.append(Advice(
+                id: "duplicates:\(set.label)",
+                headline: "\(set.copies.count) copies of \(set.label) are running",
+                detail: "\(Fmt.bytes(total)) across \(set.copies.count) copies, because each session started its own. "
+                    + "Keep the newest and quit the rest to get \(Fmt.bytes(set.extraBytes)) back. "
+                    + "A session that used one of them starts it again when it needs it.",
+                severity: severity,
+                action: .quit(
+                    name: "\(extra.count) extra \(set.label) \(extra.count == 1 ? "copy" : "copies")",
+                    processes: extra.flatMap(\.processes)
+                ),
+                reclaimBytes: set.extraBytes
+            ))
+        }
+
+        for orphan in input.tools.orphans where orphan.memoryBytes >= orphanFloor && !prefs.isIgnored(orphan.label) {
+            let purpose = orphan.kind == ToolKind.agent
+                ? "Nothing can type to it any more. Quit it unless you left it working on purpose."
+                : "Nothing is left to use it, so quitting it loses nothing."
+            advice.append(Advice(
+                id: "orphan:\(orphan.label):\(orphan.root.pid)",
+                headline: "\(orphan.label) kept running after its app closed",
+                detail: "It holds \(Fmt.bytes(orphan.memoryBytes)). \(purpose)",
+                severity: severity,
+                action: .quit(name: orphan.label, processes: orphan.processes),
+                reclaimBytes: orphan.memoryBytes
+            ))
+        }
+        return advice
     }
 
     private static func sentence(_ clauses: [String]) -> String {
