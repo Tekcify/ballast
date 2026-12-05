@@ -7,6 +7,8 @@ namespace Ballast.UI;
 
 public sealed record IgnoredItem(string Name, Command Remove);
 
+public sealed record TunedRow(string Label, string Why, string Display, bool First);
+
 public sealed class SettingsViewModel : Observable
 {
     private readonly MonitorViewModel _monitor;
@@ -150,6 +152,55 @@ public sealed class SettingsViewModel : Observable
     {
         get => S.AutoScanEnabled;
         set { S.AutoScanEnabled = value; Save(); Raise(); }
+    }
+
+    private MachineProfile? _machine;
+
+    /// <summary>Read once per open of the settings page; the hardware does not change underneath it.</summary>
+    private MachineProfile Machine => _machine ??= MachineProbe.Read();
+
+    public void RefreshMachine()
+    {
+        _machine = null;
+        Raise(nameof(MachineTitle));
+        Raise(nameof(MachineMemory));
+        Raise(nameof(MachineDisk));
+        RaiseTuning();
+    }
+
+    public string MachineTitle => $"{Machine.Model} · {WindowsMachine.ChipLine(Machine)}";
+
+    public string MachineMemory => WindowsMachine.MemoryLine(Machine);
+
+    public string MachineDisk => $"{Tuner.Number(Machine.DiskGB)} GB disk{(Machine.OnBattery ? " · on battery" : "")}";
+
+    public string TuningModeName
+    {
+        get => S.TuningMode.ToString();
+        set
+        {
+            if (!Enum.TryParse<TuningMode>(value, out var mode) || mode == S.TuningMode) return;
+            S.TuningMode = mode;
+            Save();
+            Raise();
+            RaiseTuning();
+        }
+    }
+
+    public string TuningModeDetail => WindowsMachine.ModeDetail(S.TuningMode);
+
+    public string TunedTitle => $"WHAT {S.TuningMode.ToString().ToUpperInvariant()} WOULD SET";
+
+    public IReadOnlyList<TunedRow> TunedRows =>
+        Tuner.Derive(Machine, S.TuningMode).Values
+            .Select((v, i) => new TunedRow(v.Label, v.Why, v.Display, i == 0))
+            .ToList();
+
+    private void RaiseTuning()
+    {
+        Raise(nameof(TuningModeDetail));
+        Raise(nameof(TunedTitle));
+        Raise(nameof(TunedRows));
     }
 
     public void Save() => S.Save(SettingsPath);

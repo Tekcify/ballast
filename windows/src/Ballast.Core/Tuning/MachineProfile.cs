@@ -4,6 +4,7 @@ namespace Ballast.Core;
 /// How eager Ballast is. Light stays quiet and light on the machine, Max warns
 /// and acts early. Safety rules never change with the mode.
 /// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<TuningMode>))]
 public enum TuningMode
 {
     Light,

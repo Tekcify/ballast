@@ -146,5 +146,6 @@ public static class Tuner
         _ => TuningMode.Max,
     };
 
-    private static string Number(double value) => value.ToString("0.#", Invariant);
+    /// <summary>A number the way every tuned reason shows it: one decimal at most.</summary>
+    public static string Number(double value) => value.ToString("0.#", Invariant);
 }

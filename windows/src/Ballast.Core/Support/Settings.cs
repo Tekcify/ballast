@@ -28,6 +28,7 @@ public sealed class Settings
     public bool StartAtLoginDecided { get; set; }
     public DateTime? LastScanAt { get; set; }
     public TrayStyle TrayStyle { get; set; } = TrayStyle.Gauge;
+    public TuningMode TuningMode { get; set; } = TuningMode.Balanced;
     public List<string> IgnoredApps { get; set; } = [];
     public bool CheckForUpdates { get; set; } = true;
     public string? AnnouncedUpdate { get; set; }

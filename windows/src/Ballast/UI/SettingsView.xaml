@@ -94,6 +94,52 @@
         <TextBlock Text="The graph draws the last 8 readings, newest on the right." Style="{StaticResource T.Caption}" Margin="0,6,0,0" />
 
         <Border Style="{StaticResource Divider}" Margin="0,16,0,12" />
+        <TextBlock Text="FITTED TO THIS PC" Style="{StaticResource T.Section}" />
+        <Border Margin="0,8,0,0" Padding="12,10" CornerRadius="8" Background="{DynamicResource Fill}">
+            <StackPanel>
+                <TextBlock Text="{Binding MachineTitle}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding MachineMemory}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                <TextBlock Text="{Binding MachineDisk}" Style="{StaticResource T.Caption}" Margin="0,2,0,0" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Fit Ballast to this PC" Style="{StaticResource Label}" />
+        <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal">
+                <RadioButton Style="{StaticResource R.Segment}" GroupName="Tuning" Content="Light" IsChecked="{Binding TuningModeName, Converter={StaticResource Equals}, ConverterParameter=Light}" />
+                <RadioButton Style="{StaticResource R.Segment}" GroupName="Tuning" Content="Balanced" IsChecked="{Binding TuningModeName, Converter={StaticResource Equals}, ConverterParameter=Balanced}" />
+                <RadioButton Style="{StaticResource R.Segment}" GroupName="Tuning" Content="Max" IsChecked="{Binding TuningModeName, Converter={StaticResource Equals}, ConverterParameter=Max}" />
+            </StackPanel>
+        </Border>
+        <TextBlock Text="{Binding TuningModeDetail}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,6,0,0"
+                   AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Text="Safety rules never change with the mode: what can be deleted, and what is never touched, stay the same."
+                   Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+
+        <TextBlock Text="{Binding TunedTitle}" Style="{StaticResource T.Section}" Margin="0,16,0,0" />
+        <ItemsControl ItemsSource="{Binding TunedRows}" Focusable="False" Margin="0,6,0,0">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel>
+                        <Border Style="{StaticResource Divider}" Margin="0,6,0,6"
+                                Visibility="{Binding First, Converter={StaticResource Hidden}}" />
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Display}" FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Ink}" Margin="10,0,0,0" />
+                            <StackPanel>
+                                <TextBlock Text="{Binding Label}" FontSize="12.5" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Why}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="A preview. The limits above stay in charge until tuning is switched on."
+                   Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+        <Border Style="{StaticResource Divider}" Margin="0,16,0,12" />
         <TextBlock Text="NEVER SUGGEST" Style="{StaticResource T.Section}" />
         <TextBlock Text="Right-click an app in Memory and pick Never suggest quitting. It still shows in the list."
                    Style="{StaticResource T.Body}" Margin="0,6,0,0"
