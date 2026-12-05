@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import os
 
 @MainActor
 @Observable
@@ -13,6 +14,9 @@ final class Monitor {
     var groups: [AppGroup] = []
     /// Named tools from the last sample: agents, MCP servers, language servers.
     var tools: ToolReport = .empty
+    /// Each editor window or terminal with its agents and language servers, as shown.
+    var toolWindowLines: [(window: ToolWindow, lines: [ToolLine])] = []
+    private var toolActivity = ToolActivity()
     var advice: [Advice] = []
     var lastSampledAt: Date?
     var approximateCount = 0
@@ -144,7 +148,39 @@ final class Monitor {
         var processes: [Probes.RawProcess]
         var workingDirectories: [pid_t: String]
         var battery: BatteryReading?
+        var tools: ToolReport
+        var toolWindows: [ToolWindow]
+        var languageGaps: [LanguageGap]
         var at: Date
+    }
+
+    /// Project file checks and editor state change slowly, and reading them is
+    /// not free, so they are kept between samples.
+    private nonisolated static let toolCache = OSAllocatedUnfairLock(
+        initialState: (fileChecks: [String: (at: Date, found: Bool?)](), editors: (at: Date.distantPast, workspaces: [OpenWorkspace]()))
+    )
+
+    nonisolated private static func toolWindows(_ tools: ToolReport, at now: Date) -> ([ToolWindow], [LanguageGap]) {
+        guard !tools.copies.isEmpty else { return ([], []) }
+        var folders: [pid_t: String] = [:]
+        for copy in tools.copies {
+            if let cwd = Probes.workingDirectory(copy.root.pid) { folders[copy.root.pid] = cwd }
+        }
+        var workspaces = toolCache.withLock { $0.editors.at.distance(to: now) < 30 ? $0.editors.workspaces : nil }
+        if workspaces == nil {
+            let fresh = EditorState.read()
+            toolCache.withLock { $0.editors = (now, fresh) }
+            workspaces = fresh
+        }
+        let windows = ToolWindows.build(tools, workingDirectories: folders, workspaces: workspaces ?? [])
+        let gaps = ToolWindows.languageGaps(windows) { root, patterns in
+            let key = root + "|" + patterns.joined(separator: ",")
+            if let known = toolCache.withLock({ $0.fileChecks[key] }), known.at.distance(to: now) < 600 { return known.found }
+            let found = ToolWindows.hasFiles(root, patterns)
+            toolCache.withLock { $0.fileChecks[key] = (now, found) }
+            return found
+        }
+        return (windows, gaps)
     }
 
     /// Reading 1,400 processes means as many `proc_pidpath` and `proc_pid_rusage`
@@ -163,6 +199,10 @@ final class Monitor {
             if let cwd = Probes.workingDirectory(process.pid) { directories[process.pid] = cwd }
         }
 
+        let now = Date()
+        let tools = ToolFinder.find(processes)
+        let (windows, gaps) = toolWindows(tools, at: now)
+
         return Sample(
             vm: vm,
             swap: Probes.swapSample(),
@@ -172,7 +212,10 @@ final class Monitor {
             processes: processes,
             workingDirectories: directories,
             battery: BatteryProbe.read(),
-            at: Date()
+            tools: tools,
+            toolWindows: windows,
+            languageGaps: gaps,
+            at: now
         )
     }
 
@@ -209,7 +252,17 @@ final class Monitor {
             frontmostBundlePath: frontmost
         )
         approximateCount = groups.filter(\.isApproximate).count
-        tools = ToolFinder.find(sample.processes)
+        tools = sample.tools
+        toolActivity.record(sample.tools.copies, at: sample.at)
+        let idleAfter = prefs.idleMinutes * 60
+        toolWindowLines = sample.toolWindows
+            .filter { $0.tools.contains { [ToolKind.agent, ToolKind.languageServer, ToolKind.mcp].contains($0.kind) } }
+            .map { window in
+                (window, ToolLines.lines(
+                    for: window, gaps: sample.languageGaps,
+                    idleFor: { [toolActivity] in toolActivity.idleFor($0, at: sample.at) }, idleAfter: idleAfter
+                ))
+            }
 
         for group in groups where group.isFrontmost { lastActive[group.id] = sample.at }
         growth.record(groups, at: sample.at)

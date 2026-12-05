@@ -33,6 +33,9 @@ nonisolated struct NamingSpec: Decodable, Sendable {
     nonisolated struct Host: Decodable, Sendable {
         var name: String
         var paths: [String]
+        /// The editor's folder under Application Support, where
+        /// User/globalStorage/storage.json lists its open windows. Nil for terminals.
+        var settingsFolders: [String]?
 
         func matches(_ executablePath: String?) -> Bool {
             guard let executablePath else { return false }

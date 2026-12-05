@@ -26,6 +26,50 @@ struct MemoryPane: View {
             }
             SectionGap()
             appList
+            if !monitor.toolWindowLines.isEmpty {
+                SectionGap()
+                toolsSection
+            }
+        }
+    }
+
+    // MARK: Coding tools
+
+    /// Agents, MCP servers and language servers, by the editor window that runs them.
+    private var toolsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("CODING TOOLS")
+                .font(Theme.sectionTitle)
+                .tracking(0.6)
+                .foregroundStyle(.secondary)
+            ForEach(monitor.toolWindowLines, id: \.window.id) { entry in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(ToolLines.title(entry.window))
+                            .font(Theme.font(12.5, 600))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 8)
+                        Text(Fmt.bytes(entry.window.memoryBytes)).font(Theme.number)
+                    }
+                    ForEach(entry.lines) { line in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(line.name).font(Theme.font(12, 500))
+                                Text(line.detail)
+                                    .font(Theme.caption)
+                                    .foregroundStyle(line.isWarning ? Theme.warning : .secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 8)
+                            Text(Fmt.bytes(line.memoryBytes)).font(Theme.caption).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.fill))
+            }
         }
     }
 

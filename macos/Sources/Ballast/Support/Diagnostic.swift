@@ -79,6 +79,18 @@ enum Diagnostic {
             let flags = [copy.isOrphan ? "orphan" : nil, copy.host.map { "in \($0) \(copy.hostProcess ?? 0)" }].compactMap { $0 }
             print("TOOL \(copy.memoryBytes) \(copy.root.pid) \(copy.kind) [\(flags.joined(separator: ","))] \(copy.label) (\(copy.processes.count) processes)")
         }
+        let windows = ToolWindows.build(
+            tools,
+            workingDirectories: Dictionary(uniqueKeysWithValues: tools.copies.compactMap { c in Probes.workingDirectory(c.root.pid).map { (c.root.pid, $0) } }),
+            workspaces: EditorState.read()
+        )
+        let gaps = ToolWindows.languageGaps(windows) { ToolWindows.hasFiles($0, $1) }
+        for window in windows {
+            print("WINDOW \(ToolLines.title(window)) \(window.memoryBytes) roots=\(window.roots.joined(separator: ";"))")
+            for line in ToolLines.lines(for: window, gaps: gaps, idleFor: { _ in nil }, idleAfter: 1_200) {
+                print("  LINE \(line.isWarning ? "!" : " ") \(line.name) \(line.memoryBytes) :: \(line.detail)")
+            }
+        }
         for set in tools.duplicates {
             print("DUPLICATE \(set.label) \(set.copies.count) copies, keep \(set.keep.root.pid), extra \(set.extraBytes)")
         }
