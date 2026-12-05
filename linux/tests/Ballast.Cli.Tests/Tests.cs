@@ -557,10 +557,30 @@ public sealed class GateCommandTests : IDisposable
     }
 
     [Fact]
+    public void LinuxProcessesGetTheirAgeAndShare()
+    {
+        Assert.Equal(11UL, Procfs.ParseCpuTicks("42 (tmux: ser) ver) S 7 42 42 0 -1 4194304 1 0 0 0 5 6 0 0 20 0 1 0 9999 100 200"));
+        var process = new LinuxProcess { Pid = 5, ParentPid = 1, Command = "chrome", StartTicks = 100_000, CpuTicks = 600 };
+        var described = LinuxGateProbe.Describe(process, uptimeSeconds: 4_000);   // 3,000 s old, 6 s of CPU
+        Assert.Equal(TimeSpan.FromSeconds(3_000), described.Age);
+        Assert.Equal(0.2, described.CpuPercent, 3);
+        Assert.True(described.IsIdle);
+        Assert.False(LinuxGateProbe.Describe(process, null).IsIdle);
+    }
+
+    [Fact]
     public void MacReadingsAreParsed()
     {
-        var processes = MacGateProbe.ParsePs("  101     1 /usr/sbin/syslogd\n 2200   900 node /app/node_modules/.bin/vitest run --reporter dot\n\n");
-        Assert.Equal([new GateProcess(101, 1, "/usr/sbin/syslogd"), new GateProcess(2200, 900, "node /app/node_modules/.bin/vitest run --reporter dot")], processes);
+        var processes = MacGateProbe.ParsePs(
+            "  101     1 3-04:05:06   0.0 /usr/sbin/syslogd\n 2200   900      01:30  97.5 node /app/node_modules/.bin/vitest run --reporter dot\n\n");
+        Assert.Equal(
+            [
+                new GateProcess(101, 1, "/usr/sbin/syslogd", new TimeSpan(3, 4, 5, 6), 0),
+                new GateProcess(2200, 900, "node /app/node_modules/.bin/vitest run --reporter dot", TimeSpan.FromSeconds(90), 97.5),
+            ],
+            processes);
+        Assert.True(processes[0].IsIdle);
+        Assert.Null(MacGateProbe.ParseElapsed("soon"));
         const string vmStat = "Mach Virtual Memory Statistics: (page size of 4096 bytes)\nPages free:  1000.\nPages wired down:  262144.\n";
         Assert.Equal(1_073_741_824, MacGateProbe.WiredBytes(vmStat));
     }

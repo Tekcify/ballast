@@ -23,10 +23,22 @@ public sealed class LinuxGateProbe(Procfs proc) : IGateProbe
         return new GateReading(
             ParseLoad(File.ReadAllText("/proc/loadavg")),
             FreePercent(meminfo),
-            proc.Processes().Select(p => new GateProcess(p.Pid, p.ParentPid, p.CommandLine)).ToList());
+            proc.Processes().Select(p => Describe(p, proc.UptimeSeconds())).ToList());
     }
 
     public MachineProfile Machine() => new Machine().Profile(proc.MemInfo(), 0, wsl: false);
+
+    /// <summary>Kernel clock ticks per second; 100 on every mainstream Linux build.</summary>
+    private const double TicksPerSecond = 100;
+
+    /// <summary>Age and average processor share from /proc, for telling a left-over process from a working one.</summary>
+    public static GateProcess Describe(LinuxProcess p, double? uptimeSeconds)
+    {
+        if (uptimeSeconds is not { } uptime) return new GateProcess(p.Pid, p.ParentPid, p.CommandLine);
+        var age = Math.Max(uptime - p.StartTicks / TicksPerSecond, 0);
+        var cpu = age > 0 ? p.CpuTicks / TicksPerSecond / age * 100 : -1;
+        return new GateProcess(p.Pid, p.ParentPid, p.CommandLine, TimeSpan.FromSeconds(age), cpu);
+    }
 
     public static double ParseLoad(string text) =>
         double.TryParse(text.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(), CultureInfo.InvariantCulture, out var load)
@@ -63,7 +75,7 @@ public sealed partial class MacGateProbe : IGateProbe
             load = GetLoadAverage(loads, 3) > 0 ? loads[0] : 0;
         }
         var free = Sysctl("kern.memorystatus_level") is { } level and > 0 ? level : 100;
-        var ps = Run("/bin/ps", "-axww", "-o", "pid=,ppid=,args=") ?? "";
+        var ps = Run("/bin/ps", "-axww", "-o", "pid=,ppid=,etime=,pcpu=,args=") ?? "";
         return new GateReading(load, free, ParsePs(ps));
     }
 
@@ -83,19 +95,42 @@ public sealed partial class MacGateProbe : IGateProbe
             Model: "Mac");
     }
 
-    /// <summary>Parses <c>ps -axww -o pid=,ppid=,args=</c>.</summary>
+    /// <summary>Parses <c>ps -axww -o pid=,ppid=,etime=,pcpu=,args=</c>.</summary>
     public static IReadOnlyList<GateProcess> ParsePs(string text)
     {
         var processes = new List<GateProcess>();
         foreach (var line in text.Split('\n'))
         {
-            var fields = line.Trim().Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
-            if (fields.Length < 2) continue;
+            var fields = line.Trim().Split(' ', 5, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length < 4) continue;
             if (!int.TryParse(fields[0], CultureInfo.InvariantCulture, out var pid)) continue;
             if (!int.TryParse(fields[1], CultureInfo.InvariantCulture, out var parent)) continue;
-            processes.Add(new GateProcess(pid, parent, fields.Length > 2 ? fields[2] : ""));
+            var age = ParseElapsed(fields[2]);
+            var cpu = double.TryParse(fields[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var share) ? share : -1;
+            processes.Add(new GateProcess(pid, parent, fields.Length > 4 ? fields[4] : "", age ?? TimeSpan.Zero, age is null ? -1 : cpu));
         }
         return processes;
+    }
+
+    /// <summary>Parses ps's elapsed time: [[dd-]hh:]mm:ss.</summary>
+    public static TimeSpan? ParseElapsed(string text)
+    {
+        var days = 0;
+        var dash = text.IndexOf('-');
+        if (dash > 0)
+        {
+            if (!int.TryParse(text[..dash], CultureInfo.InvariantCulture, out days)) return null;
+            text = text[(dash + 1)..];
+        }
+        var parts = text.Split(':');
+        if (parts.Length is < 2 or > 3) return null;
+        var numbers = new int[parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (!int.TryParse(parts[i], CultureInfo.InvariantCulture, out numbers[i])) return null;
+        }
+        var (hours, minutes, seconds) = parts.Length == 3 ? (numbers[0], numbers[1], numbers[2]) : (0, numbers[0], numbers[1]);
+        return new TimeSpan(days, hours, minutes, seconds);
     }
 
     /// <summary>Wired memory from vm_stat: what apps can never use.</summary>
@@ -213,7 +248,7 @@ public sealed class Gate(IGateProbe probe, GateStore store, GateLimits limits, T
         {
             return 0;
         }
-        if (command is null || HeavyCommands.Default.Match(command) is not { } name) return 0;
+        if (command is null || HeavyCommands.Default.MatchShell(command) is not { } name) return 0;
 
         var reserved = await WaitAsync(() =>
         {
@@ -256,7 +291,11 @@ public sealed class Gate(IGateProbe probe, GateStore store, GateLimits limits, T
         {
             text.AppendLine($"{Screen.Clip(Screen.Printable(lease.Name), 28)} {"",8} {"starting",9}  let through by the Claude Code hook");
         }
-        foreach (var job in verdict.Ungated)
+        foreach (var job in verdict.Ungated.Where(j => j.Idle))
+        {
+            text.AppendLine(Screen.Dim($"{Screen.Clip(job.Name, 28)} {job.Pid,8} {"",9}  idle for 10m+, not counted"));
+        }
+        foreach (var job in verdict.Ungated.Where(j => !j.Idle))
         {
             text.AppendLine($"{Screen.Clip(job.Name, 28)} {job.Pid,8} {"",9}  outside the gate");
         }

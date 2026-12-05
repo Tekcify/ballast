@@ -23,6 +23,49 @@ public class GateTests
     public void HeavyCommandsMatchAsWholeWords(string commandLine, string? pattern) =>
         Assert.Equal(pattern, HeavyCommands.Default.Match(commandLine));
 
+    [Theory]
+    [InlineData("cd /repo/macos && swift build -j 2 -c release 2>&1 | tail -2", "swift build")]
+    [InlineData("F=/x; swift test -j 2 -Xswiftc -F", "swift test")]
+    [InlineData("sh -c 'pnpm vitest run'", "vitest")]
+    [InlineData("bash -lc \"npx tsc --noEmit\"", "tsc --noEmit")]
+    [InlineData("NODE_ENV=test npx jest --silent", "jest")]
+    [InlineData("ps -axo pid,command | grep -- '--headless' | grep -v grep", null)]
+    [InlineData("pgrep -fl 'tsc --noEmit|vitest|jest|eslint'", null)]
+    [InlineData("git commit -m \"run vitest in CI\"", null)]
+    [InlineData("echo next build; ls", null)]
+    [InlineData("grep -rn webpack src", null)]
+    [InlineData("bash --norc vitest.sh", null)]
+    [InlineData("ballast gate -- npx vitest", null)]
+    public void TheHookReadsCommandsLikeAShell(string command, string? pattern) =>
+        Assert.Equal(pattern, HeavyCommands.Default.MatchShell(command));
+
+    [Fact]
+    public void ALeftOverIdleProcessDoesNotHoldTheGate()
+    {
+        var leftOver = new GateProcess(10, 1, "Google Chrome --headless=new", TimeSpan.FromMinutes(30), 0.0);
+        var verdict = GatePolicy.Decide(Reading(processes: leftOver), Limits, 0, None, ownPid: 99);
+        Assert.True(verdict.CanRun);
+        Assert.True(Assert.Single(verdict.Ungated).Idle);
+    }
+
+    [Fact]
+    public void ABusyOrYoungProcessStillCounts()
+    {
+        Assert.False(GatePolicy.Decide(Reading(processes: new GateProcess(10, 1, "npx vitest", TimeSpan.FromMinutes(30), 40)), Limits, 0, None, 99).CanRun);
+        Assert.False(GatePolicy.Decide(Reading(processes: new GateProcess(10, 1, "npx vitest", TimeSpan.FromMinutes(2), 0)), Limits, 0, None, 99).CanRun);
+        Assert.False(GatePolicy.Decide(Reading(processes: new GateProcess(10, 1, "npx vitest")), Limits, 0, None, 99).CanRun);
+    }
+
+    [Fact]
+    public void ABusyJobUnderAnIdleOneStillCounts()
+    {
+        var verdict = GatePolicy.Decide(
+            Reading(processes: [new GateProcess(10, 1, "npx jest --watch", TimeSpan.FromHours(1), 0.1), new GateProcess(11, 10, "node jest-worker jest", TimeSpan.FromMinutes(1), 90)]),
+            Limits, 0, None, 99);
+        Assert.False(verdict.CanRun);
+        Assert.Contains(verdict.Ungated, j => j.Pid == 11 && !j.Idle);
+    }
+
     [Fact]
     public void AQuietMachineLetsAJobStart()
     {
