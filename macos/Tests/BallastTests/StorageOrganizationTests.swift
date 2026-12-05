@@ -18,6 +18,21 @@ struct StorageGuardScopeTests {
         #expect(guardrail.rejection(for: home + "/.codex/memories/x") == "inside .codex, which Ballast never deletes from")
     }
 
+    @Test func antigravityConversationFilesAreAllowedButNothingElseInGemini() {
+        #expect(guardrail.rejection(for: home + "/.gemini/antigravity/brain/07455120-dec0") == nil)
+        #expect(guardrail.rejection(for: home + "/.gemini/antigravity/brain") == "not a path Ballast knows how to clean")
+        #expect(guardrail.rejection(for: home + "/.gemini/antigravity/conversations/x") == "not a path Ballast knows how to clean")
+        #expect(guardrail.rejection(for: home + "/.gemini/oauth_creds.json") == "not a path Ballast knows how to clean")
+        #expect(guardrail.rejection(for: home + "/.gemini/antigravity/brain/x/.git") != nil)
+    }
+
+    @Test func claudeCodeSessionsAreOnlyMeasured() {
+        #expect(guardrail.rejection(for: home + "/.claude/projects") == "inside .claude, which Ballast never deletes from")
+        #expect(guardrail.rejection(for: home + "/.claude/projects/-Users-me-code") == "inside .claude, which Ballast never deletes from")
+        let target = CleanupTarget.all(home: home, includeDependencies: true).first { $0.title == "Session history" }
+        #expect(target?.risk == .reportOnly)
+    }
+
     @Test func codexTaskWorkFoldersAreAllowedButOutputsStay() {
         #expect(guardrail.rejection(for: home + "/Documents/Codex/2026-10-26/task/work") == nil)
         #expect(guardrail.rejection(for: home + "/Documents/Codex/2026-10-26/task/outputs") == "inside Documents, which Ballast never deletes from")

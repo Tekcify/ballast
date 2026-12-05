@@ -457,6 +457,17 @@ nonisolated struct CleanupTarget: Sendable {
                 reason: "Remove models with ollama rm so Ollama's index stays right."
             ),
             CleanupTarget(
+                group: .ai, category: "Antigravity", title: "Conversation files",
+                shape: .children(h(".gemini/antigravity/brain")), risk: .review,
+                reason: "A past Antigravity conversation's screen recordings, screenshots and plans. The chat stays, but these no longer open from it.",
+                dormantAfterDays: 14
+            ),
+            CleanupTarget(
+                group: .ai, category: "Claude Code", title: "Session history",
+                shape: .directory(h(".claude/projects")), risk: .reportOnly,
+                reason: "Claude Code's saved sessions, which /resume and --continue read. Ballast only measures them; remove old ones from Claude Code."
+            ),
+            CleanupTarget(
                 group: .ai, category: "Claude", title: "Claude VM bundles",
                 shape: .directory(h("Library/Application Support/Claude/vm_bundles")), risk: .reportOnly,
                 reason: "Claude's sandbox images. Claude manages these itself."

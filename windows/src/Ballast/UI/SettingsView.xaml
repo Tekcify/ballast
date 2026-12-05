@@ -94,6 +94,30 @@
         <TextBlock Text="The graph draws the last 8 readings, newest on the right." Style="{StaticResource T.Caption}" Margin="0,6,0,0" />
 
         <Border Style="{StaticResource Divider}" Margin="0,16,0,12" />
+        <TextBlock Text="{Binding ChecksTitle}" Style="{StaticResource T.Section}" />
+        <ItemsControl ItemsSource="{Binding Checks}" Focusable="False" Margin="0,6,0,0">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="0,4,0,4">
+                        <TextBlock x:Name="Mark" DockPanel.Dock="Left" Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="12" Margin="0,2,10,0" Foreground="{DynamicResource Accent}" />
+                        <StackPanel>
+                            <TextBlock Text="{Binding Title}" FontSize="12.5" Foreground="{DynamicResource Ink}" />
+                            <TextBlock Text="{Binding Detail}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Passed}" Value="False">
+                            <Setter TargetName="Mark" Property="Text" Value="&#xE7BA;" />
+                            <Setter TargetName="Mark" Property="Foreground" Value="#FFC67A2E" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="Ballast reads these settings and never changes another app's." Style="{StaticResource T.Caption}" Margin="0,4,0,0" />
+
+        <Border Style="{StaticResource Divider}" Margin="0,16,0,12" />
         <TextBlock Text="FITTED TO THIS PC" Style="{StaticResource T.Section}" />
         <Border Margin="0,8,0,0" Padding="12,10" CornerRadius="8" Background="{DynamicResource Fill}">
             <StackPanel>

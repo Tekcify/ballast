@@ -9,6 +9,25 @@ public class StorageGuardScopeTests
         new(Home, CleanupTarget.All(Folders, includeDependencies: true), _ => false);
 
     [Fact]
+    public void AntigravityConversationFilesAreAllowedButNothingElseInGemini()
+    {
+        var guard = Guard();
+        Assert.Null(guard.Rejection(Home + @"\.gemini\antigravity\brain\07455120-dec0"));
+        Assert.NotNull(guard.Rejection(Home + @"\.gemini\antigravity\brain"));
+        Assert.NotNull(guard.Rejection(Home + @"\.gemini\antigravity\conversations\x"));
+        Assert.NotNull(guard.Rejection(Home + @"\.gemini\oauth_creds.json"));
+    }
+
+    [Fact]
+    public void ClaudeCodeSessionsAreOnlyMeasured()
+    {
+        var guard = Guard();
+        Assert.Equal("inside .claude, which Ballast never deletes from", guard.Rejection(Home + @"\.claude\projects"));
+        Assert.Equal("inside .claude, which Ballast never deletes from", guard.Rejection(Home + @"\.claude\projects\C--code"));
+        Assert.Equal(Risk.ReportOnly, CleanupTarget.All(Folders, includeDependencies: true).Single(t => t.Title == "Session history").Risk);
+    }
+
+    [Fact]
     public void CodexScratchIsAllowedButItsHistoryIsNot()
     {
         var guard = Guard();

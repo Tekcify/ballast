@@ -203,5 +203,39 @@ public sealed class SettingsViewModel : Observable
         Raise(nameof(TunedRows));
     }
 
+    private IReadOnlyList<CheckItem>? _checks;
+
+    /// <summary>The setup checkup, read once per open of settings. Reads other apps' settings only.</summary>
+    public IReadOnlyList<CheckItem> Checks => _checks ??= GatherChecks().Where(c => c.Passed is not null).ToArray();
+
+    public string ChecksTitle => Checkup.Score(Checks).ToUpperInvariant();
+
+    private static IEnumerable<CheckItem> GatherChecks()
+    {
+        static string? Read(string path)
+        {
+            try { return File.Exists(path) ? File.ReadAllText(path) : null; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        }
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var status = new Native.MemoryStatusEx { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.MemoryStatusEx>() };
+        var ram = Native.GlobalMemoryStatusEx(ref status) ? status.TotalPhys : 0;
+
+        var docker = Read(Path.Combine(roaming, "Docker", "settings-store.json")) is { } json ? Checkup.DockerSettings(json) : null;
+        var limits = docker is { Wsl: true } ? Checkup.WslLimits(Read(Path.Combine(home, ".wslconfig"))) : docker?.Limits;
+        yield return Checkup.Docker(limits, ram, Environment.ProcessorCount, docker?.Wsl ?? false);
+
+        var chrome = Read(Path.Combine(local, "Google", "Chrome", "User Data", "Local State"));
+        yield return Checkup.Chrome(chrome is null ? null : Checkup.ChromeMemorySaver(chrome), chrome is not null);
+
+        var nodeOptions = Environment.GetEnvironmentVariable("NODE_OPTIONS", EnvironmentVariableTarget.User)
+            ?? Environment.GetEnvironmentVariable("NODE_OPTIONS");
+        var nodeInstalled = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')
+            .Any(dir => dir.Length > 0 && File.Exists(Path.Combine(dir.Trim(), "node.exe")));
+        yield return Checkup.Node(Checkup.NodeCap(nodeOptions), nodeInstalled);
+    }
+
     public void Save() => S.Save(SettingsPath);
 }

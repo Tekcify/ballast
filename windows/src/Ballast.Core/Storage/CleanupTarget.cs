@@ -191,6 +191,10 @@ public sealed record CleanupTarget
                 Reason = "A local model. Download it again in LM Studio if you need it.",
                 HeldWhileRunning = [@"\LM Studio.exe"],
             },
+            Children(StorageGroup.Ai, "Antigravity", "Conversation files", H(".gemini", "antigravity", "brain"), Risk.Review,
+                "A past Antigravity conversation's screen recordings, screenshots and plans. The chat stays, but these no longer open from it.") with { DormantAfterDays = 14 },
+            Dir("Claude Code", "Session history", H(".claude", "projects"), Risk.ReportOnly,
+                "Claude Code's saved sessions, which /resume and --continue read. Ballast only measures them; remove old ones from Claude Code.") with { Group = StorageGroup.Ai },
             Dir("Ollama", "Ollama models", H(".ollama", "models"), Risk.ReportOnly,
                 "Remove models with ollama rm so Ollama's index stays right.") with { Group = StorageGroup.Ai },
 
