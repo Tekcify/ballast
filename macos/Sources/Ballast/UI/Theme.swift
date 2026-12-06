@@ -459,7 +459,7 @@ struct StatCard: View {
     /// Wide and short, for a row that scrolls sideways: value and note share a line.
     var wide = false
 
-    static let wideWidth: CGFloat = 150
+    static let wideWidth: CGFloat = 112
 
     var body: some View {
         if wide { wideBody } else { tallBody }
