@@ -377,7 +377,18 @@ private struct StaticRenderKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// What the panel is drawn on, so a sticky header can hide the rows scrolling
+/// under it: black in the island, the window colour in the heads-up card.
+private struct PanelFillKey: EnvironmentKey {
+    static let defaultValue = AnyShapeStyle(Color(nsColor: .windowBackgroundColor))
+}
+
 extension EnvironmentValues {
+    var panelFill: AnyShapeStyle {
+        get { self[PanelFillKey.self] }
+        set { self[PanelFillKey.self] = newValue }
+    }
+
     var staticRender: Bool {
         get { self[StaticRenderKey.self] }
         set { self[StaticRenderKey.self] = newValue }
@@ -417,7 +428,8 @@ extension View {
 
 /// Space between sections. Replaces the full-width rules, which made every pane read as one long list.
 struct SectionGap: View {
-    var body: some View { Color.clear.frame(height: 20) }
+    static let height: CGFloat = 20
+    var body: some View { Color.clear.frame(height: Self.height) }
 }
 
 /// A coloured rounded square holding a symbol, used to mark a category or a row.

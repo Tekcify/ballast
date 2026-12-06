@@ -9,187 +9,168 @@ struct MemoryPane: View {
     @State private var confirmingRoom = false
     @State private var showAll = false
     @State private var showDay = false
+    /// Coding-tool windows opened to show their tools; closed by default.
+    @State private var openToolWindows: Set<AnyHashable> = []
     @Environment(\.staticRender) private var staticRender
 
     private static let collapsedCount = 10
 
+    /// The summary (number, meter, stat cards) is pinned above this by PanelView.
+    /// Below it each section's header sticks while you scroll through that section.
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            summary
+        // Pinning needs the scroll view the panel provides; a layout preview has none.
+        if staticRender {
+            VStack(alignment: .leading, spacing: 0) { sections }
+        } else {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) { sections }
+        }
+    }
+
+    @ViewBuilder private var sections: some View {
+            if let vm = monitor.vm {
+                history(vm)
+                    .padding(.bottom, SectionGap.height)
+            }
             if !monitor.advice.isEmpty {
-                SectionGap()
-                adviceSection
+                Section { adviceBody.sectionEnd() } header: { adviceHeader.sticky() }
             }
             if let day = monitor.recentPressure {
-                SectionGap()
-                daySection(day)
+                Section { dayBody(day).sectionEnd() } header: { dayHeader.sticky() }
             }
-            SectionGap()
-            appList
+            Section {
+                appListBody.sectionEnd(last: monitor.toolWindowLines.isEmpty)
+            } header: {
+                SectionHeader(title: "Who's eating RAM") { FilterField(text: $query, focus: searchFocus) }.sticky()
+            }
             if !monitor.toolWindowLines.isEmpty {
-                SectionGap()
-                toolsSection
+                Section { toolsBody } header: { SectionHeader("Coding tools").sticky() }
             }
-        }
     }
 
     // MARK: Coding tools
 
     /// Agents, MCP servers and language servers, by the editor window that runs them.
-    private var toolsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("CODING TOOLS")
-                .font(Theme.sectionTitle)
-                .tracking(0.6)
-                .foregroundStyle(.secondary)
-            ForEach(monitor.toolWindowLines, id: \.window.id) { entry in
+    /// One line per window: title, what runs there, memory. The per-tool detail
+    /// opens on a click, so the section stays short for anyone who doesn't need it.
+    /// A window with something worth a look says so in amber while closed.
+    private var toolsBody: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(monitor.toolWindowLines.enumerated()), id: \.element.window.id) { index, entry in
+                if index > 0 { Hairline() }
+                let key = AnyHashable(entry.window.id)
+                let open = openToolWindows.contains(key) || staticRender
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(ToolLines.title(entry.window))
-                            .font(Theme.font(12.5, 600))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 8)
-                        Text(Fmt.bytes(entry.window.memoryBytes)).font(Theme.number)
-                    }
-                    ForEach(entry.lines) { line in
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            if openToolWindows.contains(key) { openToolWindows.remove(key) } else { openToolWindows.insert(key) }
+                        }
+                    } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                                .rotationEffect(.degrees(open ? 90 : 0))
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(line.name).font(Theme.font(12, 500))
-                                Text(line.detail)
-                                    .font(Theme.caption)
-                                    .foregroundStyle(line.isWarning ? Theme.warning : .secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(ToolLines.title(entry.window))
+                                    .font(Theme.font(12.5, 600))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                if !open { toolGlance(entry.lines) }
                             }
                             Spacer(minLength: 8)
-                            Text(Fmt.bytes(line.memoryBytes)).font(Theme.caption).foregroundStyle(.secondary)
+                            Text(Fmt.bytes(entry.window.memoryBytes)).font(Theme.number)
                         }
-                        .accessibilityElement(children: .combine)
+                        .contentShape(Rectangle())
                     }
-                }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.fill))
-            }
-        }
-    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(open ? "Hides the tools in this window" : "Shows the tools in this window")
 
-    // MARK: Summary
-
-    private var summary: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Memory") {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 6, height: 6)
-                    Text(monitor.pressure.label)
-                        .font(Theme.caption)
-                        .foregroundStyle(monitor.pressure == .normal ? .secondary : statusColor)
-                }
-            }
-
-            if let vm = monitor.vm {
-                HStack(alignment: .lastTextBaseline, spacing: 7) {
-                    Text(Fmt.bytes(vm.usedBytes))
-                        .font(Theme.display)
-                        .foregroundStyle(.primary)
-                        .contentTransition(.numericText())
-                    Text("of \(Fmt.bytes(vm.totalBytes)) in use")
-                        .font(Theme.body)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                Text(Headroom.line(vm))
-                    .font(Theme.caption)
-                    .foregroundStyle(.secondary)
-
-                if monitor.history.isChartable {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HistoryChart(points: monitor.history.points)
-                        HStack {
-                            Text("Last \(Fmt.duration(monitor.history.span))")
-                            Spacer(minLength: 4)
-                            if let peak = monitor.history.peak {
-                                Text("Peak \(Fmt.percent(peak.usedFraction)) at \(Fmt.shortTime(peak.at))")
+                    if open {
+                        ForEach(entry.lines) { line in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(line.name).font(Theme.font(12, 500))
+                                    Text(line.detail)
+                                        .font(Theme.caption)
+                                        .foregroundStyle(line.isWarning ? Theme.warning : .secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 8)
+                                Text(Fmt.bytes(line.memoryBytes)).font(Theme.caption).foregroundStyle(.secondary)
                             }
+                            .padding(.leading, 16)
+                            .accessibilityElement(children: .combine)
                         }
-                        .font(Theme.font(9.5, 460, tabular: true))
-                        .foregroundStyle(.tertiary)
                     }
                 }
-
-                MeterBar(segments: [
-                    .init(color: Theme.appMemory, fraction: fraction(vm.appBytes, vm)),
-                    .init(color: Theme.wired, fraction: fraction(vm.wiredBytes, vm)),
-                    .init(color: Theme.compressed, fraction: fraction(vm.compressedBytes, vm)),
-                    .init(color: Theme.cached.opacity(0.45), fraction: fraction(vm.cachedBytes, vm)),
-                ])
-
-                Legend(items: [
-                    (Theme.appMemory, "Apps", Fmt.bytes(vm.appBytes)),
-                    (Theme.wired, "Wired", Fmt.bytes(vm.wiredBytes)),
-                    (Theme.compressed, "Compressed", Fmt.bytes(vm.compressedBytes)),
-                    (Theme.cached.opacity(0.45), "Cached", Fmt.bytes(vm.cachedBytes)),
-                ])
-
-                vitals
-            } else {
-                Text("Checking the vibes…")
-                    .font(Theme.body)
-                    .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
             }
         }
+        .card()
     }
 
-    private var vitals: some View {
-        HStack(spacing: 8) {
-            if let cpu = monitor.cpuUsage {
-                StatCard(label: "CPU", value: Fmt.percent(cpu), note: cpu >= 0.85 ? "Running hot" : "processor",
-                         tint: cpu >= 0.85 ? Theme.warning : nil)
-            }
-            if let load = monitor.load {
-                let busy = load.isOverloaded || load.isHot
-                StatCard(label: "Load", value: load.value, note: load.note, tint: busy ? Theme.warning : nil)
-            }
-            if let swap = monitor.swap {
-                let high = swap.used >= monitor.prefs.swapThresholdBytes
-                StatCard(label: "Swap", value: swap.used > 0 ? Fmt.bytes(swap.used) : "None",
-                         note: high ? "Heavy swapping" : "spilled to disk", tint: high ? Theme.warning : nil)
-            }
-            if let disk = monitor.disk {
-                let low = disk.available <= monitor.prefs.lowDiskBytes
-                StatCard(label: "Disk", value: Fmt.bytes(disk.available), note: low ? "Running low" : "free",
-                         tint: low ? Theme.warning : nil)
+    /// "Claude Code, Pylance and 2 more · 1 needs a look"
+    private func toolGlance(_ lines: [ToolLine]) -> some View {
+        let names = lines.map(\.name)
+        let shown = names.count <= 2 ? names.formatted(.list(type: .and))
+            : "\(names.prefix(2).joined(separator: ", ")) and \(names.count - 2) more"
+        let flagged = lines.filter(\.isWarning).count
+        return HStack(spacing: 0) {
+            Text(shown).foregroundStyle(.secondary)
+            if flagged > 0 {
+                Text(" · \(flagged) \(flagged == 1 ? "needs" : "need") a look").foregroundStyle(Theme.warning)
             }
         }
+        .font(Theme.caption)
+        .lineLimit(1)
     }
 
-    private func fraction(_ value: UInt64, _ vm: Probes.VMSample) -> Double {
-        vm.totalBytes == 0 ? 0 : Double(value) / Double(vm.totalBytes)
-    }
+    // MARK: History
 
-    private var statusColor: Color {
-        switch monitor.pressure {
-        case .normal: Theme.positive
-        case .warning: Theme.warning
-        case .critical: Theme.critical
+    /// The chart and legend: part of the summary, but they scroll so the pinned part stays short.
+    private func history(_ vm: Probes.VMSample) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if monitor.history.isChartable {
+                VStack(alignment: .leading, spacing: 4) {
+                    HistoryChart(points: monitor.history.points)
+                    HStack {
+                        Text("Last \(Fmt.duration(monitor.history.span))")
+                        Spacer(minLength: 4)
+                        if let peak = monitor.history.peak {
+                            Text("Peak \(Fmt.percent(peak.usedFraction)) at \(Fmt.shortTime(peak.at))")
+                        }
+                    }
+                    .font(Theme.font(9.5, 460, tabular: true))
+                    .foregroundStyle(.tertiary)
+                }
+            }
+            Legend(items: [
+                (Theme.appMemory, "Apps", Fmt.bytes(vm.appBytes)),
+                (Theme.wired, "Wired", Fmt.bytes(vm.wiredBytes)),
+                (Theme.compressed, "Compressed", Fmt.bytes(vm.compressedBytes)),
+                (Theme.cached.opacity(0.45), "Cached", Fmt.bytes(vm.cachedBytes)),
+            ])
         }
     }
 
     // MARK: Advice
 
-    private var adviceSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "The move") {
-                if monitor.roomTargets.count >= 2, !confirmingRoom {
-                    QuietButton(
-                        title: monitor.isMakingRoom ? "Making room…" : "Make room · \(Fmt.bytes(monitor.roomBytes))",
-                        tint: Theme.critical
-                    ) { confirmingRoom = true }
-                    .disabled(monitor.isMakingRoom)
-                    .help("Quit every app suggested below at once")
-                }
+    private var adviceHeader: some View {
+        SectionHeader(title: "The move") {
+            if monitor.roomTargets.count >= 2, !confirmingRoom {
+                QuietButton(
+                    title: monitor.isMakingRoom ? "Making room…" : "Make room · \(Fmt.bytes(monitor.roomBytes))",
+                    tint: Theme.critical
+                ) { confirmingRoom = true }
+                .disabled(monitor.isMakingRoom)
+                .help("Quit every app suggested below at once")
             }
+        }
+    }
+
+    private var adviceBody: some View {
+        VStack(alignment: .leading, spacing: 10) {
             if confirmingRoom { roomConfirmation }
             VStack(spacing: 0) {
                 ForEach(Array(monitor.advice.enumerated()), id: \.element.id) { index, item in
@@ -226,24 +207,26 @@ struct MemoryPane: View {
         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.critical.opacity(0.08)))
     }
 
-    private func daySection(_ day: PressureJournal.Summary) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button { withAnimation(.easeOut(duration: 0.18)) { showDay.toggle() } } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("LAST 24 HOURS")
-                        .font(Theme.sectionTitle)
-                        .tracking(0.6)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
-                    Image(systemName: showDay ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .contentShape(Rectangle())
+    private var dayHeader: some View {
+        Button { withAnimation(.easeOut(duration: 0.18)) { showDay.toggle() } } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("LAST 24 HOURS")
+                    .font(Theme.sectionTitle)
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                Image(systemName: showDay ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(.tertiary)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(showDay ? "Hide the last day of pressure history" : "Show the last day of pressure history")
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(showDay ? "Hide the last day of pressure history" : "Show the last day of pressure history")
+    }
 
+    private func dayBody(_ day: PressureJournal.Summary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             Text(dayLine(day))
                 .font(Theme.body)
                 .foregroundStyle(.secondary)
@@ -296,17 +279,13 @@ struct MemoryPane: View {
         }
     }
 
-    private var appList: some View {
+    private var appListBody: some View {
         let all = filteredGroups
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let visible = showAll || searching ? Array(all.prefix(60)) : Array(all.prefix(Self.collapsedCount))
         let largest = all.first?.memoryBytes ?? 1
 
         return VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "Who's eating RAM") {
-                FilterField(text: $query, focus: searchFocus)
-            }
-
             if all.isEmpty {
                 Text(searching ? "Nothing matches \u{201C}\(query)\u{201D}." : "Nothing to see yet.")
                     .font(Theme.body)
@@ -580,4 +559,110 @@ private struct GroupRow: View {
         if group.isApproximate { parts.append("resident size") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
+}
+
+/// The top of the Memory pane, pinned above the scrolling sections so the
+/// number, the meter and the stat cards stay in view: header, used memory,
+/// headroom, meter, CPU / Load / Swap / Disk.
+struct MemorySummary: View {
+    var monitor: Monitor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Memory") {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 6, height: 6)
+                    Text(monitor.pressure.label)
+                        .font(Theme.caption)
+                        .foregroundStyle(monitor.pressure == .normal ? .secondary : statusColor)
+                }
+            }
+
+            if let vm = monitor.vm {
+                HStack(alignment: .lastTextBaseline, spacing: 7) {
+                    Text(Fmt.bytes(vm.usedBytes))
+                        .font(Theme.display)
+                        .foregroundStyle(.primary)
+                        .contentTransition(.numericText())
+                    Text("of \(Fmt.bytes(vm.totalBytes)) in use")
+                        .font(Theme.body)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                Text(Headroom.line(vm))
+                    .font(Theme.caption)
+                    .foregroundStyle(.secondary)
+
+                MeterBar(segments: [
+                    .init(color: Theme.appMemory, fraction: fraction(vm.appBytes, vm)),
+                    .init(color: Theme.wired, fraction: fraction(vm.wiredBytes, vm)),
+                    .init(color: Theme.compressed, fraction: fraction(vm.compressedBytes, vm)),
+                    .init(color: Theme.cached.opacity(0.45), fraction: fraction(vm.cachedBytes, vm)),
+                ])
+
+                vitals
+            } else {
+                Text("Checking the vibes…")
+                    .font(Theme.body)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var vitals: some View {
+        HStack(spacing: 8) {
+            if let cpu = monitor.cpuUsage {
+                StatCard(label: "CPU", value: Fmt.percent(cpu), note: cpu >= 0.85 ? "Running hot" : "processor",
+                         tint: cpu >= 0.85 ? Theme.warning : nil)
+            }
+            if let load = monitor.load {
+                let busy = load.isOverloaded || load.isHot
+                StatCard(label: "Load", value: load.value, note: load.note, tint: busy ? Theme.warning : nil)
+            }
+            if let swap = monitor.swap {
+                let high = swap.used >= monitor.prefs.swapThresholdBytes
+                StatCard(label: "Swap", value: swap.used > 0 ? Fmt.bytes(swap.used) : "None",
+                         note: high ? "Heavy swapping" : "spilled to disk", tint: high ? Theme.warning : nil)
+            }
+            if let disk = monitor.disk {
+                let low = disk.available <= monitor.prefs.lowDiskBytes
+                StatCard(label: "Disk", value: Fmt.bytes(disk.available), note: low ? "Running low" : "free",
+                         tint: low ? Theme.warning : nil)
+            }
+        }
+    }
+
+    private func fraction(_ value: UInt64, _ vm: Probes.VMSample) -> Double {
+        vm.totalBytes == 0 ? 0 : Double(value) / Double(vm.totalBytes)
+    }
+
+    private var statusColor: Color {
+        switch monitor.pressure {
+        case .normal: Theme.positive
+        case .warning: Theme.warning
+        case .critical: Theme.critical
+        }
+    }
+}
+
+private struct StickyHeader: ViewModifier {
+    @Environment(\.panelFill) private var fill
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, 2)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(fill)
+    }
+}
+
+private extension View {
+    /// A section header that stays at the top while its section scrolls under it.
+    func sticky() -> some View { modifier(StickyHeader()) }
+
+    /// The gap before the next section's header.
+    func sectionEnd(last: Bool = false) -> some View { padding(.bottom, last ? 0 : SectionGap.height) }
 }

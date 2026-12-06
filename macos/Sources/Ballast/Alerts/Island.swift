@@ -562,6 +562,7 @@ struct IslandView: View {
                 Color.clear.frame(height: core.height)
                 PanelView(monitor: monitor, pane: model.panelPane)
                     .id(model.panelPane)
+                    .environment(\.panelFill, AnyShapeStyle(Color.black))
             }
             .padding(.horizontal, IslandLayout.expandedShoulder)
             .padding(.bottom, 6)

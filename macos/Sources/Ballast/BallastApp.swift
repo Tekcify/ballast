@@ -17,6 +17,7 @@ struct BallastApp: App {
     var body: some Scene {
         MenuBarExtra {
             PanelView(monitor: monitor, fitsWindow: true)
+                .environment(\.panelFill, AnyShapeStyle(.regularMaterial))
                 .task { monitor.start() }
         } label: {
             MenuBarLabel(monitor: monitor)

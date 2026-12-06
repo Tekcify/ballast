@@ -313,6 +313,13 @@ struct PanelHost: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if pane == .memory {
+                MemorySummary(monitor: monitor)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 14)
+                    .padding(.bottom, 12)
+                Hairline()
+            }
             Group {
                 switch pane {
                 case .memory:

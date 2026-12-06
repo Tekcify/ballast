@@ -28,6 +28,14 @@ struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if pane == .memory {
+                MemorySummary(monitor: monitor)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 14)
+                    .padding(.bottom, 12)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pinnedHeight = $0 }
+                Hairline()
+            }
             ScrollView {
                 Group {
                     switch pane {
@@ -51,12 +59,12 @@ struct PanelView: View {
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                .padding(.top, 14)
+                .padding(.top, pane == .memory ? 10 : 14)
                 .padding(.bottom, 12)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(max(contentHeight, 1), Self.maxContentHeight))
+            .frame(height: min(max(contentHeight, 1), Self.maxContentHeight - (pane == .memory ? pinnedHeight : 0)))
 
             if let toast = monitor.toast {
                 ToastBar(toast: toast) { monitor.dismissToast() }
@@ -81,6 +89,8 @@ struct PanelView: View {
 
     static let maxContentHeight: CGFloat = 580
     @State private var contentHeight: CGFloat = 0
+    /// The Memory pane's pinned summary, which comes out of the scroll area's share.
+    @State private var pinnedHeight: CGFloat = 0
 
     private var panes: [Pane] {
         Pane.allCases.filter { $0 != .battery || monitor.battery != nil }
