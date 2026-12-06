@@ -545,6 +545,9 @@ private struct GroupRow: View {
 /// headroom, meter, CPU / Load / Swap / Disk.
 struct MemorySummary: View {
     var monitor: Monitor
+    /// The stat row has glided to its far end.
+    @State private var vitalsAtEnd = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -590,19 +593,49 @@ struct MemorySummary: View {
         }
     }
 
-    /// Wide, short cards in a row that scrolls sideways when they don't all fit,
-    /// fading at the edge that has more.
+    /// Wide, short cards in a row that scrolls sideways when they don't all fit.
+    /// Resting the pointer near an edge glides the row that way; the fade sits on
+    /// the side that has more.
     private var vitals: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            vitalCards
-        }
-        .scrollClipDisabled(false)
-        .mask(
-            HStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 18)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: 0).id(VitalsEdge.start)
+                    vitalCards
+                    Color.clear.frame(width: 0).id(VitalsEdge.end)
+                }
             }
-        )
+            .mask(
+                HStack(spacing: 0) {
+                    if vitalsAtEnd { LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 18) }
+                    Color.black
+                    if !vitalsAtEnd { LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 18) }
+                }
+            )
+            .overlay(alignment: .trailing) {
+                if !vitalsAtEnd { edgeZone { glide(proxy, to: .end) } }
+            }
+            .overlay(alignment: .leading) {
+                if vitalsAtEnd { edgeZone { glide(proxy, to: .start) } }
+            }
+        }
+    }
+
+    private enum VitalsEdge: Hashable { case start, end }
+
+    private func glide(_ proxy: ScrollViewProxy, to edge: VitalsEdge) {
+        let move = { proxy.scrollTo(edge, anchor: edge == .end ? .trailing : .leading) }
+        if reduceMotion { move() } else { withAnimation(.easeInOut(duration: 0.45), move) }
+        vitalsAtEnd = edge == .end
+    }
+
+    /// A strip at the row's edge that starts the glide when the pointer rests on it.
+    private func edgeZone(_ action: @escaping () -> Void) -> some View {
+        Color.clear
+            .frame(width: 40)
+            .contentShape(Rectangle())
+            .onHover { if $0 { action() } }
+            .accessibilityHidden(true)
     }
 
     private var vitalCards: some View {
