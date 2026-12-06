@@ -96,7 +96,7 @@ struct MemoryPane: View {
                 case .window(let window, let lines):
                     UnfoldRow(title: ToolLines.title(window), memoryBytes: window.memoryBytes, icon: nil,
                               open: open, hover: hover, toggle: toggle) {
-                        toolGlance(lines)
+                        toolGlance(lines, open: open)
                     } detail: {
                         ToolLinesDetail(lines: lines)
                     }
@@ -105,7 +105,7 @@ struct MemoryPane: View {
                     let checks = checkupItems.filter { running.app.checkup.contains($0.id) && $0.passed != nil }
                     UnfoldRow(title: running.app.name, memoryBytes: running.group.memoryBytes, icon: running.group.bundlePath,
                               open: open, hover: hover, toggle: toggle) {
-                        heavyGlance(running.app, storage: storage, checks: checks)
+                        heavyGlance(running.app, storage: storage, checks: checks, open: open)
                     } detail: {
                         HeavyAppDetail(monitor: monitor, running: running, storage: storage, checks: checks,
                                        scanned: !monitor.storageItems.isEmpty, openStorage: openStorage)
@@ -139,7 +139,7 @@ struct MemoryPane: View {
     }
 
     /// "Media cache files 12 GB · 2 tips", with a Checkup line to fix in amber.
-    private func heavyGlance(_ app: HeavyApp, storage: [(title: String, bytes: UInt64)], checks: [CheckItem]) -> some View {
+    private func heavyGlance(_ app: HeavyApp, storage: [(title: String, bytes: UInt64)], checks: [CheckItem], open: Bool) -> some View {
         var parts: [String] = []
         if let biggest = storage.max(by: { $0.bytes < $1.bytes }) {
             parts.append("\(biggest.title) \(Fmt.bytes(biggest.bytes))")
@@ -149,7 +149,7 @@ struct MemoryPane: View {
         let failing = checks.filter { $0.passed == false }.count
         return HStack(spacing: 0) {
             Text(parts.isEmpty ? app.field.capitalized : parts.joined(separator: " · ")).foregroundStyle(.secondary)
-            if failing > 0 {
+            if failing > 0 && !open {
                 Text(" · \(failing) to fix").foregroundStyle(Theme.warning)
             }
         }
@@ -175,15 +175,16 @@ struct MemoryPane: View {
         if reduceMotion { change() } else { withAnimation(Self.unfoldCurve, change) }
     }
 
-    /// "Claude Code, Pylance and 2 more · 1 needs a look"
-    private func toolGlance(_ lines: [ToolLine]) -> some View {
+    /// "Claude Code, Pylance and 2 more · 1 needs a look". The amber count is a
+    /// closed row's pointer to its detail; once open, the detail says it, so it goes.
+    private func toolGlance(_ lines: [ToolLine], open: Bool) -> some View {
         let names = lines.map(\.name)
         let shown = names.count <= 2 ? names.formatted(.list(type: .and))
             : "\(names.prefix(2).joined(separator: ", ")) and \(names.count - 2) more"
         let flagged = lines.filter(\.isWarning).count
         return HStack(spacing: 0) {
             Text(shown).foregroundStyle(.secondary)
-            if flagged > 0 {
+            if flagged > 0 && !open {
                 Text(" · \(flagged) \(flagged == 1 ? "needs" : "need") a look").foregroundStyle(Theme.warning)
             }
         }
