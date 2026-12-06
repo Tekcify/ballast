@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated struct MemoryHistory: Sendable {
-    struct Point: Sendable, Equatable {
+    struct Point: Sendable, Equatable, Codable {
         var at: Date
         var usedFraction: Double
         var pressure: Probes.Pressure
@@ -14,6 +14,18 @@ nonisolated struct MemoryHistory: Sendable {
 
     init(capacity: Int = 240) {
         self.capacity = max(capacity, 2)
+    }
+
+    /// Saved points beyond this age are dropped on launch: a long gap would stretch
+    /// the chart into one flat line.
+    static let keepAcrossLaunch: TimeInterval = 30 * 60
+
+    /// Restores saved points so the chart is there straight after a relaunch.
+    init(restoring saved: [Point], now: Date, capacity: Int = 240) {
+        self.init(capacity: capacity)
+        for point in saved.sorted(by: { $0.at < $1.at }) where now.timeIntervalSince(point.at) <= Self.keepAcrossLaunch {
+            record(point)
+        }
     }
 
     mutating func record(_ point: Point) {
@@ -244,6 +256,12 @@ struct Ledger {
     }
 
     func save(_ journal: PressureJournal) { save(journal.episodes, "pressureJournal") }
+
+    func memoryHistory(now: Date = Date()) -> MemoryHistory {
+        MemoryHistory(restoring: load([MemoryHistory.Point].self, "memoryHistory") ?? [], now: now)
+    }
+
+    func save(_ history: MemoryHistory) { save(history.points, "memoryHistory") }
 
     func diskHistory() -> DiskHistory {
         DiskHistory(samples: load([DiskHistory.Sample].self, "diskHistory") ?? [])

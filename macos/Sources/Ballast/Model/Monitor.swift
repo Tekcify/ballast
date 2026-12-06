@@ -66,6 +66,7 @@ final class Monitor {
     var isMakingRoom = false
     var busyApps: Set<String> = []
     private var journalSavedAt = Date.distantPast
+    private var historySavedAt = Date.distantPast
     private var toastTask: Task<Void, Never>?
 
     struct Toast: Identifiable, Equatable {
@@ -85,6 +86,7 @@ final class Monitor {
         var journal = ledger.journal()
         journal.closeDangling()
         self.journal = journal
+        history = ledger.memoryHistory()
         diskHistory = ledger.diskHistory()
         wins = ledger.wins()
         lastScanAt = UserDefaults.standard.object(forKey: "lastScanAt") as? Date
@@ -344,6 +346,11 @@ final class Monitor {
             at: sample.at, usedFraction: used, pressure: sample.pressure,
             swapBytes: sample.swap?.used ?? 0, cpu: cpuUsage
         ))
+        // Saved once a minute, so a relaunch keeps the chart.
+        if sample.at.timeIntervalSince(historySavedAt) > 60 {
+            ledger.save(history)
+            historySavedAt = sample.at
+        }
 
         let culprits = groups
             .filter { !Grouping.isEssential($0) }

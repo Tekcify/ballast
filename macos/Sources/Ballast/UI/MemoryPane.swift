@@ -124,6 +124,14 @@ struct MemoryPane: View {
                     .foregroundStyle(.tertiary)
                 }
             }
+            if !monitor.history.isChartable {
+                // Keeps the chart's place while the first readings come in.
+                Text("Collecting readings for the chart…")
+                    .font(Theme.font(9.5, 460))
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .center)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.fill))
+            }
             Legend(items: [
                 (Theme.appMemory, "Apps", Fmt.bytes(vm.appBytes)),
                 (Theme.wired, "Wired", Fmt.bytes(vm.wiredBytes)),

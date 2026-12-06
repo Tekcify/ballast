@@ -113,7 +113,7 @@ nonisolated enum Probes {
     }
 
     /// Kernel memory pressure: 1 normal, 2 warning, 4 critical.
-    enum Pressure: Int, Sendable, Comparable {
+    enum Pressure: Int, Sendable, Comparable, Codable {
         case normal = 1, warning = 2, critical = 4
         static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 

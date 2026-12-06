@@ -27,6 +27,20 @@ struct TimelineTests {
         #expect(!history.isChartable)
     }
 
+    /// A relaunch keeps the chart, but not readings so old the gap would flatten it.
+    @Test func historyRestoredAfterARelaunchDropsStalePoints() throws {
+        let saved: [MemoryHistory.Point] = [0, 600, 1500, 1530, 1560].map {
+            .init(at: at($0), usedFraction: $0 / 2000, pressure: .normal, swapBytes: 0, cpu: nil)
+        }
+        let data = try JSONEncoder().encode(saved)
+        let decoded = try JSONDecoder().decode([MemoryHistory.Point].self, from: data)
+
+        let restored = MemoryHistory(restoring: decoded.reversed(), now: at(1900))
+        #expect(restored.points.map(\.at) == [at(600), at(1500), at(1530), at(1560)])   // 0 is over 30 minutes old
+        #expect(restored.isChartable)
+        #expect(MemoryHistory(restoring: decoded, now: at(9000)).points.isEmpty)
+    }
+
     @Test func journalOpensAndClosesAnEpisode() {
         var journal = PressureJournal()
         let calm = journal.observe(.normal, usedFraction: 0.5, culprits: [chrome], at: at(0))
