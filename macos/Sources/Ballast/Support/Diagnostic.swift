@@ -315,6 +315,13 @@ enum Diagnostic {
                 if minimum.height < 150 { failed = true }
             }
 
+            // The pinned summary must keep its own height when offered far more:
+            // a sideways scroll view inside it once grew to fill the island.
+            let pinned = NSHostingController(rootView: MemorySummary(monitor: monitor).frame(width: Theme.panelWidth))
+            let pinnedHeight = pinned.sizeThatFits(in: CGSize(width: Theme.panelWidth, height: 2000)).height
+            print("LAYOUT memory summary \(Int(pinnedHeight)) offered 2000")
+            if pinnedHeight > 300 { failed = true }
+
             // The popover's window never shrinks on its own. Start it too tall,
             // switch to a shorter pane, and expect it to fit with the top held.
             let host = NSHostingView(rootView: AnyView(PanelView(monitor: monitor, pane: .memory, fitsWindow: true)))

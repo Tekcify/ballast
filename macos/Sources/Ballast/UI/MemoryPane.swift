@@ -605,6 +605,8 @@ struct MemorySummary: View {
                     Color.clear.frame(width: 0).id(VitalsEdge.end)
                 }
             }
+            // A sideways scroll view takes every bit of height it is offered; keep it to the cards'.
+            .fixedSize(horizontal: false, vertical: true)
             .mask(
                 HStack(spacing: 0) {
                     if vitalsAtEnd { LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 18) }
