@@ -94,7 +94,7 @@
         <TextBlock Text="The graph draws the last 8 readings, newest on the right." Style="{StaticResource T.Caption}" Margin="0,6,0,0" />
 
         <Border Style="{StaticResource Divider}" Margin="0,16,0,12" />
-        <TextBlock Text="{Binding ChecksTitle}" Style="{StaticResource T.Section}" />
+        <TextBlock x:Name="ChecksHeader" Text="{Binding ChecksTitle}" Style="{StaticResource T.Section}" />
         <ItemsControl ItemsSource="{Binding Checks}" Focusable="False" Margin="0,6,0,0">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>

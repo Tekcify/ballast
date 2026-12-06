@@ -86,4 +86,56 @@ public static class HeavyApps
     /// <summary>App groups carry their name without .exe, so it is put back for name patterns.</summary>
     public static IReadOnlyList<HeavyApp> Find(IEnumerable<AppGroup> groups) =>
         Find(groups.Select(g => (g.ExecutablePath, g.ProcessName + ".exe")));
+
+    /// <summary>
+    /// The sheet's apps that are running, each with the biggest app group it matched,
+    /// biggest first, one entry per app. Mirrors <c>HeavyApps.running(in:)</c> on the Mac.
+    /// </summary>
+    public static IReadOnlyList<RunningHeavyApp> Running(IEnumerable<AppGroup> groups, HeavyAppsSheet? sheet = null)
+    {
+        var apps = (sheet ?? Sheet).Apps;
+        var found = new List<RunningHeavyApp>();
+        foreach (var group in groups.OrderByDescending(g => g.MemoryBytes))
+        {
+            var app = apps.FirstOrDefault(a => Matches(a, group.ExecutablePath, group.ProcessName + ".exe"));
+            if (app is null || found.Any(f => f.App.Id == app.Id)) continue;
+            found.Add(new RunningHeavyApp(app, group));
+        }
+        return found;
+    }
+
+    /// <summary>Tips that apply on Windows: every note, and settings with a Windows menu path.</summary>
+    public static IReadOnlyList<HeavyAppTip> WindowsTips(HeavyApp app) =>
+        app.Tips.Where(t => t.Kind == "know" || !string.IsNullOrEmpty(t.Windows)).ToList();
+
+    /// <summary>The app's one-click caches as the last storage scan found them, empty ones left out.</summary>
+    public static IReadOnlyList<HeavyAppCache> Caches(HeavyApp app, IEnumerable<CleanupItem> scanned)
+    {
+        var items = scanned.ToList();
+        return app.Storage
+            .Select(title => new HeavyAppCache(title, items.Where(i => i.Title == title).Aggregate(0UL, (sum, i) => sum + i.SizeBytes)))
+            .Where(c => c.Bytes > 0)
+            .ToList();
+    }
+
+    /// <summary>"Media cache files 12 GB · 2 tips", or the app's field when there is nothing to show.</summary>
+    public static string Glance(HeavyApp app, IReadOnlyList<HeavyAppCache> caches)
+    {
+        var parts = new List<string>();
+        if (caches.MaxBy(c => c.Bytes) is { } biggest) parts.Add($"{biggest.Title} {Fmt.Bytes(biggest.Bytes)}");
+        var tips = WindowsTips(app).Count;
+        if (tips > 0) parts.Add(Fmt.Plural(tips, "tip"));
+        return parts.Count > 0 ? string.Join(" · ", parts)
+            : app.Field.Length == 0 ? "" : char.ToUpperInvariant(app.Field[0]) + app.Field[1..];
+    }
+
+    /// <summary>The line under an app's caches: what to do, or why nothing is listed.</summary>
+    public static string StorageNote(HeavyApp app, IReadOnlyList<HeavyAppCache> caches, bool scanned) =>
+        !scanned ? "Scan Storage to see how big its caches are."
+        : caches.Count == 0 ? "Its caches are empty right now."
+        : $"Quit {app.Name}, then clear {(caches.Count == 1 ? "it" : "them")} in Storage.";
 }
+
+public sealed record RunningHeavyApp(HeavyApp App, AppGroup Group);
+
+public sealed record HeavyAppCache(string Title, ulong Bytes);

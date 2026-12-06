@@ -32,9 +32,11 @@ libraries, CapCut drafts). Those are `show` tips with a `warning`, at most.
 - Phase 1 (done 2026-12-06): this sheet; Storage rules for the Adobe media cache,
   Camera Raw cache, Ableton decoding cache, Unity package cache and (Windows)
   Teams cache; the Mac Memory pane's Coding tools section became Heavy apps.
-- Phase 2: the Windows Heavy apps section; Lightroom previews, Capture One caches,
-  InDesign cache without Recovery, old JetBrains versions' caches; shutting down
-  idle Jupyter kernels; turning Pylance off per project.
+- Phase 2a (done 2026-12-06): the Windows Memory pane's Coding tools section became
+  Heavy apps, with the same hover unfold, Storage sizes, Checkup lines and tips.
+- Phase 2b: Lightroom previews, Capture One caches, InDesign cache without Recovery,
+  old JetBrains versions' caches; shutting down idle Jupyter kernels; turning
+  Pylance off per project.
 - Phase 3: confirm Adobe paths and app identifiers on machines with the apps installed.
 
 ## Research (2026-12-06)

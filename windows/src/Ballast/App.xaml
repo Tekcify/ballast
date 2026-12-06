@@ -15,6 +15,7 @@
             <ui:Visible x:Key="Visible" />
             <ui:InverseVisibility x:Key="Hidden" />
             <ui:EqualsParameter x:Key="Equals" />
+            <ui:Times x:Key="Times" />
 
             <Style x:Key="T.Section" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="11" />
@@ -170,6 +171,13 @@
                 <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
                 <Setter Property="FontWeight" Value="Normal" />
                 <Setter Property="FontSize" Value="11" />
+            </Style>
+
+            <Style x:Key="B.Link" TargetType="Button" BasedOn="{StaticResource B.Quiet}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="#FF7C8AF0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="FontSize" Value="11.5" />
             </Style>
 
             <Style x:Key="R.Tab" TargetType="RadioButton">

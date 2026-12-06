@@ -210,7 +210,18 @@ public sealed class SettingsViewModel : Observable
 
     public string ChecksTitle => Checkup.Score(Checks).ToUpperInvariant();
 
-    private static IEnumerable<CheckItem> GatherChecks()
+    /// <summary>Asks the view to bring the checkup into sight, after Heavy apps sends the user here.</summary>
+    public event Action? ChecksRequested;
+
+    public void RequestChecks()
+    {
+        _checks = null;
+        Raise(nameof(Checks));
+        Raise(nameof(ChecksTitle));
+        ChecksRequested?.Invoke();
+    }
+
+    internal static IEnumerable<CheckItem> GatherChecks()
     {
         static string? Read(string path)
         {

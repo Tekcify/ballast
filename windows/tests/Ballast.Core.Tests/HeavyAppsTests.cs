@@ -103,4 +103,50 @@ public class HeavyAppsTests
         });
         Assert.Single(found);
     }
+
+    private static AppGroup Group(string name, string? path, double gb) => new()
+    {
+        Id = name, Name = name, ProcessName = name, ExecutablePath = path,
+        MemoryBytes = (ulong)(gb * 1024 * 1024 * 1024),
+    };
+
+    private static CleanupItem Item(string title, ulong bytes) => new()
+    {
+        Path = @"C:\cache\" + title, Title = title, Category = "Caches", Reason = "test", SizeBytes = bytes,
+    };
+
+    [Fact]
+    public void RunningListsEachAppOnceBiggestFirst()
+    {
+        var groups = new[]
+        {
+            Group("Teams", @"C:\Program Files\WindowsApps\MSTeams_8wekyb3d8bbwe\ms-teams.exe", 1),
+            Group("Photoshop", @"C:\Program Files\Adobe\Adobe Photoshop 2026\Photoshop.exe", 6),
+            Group("notepad", @"C:\Windows\System32\notepad.exe", 0.1),
+        };
+        var running = HeavyApps.Running(groups);
+        Assert.Equal(new[] { "photoshop", "teams" }, running.Select(r => r.App.Id));
+        Assert.Equal("Photoshop", running[0].Group.Name);
+    }
+
+    [Fact]
+    public void CachesAddUpMatchingRulesAndDropEmptyOnes()
+    {
+        var premiere = Sheet.Apps.Single(a => a.Id == "premiere");
+        var caches = HeavyApps.Caches(premiere, [Item("Media cache files", 5UL << 30), Item("Media cache database", 0), Item("Other", 9)]);
+        Assert.Equal(new[] { new HeavyAppCache("Media cache files", 5UL << 30) }, caches);
+        Assert.StartsWith("Media cache files 5", HeavyApps.Glance(premiere, caches));
+        Assert.Equal($"Quit {premiere.Name}, then clear it in Storage.", HeavyApps.StorageNote(premiere, caches, scanned: true));
+        Assert.Equal("Scan Storage to see how big its caches are.", HeavyApps.StorageNote(premiere, caches, scanned: false));
+        Assert.Equal("Its caches are empty right now.", HeavyApps.StorageNote(premiere, [], scanned: true));
+    }
+
+    [Fact]
+    public void WindowsTipsSkipMacOnlySettings()
+    {
+        foreach (var app in Sheet.Apps)
+            Assert.All(HeavyApps.WindowsTips(app), t => Assert.True(t.Kind == "know" || !string.IsNullOrEmpty(t.Windows)));
+        // Nothing to clear and no tips: the glance falls back to the app's field.
+        Assert.Equal("Code", HeavyApps.Glance(Sheet.Apps.Single(a => a.Id == "docker-desktop"), []));
+    }
 }

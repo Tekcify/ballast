@@ -250,10 +250,35 @@ public sealed class MonitorViewModel : Observable
     private (DateTime At, IReadOnlyList<OpenWorkspace> Workspaces) _editorState = (DateTime.MinValue, []);
     private static readonly string RoamingFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
 
-    /// <summary>Each editor window or terminal with its agents and language servers.</summary>
-    public IReadOnlyList<ToolWindowItem> ToolWindowItems { get; private set; } = [];
+    /// <summary>Running heavy apps and editor windows with their tools, biggest first.</summary>
+    public HeavySection Heavy { get; }
 
-    public bool HasToolWindows => ToolWindowItems.Count > 0;
+    private IReadOnlyList<ToolWindowEntry> _toolEntries = [];
+    private IReadOnlyList<RunningHeavyApp> _heavyApps = [];
+    private IReadOnlyList<CheckItem> _checks = [];
+    private DateTime _checksAt = DateTime.MinValue;
+
+    /// <summary>
+    /// Runs on the sampling thread. Checkup lines are read only while a running heavy
+    /// app refers to one, and at most once a minute; they read other apps' settings files.
+    /// </summary>
+    private IReadOnlyList<CheckItem> ChecksFor(IReadOnlyList<RunningHeavyApp> running, DateTime now)
+    {
+        if (!running.Any(r => r.App.Checkup.Count > 0)) return _checks;
+        if (now - _checksAt < TimeSpan.FromMinutes(1)) return _checks;
+        _checksAt = now;
+        try { return SettingsViewModel.GatherChecks().ToArray(); }
+        catch (Exception ex) { CrashLog.Write("heavy checkup", ex); return _checks; }
+    }
+
+    private void RebuildHeavy()
+    {
+        var scanned = Storage.Items;
+        Heavy.Update([
+            .. _toolEntries,
+            .. _heavyApps.Select(r => new HeavyAppEntry(r, scanned, _checks)),
+        ]);
+    }
 
     /// <summary>Runs on the sampling thread: reads working folders, editor state and project files.</summary>
     private (IReadOnlyList<ToolWindow> Windows, IReadOnlyList<LanguageGap> Gaps) BuildToolWindows(ToolReport tools, DateTime now)
@@ -290,17 +315,15 @@ public sealed class MonitorViewModel : Observable
             .Select(w => (Title: ToolLines.Title(w), Window: w,
                 Lines: ToolLines.For(w, gaps, root => _toolActivity.IdleFor(root, now), idleAfter)))
             .ToArray();
-        ToolWindowItems = shown
-            .Select(e => new ToolWindowItem(
+        _toolEntries = shown
+            .Select(e => new ToolWindowEntry(
                 e.Title,
-                Fmt.Bytes(e.Window.MemoryBytes),
+                e.Window.MemoryBytes,
                 e.Lines.Select(l => new ToolLineItem(l.Name, l.Detail, Fmt.Bytes(l.MemoryBytes), l.IsWarning)).ToArray()))
             .ToArray();
         _spikeTools = shown
             .SelectMany(e => e.Lines.Select(l => new SpikeSnapshot.Tool(e.Title, l.Name, l.Detail, l.MemoryBytes)))
             .ToArray();
-        Raise(nameof(ToolWindowItems));
-        Raise(nameof(HasToolWindows));
     }
     private IReadOnlyList<MeterSegment> _segments = [];
     private IReadOnlyList<LegendItem> _legend = [];
@@ -328,10 +351,18 @@ public sealed class MonitorViewModel : Observable
         _diskHistory = _ledger.DiskHistory();
         _wins = _ledger.Wins();
         Storage = new StorageViewModel(this);
+        Storage.Changed += RebuildHeavy;
         Apps = new AppsViewModel(this);
         Analyze = new AnalyzeViewModel(this);
         Battery = new BatteryViewModel();
         Preferences = new SettingsViewModel(this);
+        Heavy = new HeavySection(
+            openStorage: () => RequestPane(Pane.Storage),
+            openCheckup: () =>
+            {
+                RequestPane(Pane.Settings);
+                Preferences.RequestChecks();
+            });
         Updates = new UpdateViewModel(this);
         _policy.Cooldown = TimeSpan.FromMinutes(settings.CooldownMinutes);
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Max(settings.RefreshSeconds, 1)) };
@@ -591,14 +622,19 @@ public sealed class MonitorViewModel : Observable
                 var groups = Grouping.Build(processes, windows, foreground, _sampler.Describe, now);
                 var tools = ToolFinder.Find(processes);
                 var windowsOfTools = BuildToolWindows(tools, now);
+                var heavy = HeavyApps.Running(groups);
                 return (Memory: Probes.Memory(_sampler.CompressedBytes), Disk: Probes.Disk(), Groups: groups, Tools: tools,
-                    ToolWindows: windowsOfTools, Counters: Probes.Counters(now, _sampler.CompressionCpuTime), At: now);
+                    ToolWindows: windowsOfTools, Heavy: heavy, Checks: ChecksFor(heavy, now),
+                    Counters: Probes.Counters(now, _sampler.CompressionCpuTime), At: now);
             });
             Tools = snapshot.Tools;
             if (snapshot.Counters is { } counters) _vitalsTracker.Record(counters);
             _churn = _vitalsTracker.Churn;
             _load = _vitalsTracker.Load(Environment.ProcessorCount);
             ApplyToolWindows(snapshot.ToolWindows.Windows, snapshot.ToolWindows.Gaps, snapshot.At);
+            _heavyApps = snapshot.Heavy;
+            _checks = snapshot.Checks;
+            RebuildHeavy();
             Apply(snapshot.Memory, snapshot.Disk, snapshot.Groups, snapshot.At);
         }
         catch (Exception ex)
@@ -990,4 +1026,3 @@ public sealed class MonitorViewModel : Observable
 
 public sealed record ToolLineItem(string Name, string Detail, string MemoryText, bool IsWarning);
 
-public sealed record ToolWindowItem(string Title, string MemoryText, IReadOnlyList<ToolLineItem> Lines);
