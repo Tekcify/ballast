@@ -19,13 +19,10 @@ struct MemoryPane: View {
 
     /// The summary (number, meter, stat cards) is pinned above this by PanelView.
     /// Below it each section's header sticks while you scroll through that section.
+    /// A plain stack, built once: a lazy one guessed the height of sections it
+    /// hadn't built and rebuilt them on the way back, and both showed as bumps.
     var body: some View {
-        // Pinning needs the scroll view the panel provides; a layout preview has none.
-        if staticRender {
-            VStack(alignment: .leading, spacing: 0) { sections }
-        } else {
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) { sections }
-        }
+        VStack(alignment: .leading, spacing: 0) { sections }
     }
 
     @ViewBuilder private var sections: some View {
@@ -34,18 +31,18 @@ struct MemoryPane: View {
                     .padding(.bottom, SectionGap.height)
             }
             if !monitor.advice.isEmpty {
-                Section { adviceBody.sectionEnd() } header: { adviceHeader.sticky() }
+                StickySection { adviceHeader } content: { adviceBody.sectionEnd() }
             }
             if let day = monitor.recentPressure {
-                Section { dayBody(day).sectionEnd() } header: { dayHeader.sticky() }
+                StickySection { dayHeader } content: { dayBody(day).sectionEnd() }
             }
-            Section {
+            StickySection {
+                SectionHeader(title: "Who's eating RAM") { FilterField(text: $query, focus: searchFocus) }
+            } content: {
                 appListBody.sectionEnd(last: monitor.toolWindowLines.isEmpty)
-            } header: {
-                SectionHeader(title: "Who's eating RAM") { FilterField(text: $query, focus: searchFocus) }.sticky()
             }
             if !monitor.toolWindowLines.isEmpty {
-                Section { toolsBody } header: { SectionHeader("Coding tools").sticky() }
+                StickySection { SectionHeader("Coding tools") } content: { toolsBody }
             }
     }
 
@@ -700,22 +697,39 @@ struct MemorySummary: View {
     }
 }
 
-private struct StickyHeader: ViewModifier {
-    @Environment(\.panelFill) private var fill
+/// A section whose header stays at the top of the panel's scroll view while the
+/// section passes under it, then is pushed off by the section below. Done by
+/// offsetting the header within its own section, so the stack stays a plain one.
+private struct StickySection<Header: View, Content: View>: View {
+    @ViewBuilder var header: Header
+    @ViewBuilder var content: Content
 
-    func body(content: Content) -> some View {
-        content
-            .padding(.top, 4)
-            .padding(.bottom, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(fill)
+    @Environment(\.panelFill) private var fill
+    @State private var lift: CGFloat = 0
+    @State private var headerHeight: CGFloat = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .padding(.top, 4)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(fill)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                .offset(y: lift)
+                .zIndex(1)
+            content
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PanelView.scrollSpace)) } action: { frame in
+            // How far the section's top has gone above the visible top, kept within
+            // the section so the header leaves with it.
+            let next = min(max(-frame.minY, 0), max(frame.height - headerHeight, 0))
+            if abs(next - lift) > 0.25 { lift = next }
+        }
     }
 }
 
 private extension View {
-    /// A section header that stays at the top while its section scrolls under it.
-    func sticky() -> some View { modifier(StickyHeader()) }
-
     /// The gap before the next section's header.
     func sectionEnd(last: Bool = false) -> some View { padding(.bottom, last ? 0 : SectionGap.height) }
 }

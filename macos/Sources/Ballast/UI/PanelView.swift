@@ -63,6 +63,7 @@ struct PanelView: View {
                 .padding(.bottom, 12)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
+            .coordinateSpace(name: Self.scrollSpace)
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(max(contentHeight, 1), Self.maxContentHeight - (pane == .memory ? pinnedHeight : 0)))
 
@@ -88,6 +89,8 @@ struct PanelView: View {
     @State private var panelHeight: CGFloat = 0
 
     static let maxContentHeight: CGFloat = 580
+    /// The scroll view's visible area, which sticky section headers measure against.
+    static let scrollSpace = "panelScroll"
     @State private var contentHeight: CGFloat = 0
     /// The Memory pane's pinned summary, which comes out of the scroll area's share.
     @State private var pinnedHeight: CGFloat = 0

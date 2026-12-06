@@ -348,13 +348,39 @@ struct PrimaryButton: View {
     }
 }
 
+/// Icons by bundle path, loaded once. Looking an icon up hits the disk, and rows
+/// redraw on every sample and as they scroll into view; uncached, the Memory
+/// pane stalled for a third of a second when its app list came into view.
+@MainActor
+enum AppIconCache {
+    private static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 300
+        return cache
+    }()
+    /// Paths with no app behind them, so a missing one isn't checked on every draw.
+    private static var missing: Set<String> = []
+
+    static func icon(for path: String) -> NSImage? {
+        if let icon = cache.object(forKey: path as NSString) { return icon }
+        if missing.contains(path) { return nil }
+        guard FileManager.default.fileExists(atPath: path) else {
+            missing.insert(path)
+            return nil
+        }
+        let icon = NSWorkspace.shared.icon(forFile: path)
+        cache.setObject(icon, forKey: path as NSString)
+        return icon
+    }
+}
+
 struct AppIcon: View {
     var bundlePath: String?
     var size: CGFloat = 16
 
     var body: some View {
-        if let bundlePath, FileManager.default.fileExists(atPath: bundlePath) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: bundlePath))
+        if let bundlePath, let icon = AppIconCache.icon(for: bundlePath) {
+            Image(nsImage: icon)
                 .resizable()
                 .frame(width: size, height: size)
         } else {

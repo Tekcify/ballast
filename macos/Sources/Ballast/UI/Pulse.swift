@@ -18,21 +18,31 @@ struct HistoryChart: View {
                 )
             }
 
-            for index in 1..<points.count {
-                let a = position(points[index - 1])
-                let b = position(points[index])
-                let tint = HistoryChart.tint(points[index].pressure)
+            // One area and one line per run of the same pressure colour, from points
+            // thinned to about one per pixel: a few draw calls instead of two per point.
+            let shown = HistoryChart.thinned(points, to: Int(size.width))
+            var runStart = 0
+            while runStart < shown.count - 1 {
+                let pressure = shown[runStart + 1].pressure
+                var runEnd = runStart + 1
+                while runEnd + 1 < shown.count, shown[runEnd + 1].pressure == pressure { runEnd += 1 }
+                let tint = HistoryChart.tint(pressure)
+                var line = Path()
                 var area = Path()
-                area.move(to: CGPoint(x: a.x, y: size.height))
-                area.addLine(to: a)
-                area.addLine(to: b)
-                area.addLine(to: CGPoint(x: b.x, y: size.height))
+                let start = position(shown[runStart])
+                line.move(to: start)
+                area.move(to: CGPoint(x: start.x, y: size.height))
+                area.addLine(to: start)
+                for index in (runStart + 1)...runEnd {
+                    let point = position(shown[index])
+                    line.addLine(to: point)
+                    area.addLine(to: point)
+                }
+                area.addLine(to: CGPoint(x: position(shown[runEnd]).x, y: size.height))
                 area.closeSubpath()
                 context.fill(area, with: .color(tint.opacity(0.16)))
-                var line = Path()
-                line.move(to: a)
-                line.addLine(to: b)
                 context.stroke(line, with: .color(tint), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                runStart = runEnd
             }
 
             let end = position(last)
@@ -43,6 +53,24 @@ struct HistoryChart: View {
         .padding(.trailing, 3)
         .accessibilityElement()
         .accessibilityLabel(accessibilitySummary)
+    }
+
+    /// Keeps about `limit` points, always the first and last, and never drops a
+    /// change of pressure so the colours stay where they were.
+    static func thinned(_ points: [MemoryHistory.Point], to limit: Int) -> [MemoryHistory.Point] {
+        guard limit > 1, points.count > limit else { return points }
+        let stride = Double(points.count - 1) / Double(limit - 1)
+        var kept: [MemoryHistory.Point] = []
+        kept.reserveCapacity(limit + 16)
+        var next = 0.0
+        for (index, point) in points.enumerated() {
+            let changes = index > 0 && point.pressure != points[index - 1].pressure
+            if Double(index) >= next || changes || index == points.count - 1 {
+                kept.append(point)
+                if Double(index) >= next { next += stride }
+            }
+        }
+        return kept
     }
 
     static func range(_ points: [MemoryHistory.Point]) -> ClosedRange<Double> {

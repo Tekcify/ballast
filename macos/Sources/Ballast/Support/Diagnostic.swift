@@ -12,6 +12,7 @@ enum Diagnostic {
         if mode == "render" { RenderPreview.run() }
         if mode == "notify" { runNotify() }
         if mode == "layout" { runLayout() }
+        if mode == "scroll" { runScroll() }
         if mode == "headsup" { runHeadsUp() }
         if mode == "readme" { ReadmeShots.run() }
         if mode == "login" {
@@ -341,6 +342,62 @@ enum Diagnostic {
             print("LAYOUT popover memory \(Int(memoryHeight)) then settings \(Int(settingsHeight)) fitted \(fitted) top-held \(held)")
             if !(fitted && held && settingsHeight < memoryHeight) { failed = true }
             exit(failed ? 1 : 0)
+        }
+        RunLoop.main.run()
+    }
+
+    /// Scrolls the Memory pane top to bottom in 8 pt steps offscreen and times each
+    /// step's layout and drawing. Over 16 ms is a dropped frame, which is a bump.
+    static func runScroll() {
+        _ = NSApplication.shared
+        Theme.registerBundledFont()
+        let monitor = Monitor()
+        Task { @MainActor in
+            await monitor.refresh()
+            let host = NSHostingView(rootView: PanelView(monitor: monitor, pane: .memory).environment(\.panelFill, AnyShapeStyle(Color.black)))
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Theme.panelWidth, height: 760),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.contentView = host
+            for _ in 0..<5 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(50)) }
+            func scrollViews(_ view: NSView) -> [NSScrollView] {
+                (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+            }
+            guard let scroll = scrollViews(host).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }),
+                  let document = scroll.documentView else { print("SCROLL no scroll view"); exit(1) }
+          let bottom = max(document.frame.height - scroll.contentView.bounds.height, 0)
+          // Down, back up, down again, 8 pt at a time, as a finger on a trackpad would.
+          for (pass, up) in [(1, false), (2, true), (3, false)] {
+            var steps: [(y: CGFloat, ms: Double)] = []
+            var y: CGFloat = up ? bottom : 0
+            while y >= 0 && y <= bottom {
+                let began = CFAbsoluteTimeGetCurrent()
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                host.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+                await Task.yield()
+                steps.append((y, (CFAbsoluteTimeGetCurrent() - began) * 1000))
+                y += up ? -8 : 8
+            }
+            if pass == 1, let at = ProcessInfo.processInfo.environment["BALLAST_SCROLL_SHOT"].flatMap(Double.init) {
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: at))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                host.layoutSubtreeIfNeeded()
+                try? await Task.sleep(for: .milliseconds(200))
+                host.layoutSubtreeIfNeeded()
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/ballast-scrolled.png"))
+                }
+            }
+            let slow = steps.filter { $0.ms > 16 }
+            let total = steps.reduce(0) { $0 + $1.ms }
+            print("SCROLL pass \(pass) \(up ? "up" : "down") steps \(steps.count), document \(Int(document.frame.height)) pt, mean \(String(format: "%.1f", total / Double(max(steps.count, 1)))) ms, over 16 ms: \(slow.count)")
+            for step in steps.sorted(by: { $0.ms > $1.ms }).prefix(4) {
+                print(String(format: "SCROLL  y %5.0f  %6.1f ms", step.y, step.ms))
+            }
+          }
+            exit(0)
         }
         RunLoop.main.run()
     }
