@@ -14,6 +14,9 @@ internal sealed class ProcessSampler
 
     public ulong CompressedBytes { get; private set; }
 
+    /// <summary>Kernel plus user time of the Memory Compression process, in 100 ns units.</summary>
+    public long CompressionCpuTime { get; private set; }
+
     public string? Describe(string path)
     {
         lock (_descriptions)
@@ -84,6 +87,7 @@ internal sealed class ProcessSampler
         var result = new List<RawProcess>(512);
         var seen = new HashSet<(int, long)>();
         ulong compressed = 0;
+        long compressionCpu = 0;
 
         fixed (byte* start = buffer)
         {
@@ -115,6 +119,7 @@ internal sealed class ProcessSampler
                     if (name.Equals("Memory Compression", StringComparison.OrdinalIgnoreCase))
                     {
                         compressed = (ulong)info->WorkingSetSize;
+                        compressionCpu = cpuTime;
                     }
 
                     var path = PathFor(key);
@@ -142,6 +147,7 @@ internal sealed class ProcessSampler
         foreach (var stale in _paths.Keys.Where(k => !seen.Contains(k)).ToArray()) _paths.Remove(stale);
         foreach (var stale in _labels.Keys.Where(k => !seen.Contains(k)).ToArray()) _labels.Remove(stale);
         CompressedBytes = compressed;
+        CompressionCpuTime = compressionCpu;
         return result;
     }
 

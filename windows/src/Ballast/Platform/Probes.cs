@@ -47,6 +47,20 @@ internal static class Probes
         };
     }
 
+    /// <summary>Hard-fault page reads and processor time, for compression churn and load. Null when Windows won't say.</summary>
+    public static unsafe VitalsCounters? Counters(DateTime now, long compressionCpu)
+    {
+        if (!Native.GetSystemTimes(out var idle, out var kernel, out var user)) return null;
+        var buffer = stackalloc byte[1024];
+        if (Native.NtQuerySystemInformation(Native.SystemPerformanceInformation, buffer, 1024, out var length) != 0
+            || length < Native.PageReadCountOffset + sizeof(uint))
+            return null;
+        var pageReads = *(uint*)(buffer + Native.PageReadCountOffset);
+        return new VitalsCounters(now, pageReads, (ulong)Environment.SystemPageSize, compressionCpu, idle, kernel + user);
+    }
+
+    public static string SpikeFolder { get; } = Path.Combine(DataFolder, "spikes");
+
     public static DiskSample? Disk()
     {
         try

@@ -65,6 +65,10 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <Button HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource B.Quiet}" Content="{Binding SpikeText}"
+                    Command="{Binding OpenSpikes}" ToolTip="Saved when memory, the processor or compression spiked. Names and figures only."
+                    Visibility="{Binding SpikeText, Converter={StaticResource Visible}}" />
         </StackPanel>
 
         <TextBlock Text="Checking the vibes…" Style="{StaticResource T.Body}" Margin="0,8,0,0"

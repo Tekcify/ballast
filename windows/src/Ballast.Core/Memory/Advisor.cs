@@ -11,6 +11,8 @@ public sealed record AdvisorInput
     public DiskForecast? DiskForecast { get; init; }
     /// <summary>Named tools found in the same process list as <see cref="Groups"/>.</summary>
     public ToolReport Tools { get; init; } = ToolReport.Empty;
+    /// <summary>Compression and hard-fault rates over the last minute, once there is a minute to read.</summary>
+    public ChurnRate? Churn { get; init; }
 }
 
 public static class Advisor
@@ -32,6 +34,29 @@ public static class Advisor
             .ToArray();
     }
 
+    /// <summary>
+    /// The pressure level can read normal while Windows spends its time squeezing
+    /// and unpacking memory or reading pages back from disk. Only said when the
+    /// pressure card is not.
+    /// </summary>
+    internal static Advice? ChurnAdvice(AdvisorInput input)
+    {
+        if (input.Memory.Pressure != Pressure.Normal || input.Churn is not { IsThrashing: true } churn) return null;
+        var parts = new List<string>();
+        if (churn.CompressionCpuShare >= ChurnRate.CompressionLimit)
+            parts.Add($"spending {Fmt.Percent(churn.CompressionCpuShare)} of a CPU squeezing and unpacking memory");
+        if (churn.HardFaultBytesPerSecond >= ChurnRate.HardFaultLimit)
+            parts.Add($"reading {Fmt.Rate(churn.HardFaultBytesPerSecond)} back from disk");
+        return new Advice
+        {
+            Id = "churn",
+            Headline = "Your PC is slow from compression, even though pressure looks fine",
+            Detail = $"Windows is {string.Join(" and ", parts)}. Apps wait while it does. Quitting the biggest app gives it room.",
+            Severity = Severity.Warning,
+            IsSystemWide = true,
+        };
+    }
+
     private static IEnumerable<Advice> SystemAdvice(AdvisorInput input, Settings settings)
     {
         var memory = input.Memory;
@@ -49,6 +74,8 @@ public static class Advisor
                 IsSystemWide = true,
             };
         }
+
+        if (ChurnAdvice(input) is { } churn) yield return churn;
 
         if (input.Disk is { } disk && disk.AvailableBytes <= settings.LowDiskBytes)
         {

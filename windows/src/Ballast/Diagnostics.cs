@@ -66,6 +66,10 @@ internal static class Diagnostics
         if (monitor.Disk is { } d) o.AppendLine($"Disk     {Fmt.Bytes(d.AvailableBytes)} free of {Fmt.Bytes(d.TotalBytes)}");
         o.AppendLine($"History  {monitor.History.Points.Count} points over {Fmt.Duration(monitor.History.Span)}, journal {monitor.Journal.Episodes.Count} episodes");
         o.AppendLine($"Vitals   {string.Join(", ", monitor.Vitals.Select(v => $"{v.Label} {v.Value}"))}");
+        // Churn and load need 30 seconds of samples; this shows the counters behind them can be read.
+        o.AppendLine(Probes.Counters(DateTime.UtcNow, 0) is { } c
+            ? $"Counters hard-fault page reads {c.PageReads} ({c.PageSize} B pages), idle {c.Idle}, busy {c.Busy}; {Fmt.Plural(monitor.SpikeCount, "saved snapshot")}"
+            : "Counters not readable");
         o.AppendLine();
         o.AppendLine("Top apps");
         foreach (var g in monitor.AllGroups.Take(12))
