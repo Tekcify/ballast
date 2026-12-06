@@ -9,6 +9,10 @@ struct MemoryPane: View {
     @State private var confirmingRoom = false
     @State private var showAll = false
     @State private var showDay = false
+    /// The coding-tool window showing its tools, one at a time.
+    @State private var openToolWindow: AnyHashable?
+    @State private var toolHover: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.staticRender) private var staticRender
 
     private static let collapsedCount = 10
@@ -48,19 +52,41 @@ struct MemoryPane: View {
     // MARK: Coding tools
 
     /// Agents, MCP servers and language servers, by the editor window that runs them.
-    /// One line per window: title, what runs there, memory. The per-tool detail
-    /// shows in a popover on hover (or a click), so the section stays short and
-    /// the list never shifts under the pointer. A window with something worth a
-    /// look says so in amber on its line.
+    /// One line per window: title, what runs there, memory. Resting on a window
+    /// slides its tools down; one window is open at a time, and it stays open
+    /// while the pointer is in the section. A click opens or closes it too. A
+    /// window with something worth a look says so in amber on its line.
     private var toolsBody: some View {
         VStack(spacing: 0) {
             ForEach(Array(monitor.toolWindowLines.enumerated()), id: \.element.window.id) { index, entry in
                 if index > 0 { Hairline() }
+                let key = AnyHashable(entry.window.id)
                 ToolWindowRow(title: ToolLines.title(entry.window), memoryBytes: entry.window.memoryBytes, lines: entry.lines,
-                              glance: toolGlance(entry.lines), inline: staticRender)
+                              glance: toolGlance(entry.lines), open: staticRender || openToolWindow == key) { inside in
+                    if inside { settleTools(open: key) }
+                } toggle: {
+                    toolHover?.cancel()
+                    animateTools { openToolWindow = openToolWindow == key ? nil : key }
+                }
             }
         }
         .card()
+        .onHover { inside in if !inside { settleTools(open: nil) } }
+    }
+
+    /// Opens the rested-on window after a moment, or closes the open one after the
+    /// pointer has left the section, so sweeping across rows doesn't flicker.
+    private func settleTools(open key: AnyHashable?) {
+        toolHover?.cancel()
+        toolHover = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(key == nil ? 400 : 350))
+            guard !Task.isCancelled, openToolWindow != key else { return }
+            animateTools { openToolWindow = key }
+        }
+    }
+
+    private func animateTools(_ change: () -> Void) {
+        if reduceMotion { change() } else { withAnimation(.easeOut(duration: 0.22), change) }
     }
 
     /// "Claude Code, Pylance and 2 more · 1 needs a look"
@@ -564,25 +590,40 @@ struct MemorySummary: View {
         }
     }
 
+    /// Wide, short cards in a row that scrolls sideways when they don't all fit,
+    /// fading at the edge that has more.
     private var vitals: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            vitalCards
+        }
+        .scrollClipDisabled(false)
+        .mask(
+            HStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 18)
+            }
+        )
+    }
+
+    private var vitalCards: some View {
         HStack(spacing: 8) {
             if let cpu = monitor.cpuUsage {
                 StatCard(label: "CPU", value: Fmt.percent(cpu), note: cpu >= 0.85 ? "Running hot" : "processor",
-                         tint: cpu >= 0.85 ? Theme.warning : nil)
+                         tint: cpu >= 0.85 ? Theme.warning : nil, wide: true)
             }
             if let load = monitor.load {
                 let busy = load.isOverloaded || load.isHot
-                StatCard(label: "Load", value: load.value, note: load.note, tint: busy ? Theme.warning : nil)
+                StatCard(label: "Load", value: load.value, note: load.note, tint: busy ? Theme.warning : nil, wide: true)
             }
             if let swap = monitor.swap {
                 let high = swap.used >= monitor.prefs.swapThresholdBytes
                 StatCard(label: "Swap", value: swap.used > 0 ? Fmt.bytes(swap.used) : "None",
-                         note: high ? "Heavy swapping" : "spilled to disk", tint: high ? Theme.warning : nil)
+                         note: high ? "Heavy swapping" : "spilled to disk", tint: high ? Theme.warning : nil, wide: true)
             }
             if let disk = monitor.disk {
                 let low = disk.available <= monitor.prefs.lowDiskBytes
                 StatCard(label: "Disk", value: Fmt.bytes(disk.available), note: low ? "Running low" : "free",
-                         tint: low ? Theme.warning : nil)
+                         tint: low ? Theme.warning : nil, wide: true)
             }
         }
     }
@@ -620,23 +661,26 @@ private extension View {
     func sectionEnd(last: Bool = false) -> some View { padding(.bottom, last ? 0 : SectionGap.height) }
 }
 
-/// A coding-tool window: one line, with its tools in a popover after a short hover.
+/// A coding-tool window: one line, with its tools sliding down beneath it when open.
 private struct ToolWindowRow<Glance: View>: View {
     var title: String
     var memoryBytes: UInt64
     var lines: [ToolLine]
     var glance: Glance
-    /// Layout previews have no pointer, so they show the tools in place.
-    var inline: Bool
+    var open: Bool
+    var hover: (Bool) -> Void
+    var toggle: () -> Void
 
-    @State private var showing = false
     @State private var hovering = false
-    @State private var pending: Task<Void, Never>?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button { showing.toggle() } label: {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: toggle) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(open ? 90 : 0))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title)
                             .font(Theme.font(12.5, 600))
@@ -649,27 +693,25 @@ private struct ToolWindowRow<Glance: View>: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Theme.fill : Color.clear))
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering && !open ? Theme.fill : Color.clear))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Shows the tools in this window")
-            .onHover(perform: hover)
-            .popover(isPresented: $showing, arrowEdge: .leading) { detail.padding(12).frame(width: 300) }
+            .accessibilityHint(open ? "Hides the tools in this window" : "Shows the tools in this window")
+            .onHover { inside in
+                hovering = inside
+                hover(inside)
+            }
 
-            if inline { detail.padding(.horizontal, 10).padding(.bottom, 8) }
+            if open {
+                detail
+                    .padding(.leading, 26)
+                    .padding(.trailing, 10)
+                    .padding(.bottom, 10)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
-    }
-
-    /// Opens after a short rest so sweeping past rows doesn't flash popovers.
-    private func hover(_ inside: Bool) {
-        hovering = inside
-        pending?.cancel()
-        pending = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(inside ? 350 : 150))
-            guard !Task.isCancelled else { return }
-            showing = inside
-        }
+        .clipped()
     }
 
     private var detail: some View {

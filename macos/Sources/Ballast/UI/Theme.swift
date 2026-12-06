@@ -456,8 +456,35 @@ struct StatCard: View {
     var value: String
     var note: String
     var tint: Color?
+    /// Wide and short, for a row that scrolls sideways: value and note share a line.
+    var wide = false
+
+    static let wideWidth: CGFloat = 150
 
     var body: some View {
+        if wide { wideBody } else { tallBody }
+    }
+
+    private var wideBody: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label.uppercased())
+                .font(Theme.font(9.5, 580)).tracking(0.5).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(value)
+                    .font(Theme.font(16, 600, tabular: true)).foregroundStyle(tint ?? .primary)
+                    .lineLimit(1).fixedSize()
+                Text(note).font(Theme.caption).foregroundStyle(tint ?? .secondary).lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .frame(width: Self.wideWidth, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .card()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var tallBody: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label.uppercased())
                 .font(Theme.font(9.5, 580)).tracking(0.5).foregroundStyle(.secondary)
