@@ -625,9 +625,9 @@ struct IslandView: View {
     /// roll when it updates in place.
     private func readoutValue(_ readout: IslandLayout.Readout) -> some View {
         let value = readoutText(readout)
-        return ZStack {
-            Text("888G").hidden()
-            Text(value)
+        return ZStack(alignment: .trailing) {
+            styled("888 GB").hidden()
+            styled(value)
                 .foregroundStyle(readoutTint(readout))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -639,9 +639,16 @@ struct IslandView: View {
                     removal: .move(edge: .top).combined(with: .opacity)
                 ))
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .clipped()
         .accessibilityLabel("\(readout.label) \(value)")
+    }
+
+    /// "330 GB" with the unit a size down, so the number leads.
+    private func styled(_ value: String) -> Text {
+        let parts = value.split(separator: " ", maxSplits: 1)
+        guard parts.count == 2 else { return Text(value) }
+        return Text("\(Text(parts[0])) \(Text(parts[1]).font(Theme.font(9.5, 600, tabular: true)))")
     }
 
     private func readoutText(_ readout: IslandLayout.Readout) -> String {
@@ -649,9 +656,7 @@ struct IslandView: View {
         case .memory: Fmt.percent(monitor.usedFraction)
         case .cpu: monitor.cpuUsage.map(Fmt.percent) ?? "…"
         case .disk:
-            monitor.disk.map {
-                Fmt.bytes($0.available).replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "B", with: "")
-            } ?? "…"
+            monitor.disk.map { Fmt.bytes($0.available) } ?? "…"
         }
     }
 
@@ -770,11 +775,17 @@ extension IslandLayout.Readout {
 /// wings take the width of the wider readout so the notch stays centred.
 struct IslandWings: Layout {
     var middle: CGFloat
+    /// The gap toward the notch, set by the user as "Readout space".
     var padding: CGFloat
+
+    /// The fixed gap between each readout and the island's rounded outer edge, so a
+    /// value like "330 GB" never sits against it. The icon hugs the left inset and
+    /// the value the right one, the same distance from each edge.
+    static let edgeInset: CGFloat = 10
 
     private func wing(_ subviews: Subviews) -> CGFloat {
         let content = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
-        return IslandLayout.wing(content: content, padding: padding)
+        return IslandLayout.wing(content: content, padding: padding) + Self.edgeInset
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -784,11 +795,12 @@ struct IslandWings: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let wing = wing(subviews)
-        let offset = (middle + wing) / 2
-        let content = ProposedViewSize(width: max(wing - padding, 0), height: bounds.height)
+        let outer = middle / 2 + wing - Self.edgeInset
+        let content = ProposedViewSize(width: max(wing - padding - Self.edgeInset, 0), height: bounds.height)
         for (index, subview) in subviews.prefix(2).enumerated() {
-            let x = bounds.midX + (index == 0 ? -offset : offset)
-            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .center, proposal: content)
+            let leading = index == 0
+            subview.place(at: CGPoint(x: bounds.midX + (leading ? -outer : outer), y: bounds.midY),
+                          anchor: leading ? .leading : .trailing, proposal: content)
         }
     }
 }
