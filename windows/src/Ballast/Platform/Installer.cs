@@ -171,13 +171,31 @@ internal static class Installer
         }
     }
 
+    /// <summary>
+    /// build.ps1 puts the ballast command-line tool in bin\. It is not this process,
+    /// so it goes now, leaving the folder empty for the removal that runs after exit.
+    /// A copy still running (a gate holding a job) keeps it; the folder then stays.
+    /// </summary>
+    private static void RemoveCommandLineTool(string folder)
+    {
+        var bin = Path.Combine(folder, "bin");
+        if (!Directory.Exists(bin)) return;
+        DeleteQuietly(Path.Combine(bin, "ballast.exe"));
+        try
+        {
+            if (!Directory.EnumerateFileSystemEntries(bin).Any()) Directory.Delete(bin);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     private static void ScheduleFileRemoval()
     {
         var folder = StartupItem.InstallFolder;
         if (!File.Exists(Target)) return;
-        // build.ps1 also puts the ballast command-line tool in bin; remove it so the folder can go.
-        var tool = Path.Combine(folder, "bin");
-        var command = $"/d /c \"ping -n 4 127.0.0.1 >nul & del /f /q \"{Target}\" \"{SelfReplace.OldPath(Target)}\" \"{Path.Combine(tool, "ballast.exe")}\" & rmdir \"{tool}\" & rmdir \"{folder}\"\"";
+        RemoveCommandLineTool(folder);
+        var command = $"/d /c \"ping -n 4 127.0.0.1 >nul & del /f /q \"{Target}\" \"{SelfReplace.OldPath(Target)}\" & rmdir \"{folder}\"\"";
         Process.Start(new ProcessStartInfo("cmd.exe", command)
         {
             UseShellExecute = false,
