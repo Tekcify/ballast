@@ -6,7 +6,8 @@ import Foundation
 nonisolated struct DeletionGuard: Sendable {
     private enum Kind: Sendable {
         case exact
-        case children
+        /// Any child of the base, except names the target leaves out.
+        case children(excluding: Set<String>)
         case nested(depth: Int, leaf: String?)
         case suffix(String)
     }
@@ -27,8 +28,9 @@ nonisolated struct DeletionGuard: Sendable {
             // never child by child, so it needs nothing more.
             case .exact:
                 return path == base
-            case .children:
-                return (path as NSString).deletingLastPathComponent == base
+            case .children(let excluded):
+                let name = (path as NSString).lastPathComponent
+                return (path as NSString).deletingLastPathComponent == base && !excluded.contains(name)
             case .nested(let depth, let leaf):
                 guard path.hasPrefix(base + "/") else { return false }
                 let parts = path.dropFirst(base.count + 1).split(separator: "/")
@@ -68,7 +70,7 @@ nonisolated struct DeletionGuard: Sendable {
             case .directory(let path), .file(let path):
                 rules.append(Rule(base: path, kind: .exact))
             case .children(let base):
-                rules.append(Rule(base: base, kind: .children))
+                rules.append(Rule(base: base, kind: .children(excluding: target.excludedChildren)))
             case .nested(let base, let depth, let leaf):
                 rules.append(Rule(base: base, kind: .nested(depth: depth, leaf: leaf)))
             case .search(let roots, let names, _):
@@ -76,7 +78,7 @@ nonisolated struct DeletionGuard: Sendable {
                     for name in names { rules.append(Rule(base: root, kind: .suffix("/" + name))) }
                 }
             case .inventory(.androidVirtualDevices):
-                rules.append(Rule(base: home + "/.android/avd", kind: .children))
+                rules.append(Rule(base: home + "/.android/avd", kind: .children(excluding: [])))
             case .inventory(.androidSystemImages):
                 rules.append(Rule(
                     base: CleanupTarget.androidSDK(home: home) + "/system-images",

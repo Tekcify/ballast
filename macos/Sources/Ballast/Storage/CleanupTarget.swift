@@ -197,6 +197,13 @@ nonisolated struct CleanupTarget: Sendable {
         home + "/Library/Android/sdk"
     }
 
+    /// Adobe's video and audio apps share one media cache.
+    static let adobeVideoApps = ["/Adobe Premiere", "/Adobe After Effects", "/Adobe Media Encoder", "/Adobe Audition"]
+
+    /// Folders in ~/Library/Caches the generic list leaves out: those with a rule of
+    /// their own that waits for the app to quit, and InDesign's, which holds Recovery files.
+    static let userCachesWithTheirOwnRule: Set<String> = ["Adobe Camera Raw 2", "Ableton", "Unity", "Adobe InDesign"]
+
     static let appCacheNames = [
         "Cache", "Code Cache", "GPUCache", "CachedData", "CachedExtensionVSIXs",
         "DawnGraphiteCache", "DawnWebGPUCache", "ShaderCache",
@@ -321,7 +328,10 @@ nonisolated struct CleanupTarget: Sendable {
             CleanupTarget(
                 group: .caches, category: "App caches", title: "User caches",
                 shape: .children(h("Library/Caches")), risk: .safe,
-                reason: "Per-app scratch data. Apps rebuild what they need."
+                reason: "Per-app scratch data. Apps rebuild what they need.",
+                // Listed below under their app, held while it runs. InDesign's
+                // folder holds its Recovery files, so it is never offered at all.
+                excludedChildren: userCachesWithTheirOwnRule
             ),
             CleanupTarget(
                 group: .caches, category: "App caches", title: "App web caches",
@@ -329,6 +339,36 @@ nonisolated struct CleanupTarget: Sendable {
                 risk: .safe,
                 reason: "Browser engine caches inside desktop apps. Rebuilt the next time the app opens.",
                 heldByOwningApp: true
+            ),
+            CleanupTarget(
+                group: .caches, category: "Adobe video apps", title: "Media cache files",
+                shape: .directory(h("Library/Application Support/Adobe/Common/Media Cache Files")), risk: .review,
+                reason: "Conformed audio and waveforms Premiere, After Effects, Media Encoder and Audition rebuild. Projects open slower the first time after.",
+                heldWhileRunning: adobeVideoApps
+            ),
+            CleanupTarget(
+                group: .caches, category: "Adobe video apps", title: "Media cache database",
+                shape: .directory(h("Library/Application Support/Adobe/Common/Media Cache")), risk: .review,
+                reason: "The index of the media cache. Adobe's video apps rebuild it with the cache.",
+                heldWhileRunning: adobeVideoApps
+            ),
+            CleanupTarget(
+                group: .caches, category: "Adobe photo apps", title: "Camera Raw cache",
+                shape: .directory(h("Library/Caches/Adobe Camera Raw 2")), risk: .review,
+                reason: "Previews Camera Raw rebuilds for Lightroom Classic and Photoshop. Photos load slower in Develop the first time after.",
+                heldWhileRunning: ["/Adobe Lightroom Classic", "/Adobe Photoshop", "/Adobe Bridge"]
+            ),
+            CleanupTarget(
+                group: .caches, category: "Ableton Live", title: "Decoding cache",
+                shape: .directory(h("Library/Caches/Ableton/Cache/Decoding")), risk: .review,
+                reason: "Compressed audio Live decoded to WAV. It decodes it again when a Set loads.",
+                heldWhileRunning: ["/Ableton Live"]
+            ),
+            CleanupTarget(
+                group: .caches, category: "Unity", title: "Package cache",
+                shape: .directory(h("Library/Caches/Unity/upm")), risk: .review,
+                reason: "Packages Unity downloaded. Downloaded again when a project needs them, so offline installs need a connection until then.",
+                heldWhileRunning: ["/Unity.app/", "/Unity Hub.app/"]
             ),
             CleanupTarget(
                 group: .caches, category: "App caches", title: "Logs",

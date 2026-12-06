@@ -16,6 +16,8 @@ final class Monitor {
     var tools: ToolReport = .empty
     /// Each editor window or terminal with its agents and language servers, as shown.
     var toolWindowLines: [(window: ToolWindow, lines: [ToolLine])] = []
+    /// Running apps from the heavy-apps sheet, biggest first.
+    var heavyApps: [HeavyApps.Running] = []
     private var toolActivity = ToolActivity()
     var advice: [Advice] = []
     var lastSampledAt: Date?
@@ -264,6 +266,7 @@ final class Monitor {
             frontmostBundlePath: frontmost
         )
         approximateCount = groups.filter(\.isApproximate).count
+        heavyApps = HeavyApps.running(in: groups)
         tools = sample.tools
         churnTracker.record(sample.vm, at: sample.at)
         churn = churnTracker.rate

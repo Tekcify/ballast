@@ -402,4 +402,33 @@ public class ScannerTests
             Directory.Delete(home, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task AbletonsDecodingCacheIsItsOwnHeldItem()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var home = Path.Combine(Path.GetTempPath(), "ballast-home-" + Guid.NewGuid());
+        var folders = KnownFolders.ForHome(home);
+        var decoding = Path.Combine(folders.RoamingAppData, "Ableton", "Cache", "Cache", "Decoding");
+        Directory.CreateDirectory(decoding);
+        await File.WriteAllBytesAsync(Path.Combine(decoding, "blob"), new byte[2_000_000]);
+        try
+        {
+            var found = new List<CleanupItem>();
+            var running = new RunningProcesses([new(@"C:\ProgramData\Ableton\Live 12 Suite\Program\Ableton Live 12 Suite.exe")]);
+            await new StorageScanner(folders, new BusyProbe(running))
+                .ScanAsync(false, _ => { }, items => { lock (found) found.AddRange(items); }, CancellationToken.None);
+
+            var item = Assert.Single(found);
+            Assert.Equal("Decoding cache", item.Title);
+            Assert.True(WinPath.SameAs(decoding, item.Path));
+            Assert.Equal(Risk.Review, item.Risk);
+            Assert.Equal("Ableton Live 12 Suite", item.HeldBy);
+        }
+        finally
+        {
+            Directory.Delete(home, recursive: true);
+        }
+    }
 }

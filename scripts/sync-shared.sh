@@ -24,6 +24,7 @@ swift_sheet() {
 
 swift_sheet shared/naming/process-names.json ProcessNamesSheet macos/Sources/Ballast/System/ProcessNamesSheet.swift
 swift_sheet shared/tuning/tuning.json TuningSheetJSON macos/Sources/Ballast/Model/TuningSheetJSON.swift
+swift_sheet shared/heavy-apps/heavy-apps.json HeavyAppsSheet macos/Sources/Ballast/System/HeavyAppsSheet.swift
 
 cp shared/tuning/tuning.json chrome/src/core/tuning.json
 echo "wrote chrome/src/core/tuning.json"

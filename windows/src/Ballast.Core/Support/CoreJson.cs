@@ -11,6 +11,7 @@ namespace Ballast.Core;
 [JsonSerializable(typeof(TuningSpec))]
 [JsonSerializable(typeof(NamingSpec))]
 [JsonSerializable(typeof(HeavyCommands))]
+[JsonSerializable(typeof(HeavyAppsSheet))]
 [JsonSerializable(typeof(SlotHolder))]
 [JsonSerializable(typeof(GateStore.Lease))]
 internal sealed partial class CoreJson : JsonSerializerContext;

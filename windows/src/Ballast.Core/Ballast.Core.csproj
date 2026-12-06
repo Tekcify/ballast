@@ -12,5 +12,6 @@
     <EmbeddedResource Include="../../../shared/gate/heavy-commands.json" LogicalName="Ballast.Core.heavy-commands.json" Link="Gate/heavy-commands.json" />
     <!-- The rule sheet every Ballast app shares. Bundled straight from shared/, never copied. -->
     <EmbeddedResource Include="../../../shared/tuning/tuning.json" LogicalName="Ballast.Core.tuning.json" Link="Tuning/tuning.json" />
+    <EmbeddedResource Include="../../../shared/heavy-apps/heavy-apps.json" LogicalName="Ballast.Core.heavy-apps.json" Link="Apps/heavy-apps.json" />
   </ItemGroup>
 </Project>

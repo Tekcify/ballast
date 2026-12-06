@@ -12,6 +12,8 @@ struct MemoryPane: View {
     /// The coding-tool window showing its tools, one at a time.
     @State private var openToolWindow: AnyHashable?
     @State private var toolHover: Task<Void, Never>?
+    /// Checkup lines the running heavy apps refer to, such as Docker's cap.
+    @State private var checkupItems: [CheckItem] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.staticRender) private var staticRender
 
@@ -39,36 +41,120 @@ struct MemoryPane: View {
             StickySection {
                 SectionHeader(title: "Who's eating RAM") { FilterField(text: $query, focus: searchFocus) }
             } content: {
-                appListBody.sectionEnd(last: monitor.toolWindowLines.isEmpty)
+                appListBody.sectionEnd(last: heavyEntries.isEmpty)
             }
-            if !monitor.toolWindowLines.isEmpty {
-                StickySection { SectionHeader("Coding tools") } content: { toolsBody }
+            if !heavyEntries.isEmpty {
+                StickySection { SectionHeader("Heavy apps") } content: { heavyBody }
             }
     }
 
     // MARK: Coding tools
 
     /// Agents, MCP servers and language servers, by the editor window that runs them.
-    /// One line per window: title, what runs there, memory. Resting on a window
-    /// slides its tools down; one window is open at a time, and it stays open
-    /// while the pointer is in the section. A click opens or closes it too. A
-    /// window with something worth a look says so in amber on its line.
-    private var toolsBody: some View {
+    /// A row in Heavy apps: a running app from the heavy-apps sheet, or an editor
+    /// window with its coding tools.
+    private enum HeavyEntry: Identifiable {
+        case app(HeavyApps.Running)
+        case window(ToolWindow, [ToolLine])
+
+        var id: AnyHashable {
+            switch self {
+            case .app(let running): AnyHashable("app:" + running.app.id)
+            case .window(let window, _): AnyHashable(window.id)
+            }
+        }
+
+        var memoryBytes: UInt64 {
+            switch self {
+            case .app(let running): running.group.memoryBytes
+            case .window(let window, _): window.memoryBytes
+            }
+        }
+    }
+
+    /// Heavy apps and editor windows together, biggest first.
+    private var heavyEntries: [HeavyEntry] {
+        (monitor.heavyApps.map { HeavyEntry.app($0) } + monitor.toolWindowLines.map { HeavyEntry.window($0.window, $0.lines) })
+            .sorted { $0.memoryBytes > $1.memoryBytes }
+    }
+
+    /// One line per app or window: what it is, what helps, memory. Resting on a row
+    /// slides its detail down; one row is open at a time, and it stays open while
+    /// the pointer is in the section. A click opens or closes it too.
+    private var heavyBody: some View {
         VStack(spacing: 0) {
-            ForEach(Array(monitor.toolWindowLines.enumerated()), id: \.element.window.id) { index, entry in
+            ForEach(Array(heavyEntries.enumerated()), id: \.element.id) { index, entry in
                 if index > 0 { Hairline() }
-                let key = AnyHashable(entry.window.id)
-                ToolWindowRow(title: ToolLines.title(entry.window), memoryBytes: entry.window.memoryBytes, lines: entry.lines,
-                              glance: toolGlance(entry.lines), open: staticRender || openToolWindow == key) { inside in
-                    if inside { settleTools(open: key) }
-                } toggle: {
+                let key = entry.id
+                let open = staticRender || openToolWindow == key
+                let hover: (Bool) -> Void = { inside in if inside { settleTools(open: key) } }
+                let toggle = {
                     toolHover?.cancel()
                     animateTools { openToolWindow = openToolWindow == key ? nil : key }
+                }
+                switch entry {
+                case .window(let window, let lines):
+                    UnfoldRow(title: ToolLines.title(window), memoryBytes: window.memoryBytes, icon: nil,
+                              open: open, hover: hover, toggle: toggle) {
+                        toolGlance(lines)
+                    } detail: {
+                        ToolLinesDetail(lines: lines)
+                    }
+                case .app(let running):
+                    let storage = storageFor(running.app)
+                    let checks = checkupItems.filter { running.app.checkup.contains($0.id) && $0.passed != nil }
+                    UnfoldRow(title: running.app.name, memoryBytes: running.group.memoryBytes, icon: running.group.bundlePath,
+                              open: open, hover: hover, toggle: toggle) {
+                        heavyGlance(running.app, storage: storage, checks: checks)
+                    } detail: {
+                        HeavyAppDetail(monitor: monitor, running: running, storage: storage, checks: checks,
+                                       scanned: !monitor.storageItems.isEmpty, openStorage: openStorage)
+                    }
                 }
             }
         }
         .card()
         .onHover { inside in if !inside { settleTools(open: nil) } }
+        .task(id: monitor.heavyApps.flatMap(\.app.checkup)) { await loadCheckup() }
+    }
+
+    /// The app's one-click caches as the last storage scan found them.
+    private func storageFor(_ app: HeavyApp) -> [(title: String, bytes: UInt64)] {
+        app.storage.compactMap { title in
+            let items = monitor.storageItems.filter { $0.title == title }
+            guard !items.isEmpty else { return nil }
+            return (title, items.reduce(0) { $0 + $1.sizeBytes })
+        }
+        .filter { $0.bytes > 0 }
+    }
+
+    /// Checkup lines are read only when a running heavy app refers to one.
+    private func loadCheckup() async {
+        let wanted = Set(monitor.heavyApps.flatMap(\.app.checkup))
+        guard !wanted.isEmpty else { return }
+        let ram = ProcessInfo.processInfo.physicalMemory
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        let found = await Task.detached(priority: .utility) { Checkup.gather(ramBytes: ram, cores: cores) }.value
+        checkupItems = found.filter { wanted.contains($0.id) }
+    }
+
+    /// "Media cache files 12 GB · 2 tips", with a Checkup line to fix in amber.
+    private func heavyGlance(_ app: HeavyApp, storage: [(title: String, bytes: UInt64)], checks: [CheckItem]) -> some View {
+        var parts: [String] = []
+        if let biggest = storage.max(by: { $0.bytes < $1.bytes }) {
+            parts.append("\(biggest.title) \(Fmt.bytes(biggest.bytes))")
+        }
+        let tips = app.macTips.count
+        if tips > 0 { parts.append(tips == 1 ? "1 tip" : "\(tips) tips") }
+        let failing = checks.filter { $0.passed == false }.count
+        return HStack(spacing: 0) {
+            Text(parts.isEmpty ? app.field.capitalized : parts.joined(separator: " · ")).foregroundStyle(.secondary)
+            if failing > 0 {
+                Text(" · \(failing) to fix").foregroundStyle(Theme.warning)
+            }
+        }
+        .font(Theme.caption)
+        .lineLimit(1)
     }
 
     /// Opens the rested-on window after a moment, or closes the open one after the
@@ -742,26 +828,29 @@ private extension View {
     func sectionEnd(last: Bool = false) -> some View { padding(.bottom, last ? 0 : SectionGap.height) }
 }
 
-/// A coding-tool window: one line, with its tools sliding down beneath it when open.
-private struct ToolWindowRow<Glance: View>: View {
+/// One line in Heavy apps, with its detail sliding down beneath it when open.
+private struct UnfoldRow<Glance: View, Detail: View>: View {
     var title: String
     var memoryBytes: UInt64
-    var lines: [ToolLine]
-    var glance: Glance
+    /// The app's bundle, for its icon; nil for an editor window.
+    var icon: String?
     var open: Bool
     var hover: (Bool) -> Void
     var toggle: () -> Void
+    @ViewBuilder var glance: Glance
+    @ViewBuilder var detail: Detail
 
     @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: toggle) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(open ? 90 : 0))
+                    if let icon { AppIcon(bundlePath: icon) }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title)
                             .font(Theme.font(12.5, 600))
@@ -778,26 +867,32 @@ private struct ToolWindowRow<Glance: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint(open ? "Hides the tools in this window" : "Shows the tools in this window")
+            .accessibilityHint(open ? "Hides the detail" : "Shows what helps")
             .onHover { inside in
                 hovering = inside
                 hover(inside)
             }
 
-            // Always laid out; the height opens from the top edge, so the tools are
+            // Always laid out; the height opens from the top edge, so the detail is
             // revealed in place rather than flying in over the row above.
             detail
                 .padding(.leading, 26)
                 .padding(.trailing, 10)
                 .padding(.bottom, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: open ? nil : 0, alignment: .top)
                 .clipped()
                 .opacity(open ? 1 : 0)
                 .accessibilityHidden(!open)
         }
     }
+}
 
-    private var detail: some View {
+/// An editor window's agents, MCP servers and language servers.
+private struct ToolLinesDetail: View {
+    var lines: [ToolLine]
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(lines) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -812,6 +907,87 @@ private struct ToolWindowRow<Glance: View>: View {
                     Text(Fmt.bytes(line.memoryBytes)).font(Theme.caption).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+/// What helps a heavy app, in order: what Ballast can clear for you, its Checkup
+/// lines, then settings to change and why it is heavy.
+private struct HeavyAppDetail: View {
+    var monitor: Monitor
+    var running: HeavyApps.Running
+    var storage: [(title: String, bytes: UInt64)]
+    var checks: [CheckItem]
+    var scanned: Bool
+    var openStorage: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !running.app.storage.isEmpty { clearable }
+            ForEach(checks) { check in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: check.passed == true ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(check.passed == true ? Theme.positive : Theme.warning)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(check.title).font(Theme.font(12, 500))
+                        if check.passed == false {
+                            Text(check.detail).font(Theme.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 6)
+                    if check.passed == false {
+                        Button("Fix in Checkup") {
+                            SettingsWindowController.shared.show(monitor: monitor, section: .checkup)
+                        }
+                        .buttonStyle(.link)
+                        .font(Theme.caption)
+                    }
+                }
+            }
+            ForEach(running.app.macTips) { tip in
+                VStack(alignment: .leading, spacing: 2) {
+                    if tip.kind == .show {
+                        Text(tip.title ?? "").font(Theme.font(12, 500))
+                        Text(tip.mac ?? "").font(Theme.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    } else {
+                        Text(tip.text ?? "").font(Theme.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let warning = tip.warning {
+                        Text(warning).font(Theme.caption).foregroundStyle(Theme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// Its caches Ballast clears in one click from Storage, once the app is quit.
+    private var clearable: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(storage, id: \.title) { entry in
+                HStack {
+                    Text(entry.title).font(Theme.font(12, 500))
+                    Spacer(minLength: 6)
+                    Text(Fmt.bytes(entry.bytes)).font(Theme.caption).foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 6) {
+                Text(scanned
+                     ? (storage.isEmpty ? "Its caches are empty right now." : "Quit \(running.app.name), then clear \(storage.count == 1 ? "it" : "them") in Storage.")
+                     : "Scan Storage to see how big its caches are.")
+                    .font(Theme.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 6)
+                if scanned ? !storage.isEmpty : true {
+                    Button("Open Storage", action: openStorage).buttonStyle(.link).font(Theme.caption)
+                }
             }
         }
     }

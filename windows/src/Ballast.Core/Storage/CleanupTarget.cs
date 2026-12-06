@@ -67,10 +67,25 @@ public sealed record CleanupTarget
     public bool GuardAgainstLiveProjects { get; init; }
     public string? RequiredSibling { get; init; }
     public IReadOnlySet<string> ExcludedChildren { get; init; } = new HashSet<string>();
+
+    /// <summary>
+    /// Folders a search never offers, nor anything inside them, because a rule of
+    /// their own covers them more precisely or they hold something to keep.
+    /// </summary>
+    public IReadOnlyList<string> ExcludedPaths { get; init; } = [];
     public double? DormantAfterDays { get; init; }
     public IReadOnlyList<string> HeldWhileRunning { get; init; } = [];
     public bool HeldByOwningApp { get; init; }
     public TimeSpan? MinimumAge { get; init; }
+
+    public bool Excludes(string path) => ExcludedPaths.Any(excluded => WinPath.IsSameOrInside(path, excluded));
+
+    /// <summary>The Adobe video apps that share the Media Cache, as they appear in a process path.</summary>
+    public static readonly IReadOnlyList<string> AdobeVideoApps =
+        [@"\Adobe Premiere", @"\AfterFX.exe", @"\Adobe Media Encoder", @"\Adobe Audition"];
+
+    /// <summary>The apps that read and write the Camera Raw cache.</summary>
+    public static readonly IReadOnlyList<string> CameraRawApps = [@"\Lightroom.exe", @"\Photoshop.exe", @"\Bridge.exe"];
 
     public static IReadOnlyList<CleanupTarget> All(KnownFolders f, bool includeDependencies = false)
     {
@@ -133,7 +148,45 @@ public sealed record CleanupTarget
                 "Compiled shaders. Rebuilt on the next launch."),
             Search(StorageGroup.Caches, "App caches", "App web caches", f.RoamingAppData, AppCacheNames, Risk.Safe,
                 "Browser engine caches inside desktop apps. Rebuilt the next time the app opens.",
-                maxDepth: 2, guardProjects: false) with { HeldByOwningApp = true },
+                maxDepth: 2, guardProjects: false) with
+            {
+                HeldByOwningApp = true,
+                // Ableton's whole cache, not a browser cache, and its executable is not
+                // Ableton.exe, so the owning-app hold would miss it. Its Decoding cache
+                // has a rule of its own below.
+                ExcludedPaths = [R("Ableton", "Cache")],
+            },
+
+            Dir("Adobe video apps", "Media cache files", R("Adobe", "Common", "Media Cache Files"), Risk.Review,
+                "Conformed audio and peak files that Premiere, After Effects, Media Encoder and Audition rebuild. The first open of a project is slower.") with
+            {
+                HeldWhileRunning = AdobeVideoApps,
+            },
+            Dir("Adobe video apps", "Media cache database", R("Adobe", "Common", "Media Cache"), Risk.Review,
+                "The index of the media cache that Premiere, After Effects, Media Encoder and Audition rebuild. The first open of a project is slower.") with
+            {
+                HeldWhileRunning = AdobeVideoApps,
+            },
+            Dir("Adobe photo apps", "Camera Raw cache", L("Adobe", "CameraRaw", "Cache2"), Risk.Review,
+                "Previews that Camera Raw rebuilds for Lightroom Classic, Photoshop and Bridge. The first load in Develop is slower.") with
+            {
+                HeldWhileRunning = CameraRawApps,
+            },
+            Dir("Ableton Live", "Decoding cache", R("Ableton", "Cache", "Cache", "Decoding"), Risk.Review,
+                "Compressed audio that Live decoded to WAV. It is decoded again when a set loads it.") with
+            {
+                HeldWhileRunning = [@"\Ableton Live"],
+            },
+            Dir("Unity", "Package cache", L("Unity", "cache", "upm"), Risk.Review,
+                "Packages Unity downloaded. They download again, and offline installs need a connection until then.") with
+            {
+                HeldWhileRunning = [@"\Unity.exe", @"\Unity Hub.exe"],
+            },
+            Dir("Microsoft Teams", "Teams cache", L("Packages", "MSTeams_8wekyb3d8bbwe", "LocalCache", "Microsoft", "MSTeams"), Risk.Review,
+                "Teams' local cache. Microsoft documents clearing it with Teams quit. The first start afterwards is slower.") with
+            {
+                HeldWhileRunning = [@"\ms-teams.exe"],
+            },
 
             Search(StorageGroup.Builds, "Next.js", "Next.js build", f.Home, [".next"], Risk.Safe,
                 "Build output and cache. Next.js recreates it on the next dev or build."),
