@@ -85,8 +85,11 @@ struct MemoryPane: View {
         }
     }
 
+    /// Eases out of the open and in to the close; no overshoot.
+    private static let unfoldCurve = Animation.timingCurve(0.3, 0, 0.1, 1, duration: 0.36)
+
     private func animateTools(_ change: () -> Void) {
-        if reduceMotion { change() } else { withAnimation(.easeOut(duration: 0.22), change) }
+        if reduceMotion { change() } else { withAnimation(Self.unfoldCurve, change) }
     }
 
     /// "Claude Code, Pylance and 2 more · 1 needs a look"
@@ -547,6 +550,8 @@ struct MemorySummary: View {
     var monitor: Monitor
     /// The stat row has glided to its far end.
     @State private var vitalsAtEnd = false
+    @State private var cardsWidth: CGFloat = 0
+    @State private var rowWidth: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -593,42 +598,50 @@ struct MemorySummary: View {
         }
     }
 
-    /// Wide, short cards in a row that scrolls sideways when they don't all fit.
-    /// Resting the pointer near an edge glides the row that way; the fade sits on
-    /// the side that has more.
+    /// Wide, short cards in a row wider than the panel. Resting the pointer near
+    /// an edge eases the row that way; the fade sits on the side that has more.
+    /// Moved by an offset rather than a scroll view, so the easing is ours.
     private var vitals: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    Color.clear.frame(width: 0).id(VitalsEdge.start)
-                    vitalCards
-                    Color.clear.frame(width: 0).id(VitalsEdge.end)
-                }
-            }
-            // A sideways scroll view takes every bit of height it is offered; keep it to the cards'.
-            .fixedSize(horizontal: false, vertical: true)
+        vitalCards
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardsWidth = $0 }
+            .offset(x: vitalsAtEnd ? -overflow : 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+            .clipped()
             .mask(
                 HStack(spacing: 0) {
-                    if vitalsAtEnd { LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 18) }
+                    edgeFade(from: .leading, showing: overflow > 0 && vitalsAtEnd)
                     Color.black
-                    if !vitalsAtEnd { LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 18) }
+                    edgeFade(from: .trailing, showing: overflow > 0 && !vitalsAtEnd)
                 }
             )
             .overlay(alignment: .trailing) {
-                if !vitalsAtEnd { edgeZone { glide(proxy, to: .end) } }
+                if overflow > 0, !vitalsAtEnd { edgeZone { glide(toEnd: true) } }
             }
             .overlay(alignment: .leading) {
-                if vitalsAtEnd { edgeZone { glide(proxy, to: .start) } }
+                if overflow > 0, vitalsAtEnd { edgeZone { glide(toEnd: false) } }
             }
-        }
     }
 
-    private enum VitalsEdge: Hashable { case start, end }
+    private var overflow: CGFloat { max(cardsWidth - rowWidth, 0) }
 
-    private func glide(_ proxy: ScrollViewProxy, to edge: VitalsEdge) {
-        let move = { proxy.scrollTo(edge, anchor: edge == .end ? .trailing : .leading) }
-        if reduceMotion { move() } else { withAnimation(.easeInOut(duration: 0.45), move) }
-        vitalsAtEnd = edge == .end
+    /// Starts gently and settles slowly, so the row eases rather than lurches.
+    private static let glideCurve = Animation.timingCurve(0.45, 0, 0.15, 1, duration: 0.7)
+
+    private func glide(toEnd: Bool) {
+        if reduceMotion { vitalsAtEnd = toEnd } else { withAnimation(Self.glideCurve) { vitalsAtEnd = toEnd } }
+    }
+
+    /// An 18 pt strip of the mask: solid when hidden, a fade when that side has more.
+    private func edgeFade(from edge: HorizontalEdge, showing: Bool) -> some View {
+        ZStack {
+            Color.black.opacity(showing ? 0 : 1)
+            LinearGradient(colors: edge == .leading ? [.clear, .black] : [.black, .clear],
+                           startPoint: .leading, endPoint: .trailing)
+                .opacity(showing ? 1 : 0)
+        }
+        .frame(width: 18)
     }
 
     /// A strip at the row's edge that starts the glide when the pointer rests on it.
@@ -738,15 +751,17 @@ private struct ToolWindowRow<Glance: View>: View {
                 hover(inside)
             }
 
-            if open {
-                detail
-                    .padding(.leading, 26)
-                    .padding(.trailing, 10)
-                    .padding(.bottom, 10)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
+            // Always laid out; the height opens from the top edge, so the tools are
+            // revealed in place rather than flying in over the row above.
+            detail
+                .padding(.leading, 26)
+                .padding(.trailing, 10)
+                .padding(.bottom, 10)
+                .frame(height: open ? nil : 0, alignment: .top)
+                .clipped()
+                .opacity(open ? 1 : 0)
+                .accessibilityHidden(!open)
         }
-        .clipped()
     }
 
     private var detail: some View {
