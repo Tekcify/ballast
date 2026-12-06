@@ -317,10 +317,11 @@ enum Diagnostic {
 
             // The pinned summary must keep its own height when offered far more:
             // a sideways scroll view inside it once grew to fill the island.
-            let pinned = NSHostingController(rootView: MemorySummary(monitor: monitor).frame(width: Theme.panelWidth))
-            let pinnedHeight = pinned.sizeThatFits(in: CGSize(width: Theme.panelWidth, height: 2000)).height
-            print("LAYOUT memory summary \(Int(pinnedHeight)) offered 2000")
-            if pinnedHeight > 300 { failed = true }
+            let pinnedSize = NSHostingController(rootView: MemorySummary(monitor: monitor))
+                .sizeThatFits(in: CGSize(width: Theme.panelWidth, height: 2000))
+            print("LAYOUT memory summary \(Int(pinnedSize.width))x\(Int(pinnedSize.height)) offered \(Int(Theme.panelWidth))x2000")
+            // Nor grow wider than the panel: the stat row is wider than the panel by design.
+            if pinnedSize.height > 300 || pinnedSize.width > Theme.panelWidth + 0.5 { failed = true }
 
             // The popover's window never shrinks on its own. Start it too tall,
             // switch to a shorter pane, and expect it to fit with the top held.

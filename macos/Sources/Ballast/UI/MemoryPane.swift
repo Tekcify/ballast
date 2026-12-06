@@ -602,12 +602,23 @@ struct MemorySummary: View {
     /// an edge eases the row that way; the fade sits on the side that has more.
     /// Moved by an offset rather than a scroll view, so the easing is ours.
     private var vitals: some View {
+        // The row takes the panel's width and the cards' height; the cards ride in an
+        // overlay, so their full width never widens the summary around them.
+        // A hidden copy, squeezed to no width, gives the row the cards' height on the
+        // very first layout instead of after a measurement comes back.
         vitalCards
             .fixedSize()
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardsWidth = $0 }
-            .offset(x: vitalsAtEnd ? -overflow : 0)
+            .hidden()
+            .frame(width: 0, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityHidden(true)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+            .overlay(alignment: .leading) {
+                vitalCards
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardsWidth = $0 }
+                    .offset(x: vitalsAtEnd ? -overflow : 0)
+            }
             .clipped()
             .mask(
                 HStack(spacing: 0) {
