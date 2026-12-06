@@ -156,6 +156,12 @@ On a Mac the tool is inside the app. Link it onto your PATH once:
 ln -sf /Applications/Ballast.app/Contents/Helpers/ballast /usr/local/bin/ballast
 ```
 
+On Windows, `windows\build.ps1` installs it as `%LOCALAPPDATA%\Programs\Ballast\bin\ballast.exe`. Add that folder to your PATH once, then open a new terminal:
+
+```powershell
+[Environment]::SetEnvironmentVariable('Path', "$([Environment]::GetEnvironmentVariable('Path','User'));$env:LOCALAPPDATA\Programs\Ballast\bin", 'User')
+```
+
 ## Check it without the UI
 
 Ballast can print what it sees and exit. The storage check is a dry run and deletes nothing.

@@ -175,7 +175,9 @@ internal static class Installer
     {
         var folder = StartupItem.InstallFolder;
         if (!File.Exists(Target)) return;
-        var command = $"/d /c \"ping -n 4 127.0.0.1 >nul & del /f /q \"{Target}\" \"{SelfReplace.OldPath(Target)}\" & rmdir \"{folder}\"\"";
+        // build.ps1 also puts the ballast command-line tool in bin; remove it so the folder can go.
+        var tool = Path.Combine(folder, "bin");
+        var command = $"/d /c \"ping -n 4 127.0.0.1 >nul & del /f /q \"{Target}\" \"{SelfReplace.OldPath(Target)}\" \"{Path.Combine(tool, "ballast.exe")}\" & rmdir \"{tool}\" & rmdir \"{folder}\"\"";
         Process.Start(new ProcessStartInfo("cmd.exe", command)
         {
             UseShellExecute = false,

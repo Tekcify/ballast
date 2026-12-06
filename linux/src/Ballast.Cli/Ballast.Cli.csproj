@@ -16,8 +16,9 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
-  <!-- The macOS build bundled in Ballast.app: compiled ahead of time, so it is small and needs no .NET. -->
-  <PropertyGroup Condition="'$(BallastMac)' == 'true'">
+  <!-- The builds bundled with the apps (Ballast.app on a Mac, build.ps1 on Windows):
+       compiled ahead of time, so they are small and need no .NET. -->
+  <PropertyGroup Condition="'$(BallastMac)' == 'true' or '$(BallastNative)' == 'true'">
     <PublishAot>true</PublishAot>
     <PublishSingleFile>false</PublishSingleFile>
     <InvariantGlobalization>true</InvariantGlobalization>

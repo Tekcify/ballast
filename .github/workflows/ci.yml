@@ -42,6 +42,18 @@ jobs:
         run: dotnet publish windows/src/Ballast/Ballast.csproj -c Release -r win-x64 -o out/win-x64
       - name: Publish ARM64
         run: dotnet publish windows/src/Ballast/Ballast.csproj -c Release -r win-arm64 -o out/win-arm64
+      - name: Publish the ballast command-line tool (native, as build.ps1 does)
+        run: dotnet publish linux/src/Ballast.Cli -c Release -r win-x64 -p:BallastNative=true -o out/win-x64/bin
+      - name: ballast gate runs on Windows
+        shell: pwsh
+        run: |
+          $tool = "out/win-x64/bin/ballast.exe"
+          & $tool version
+          if ($LASTEXITCODE -ne 0) { throw "version failed" }
+          & $tool gate status
+          if ($LASTEXITCODE -ne 0) { throw "gate status failed" }
+          & $tool gate -- cmd /c exit 3
+          if ($LASTEXITCODE -ne 3) { throw "gate did not pass the exit code through (got $LASTEXITCODE)" }
       - name: Diagnostic snapshot
         shell: pwsh
         run: |
@@ -79,6 +91,7 @@ jobs:
           path: |
             out/win-x64/Ballast.exe
             out/win-arm64/Ballast.exe
+            out/win-x64/bin/ballast.exe
 
   linux:
     strategy:
