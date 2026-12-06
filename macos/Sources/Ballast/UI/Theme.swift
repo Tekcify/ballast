@@ -4,6 +4,10 @@ import SwiftUI
 
 enum Theme {
     static let panelWidth: CGFloat = 404
+    /// Primary and quiet buttons share a height and corner, so side by side they
+    /// read as one family.
+    static let buttonHeight: CGFloat = 24
+    static let buttonRadius: CGFloat = 6
     static let gutter: CGFloat = 16
 
     // MARK: Type
@@ -240,9 +244,9 @@ struct QuietButton: View {
                 .font(Theme.font(10.5, 560, tabular: true))
                 .foregroundStyle(label)
                 .padding(.horizontal, 8)
-                .padding(.vertical, 3.5)
+                .frame(height: Theme.buttonHeight)
                 .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
                         .fill(isNeutral
                               ? (hovering ? Theme.fill.opacity(1.4) : Theme.fill)
                               : tint.opacity(hovering ? 0.32 : 0.22))
@@ -336,9 +340,9 @@ struct PrimaryButton: View {
                 .font(Theme.font(11.5, 560))
                 .foregroundStyle(enabled ? Color.white : Color.secondary)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 5.5)
+                .frame(height: Theme.buttonHeight)
                 .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
                         .fill(enabled ? tint.opacity(hovering ? 1 : 0.9) : Theme.track)
                 )
         }
