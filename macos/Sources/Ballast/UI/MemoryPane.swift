@@ -9,8 +9,6 @@ struct MemoryPane: View {
     @State private var confirmingRoom = false
     @State private var showAll = false
     @State private var showDay = false
-    /// Coding-tool windows opened to show their tools; closed by default.
-    @State private var openToolWindows: Set<AnyHashable> = []
     @Environment(\.staticRender) private var staticRender
 
     private static let collapsedCount = 10
@@ -51,60 +49,15 @@ struct MemoryPane: View {
 
     /// Agents, MCP servers and language servers, by the editor window that runs them.
     /// One line per window: title, what runs there, memory. The per-tool detail
-    /// opens on a click, so the section stays short for anyone who doesn't need it.
-    /// A window with something worth a look says so in amber while closed.
+    /// shows in a popover on hover (or a click), so the section stays short and
+    /// the list never shifts under the pointer. A window with something worth a
+    /// look says so in amber on its line.
     private var toolsBody: some View {
         VStack(spacing: 0) {
             ForEach(Array(monitor.toolWindowLines.enumerated()), id: \.element.window.id) { index, entry in
                 if index > 0 { Hairline() }
-                let key = AnyHashable(entry.window.id)
-                let open = openToolWindows.contains(key) || staticRender
-                VStack(alignment: .leading, spacing: 6) {
-                    Button {
-                        withAnimation(.easeOut(duration: 0.18)) {
-                            if openToolWindows.contains(key) { openToolWindows.remove(key) } else { openToolWindows.insert(key) }
-                        }
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 8, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                                .rotationEffect(.degrees(open ? 90 : 0))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(ToolLines.title(entry.window))
-                                    .font(Theme.font(12.5, 600))
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                if !open { toolGlance(entry.lines) }
-                            }
-                            Spacer(minLength: 8)
-                            Text(Fmt.bytes(entry.window.memoryBytes)).font(Theme.number)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(open ? "Hides the tools in this window" : "Shows the tools in this window")
-
-                    if open {
-                        ForEach(entry.lines) { line in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(line.name).font(Theme.font(12, 500))
-                                    Text(line.detail)
-                                        .font(Theme.caption)
-                                        .foregroundStyle(line.isWarning ? Theme.warning : .secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                Spacer(minLength: 8)
-                                Text(Fmt.bytes(line.memoryBytes)).font(Theme.caption).foregroundStyle(.secondary)
-                            }
-                            .padding(.leading, 16)
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                ToolWindowRow(title: ToolLines.title(entry.window), memoryBytes: entry.window.memoryBytes, lines: entry.lines,
+                              glance: toolGlance(entry.lines), inline: staticRender)
             }
         }
         .card()
@@ -652,8 +605,8 @@ private struct StickyHeader: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .padding(.top, 2)
-            .padding(.bottom, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(fill)
     }
@@ -665,4 +618,76 @@ private extension View {
 
     /// The gap before the next section's header.
     func sectionEnd(last: Bool = false) -> some View { padding(.bottom, last ? 0 : SectionGap.height) }
+}
+
+/// A coding-tool window: one line, with its tools in a popover after a short hover.
+private struct ToolWindowRow<Glance: View>: View {
+    var title: String
+    var memoryBytes: UInt64
+    var lines: [ToolLine]
+    var glance: Glance
+    /// Layout previews have no pointer, so they show the tools in place.
+    var inline: Bool
+
+    @State private var showing = false
+    @State private var hovering = false
+    @State private var pending: Task<Void, Never>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { showing.toggle() } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title)
+                            .font(Theme.font(12.5, 600))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        glance
+                    }
+                    Spacer(minLength: 8)
+                    Text(Fmt.bytes(memoryBytes)).font(Theme.number)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Theme.fill : Color.clear))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the tools in this window")
+            .onHover(perform: hover)
+            .popover(isPresented: $showing, arrowEdge: .leading) { detail.padding(12).frame(width: 300) }
+
+            if inline { detail.padding(.horizontal, 10).padding(.bottom, 8) }
+        }
+    }
+
+    /// Opens after a short rest so sweeping past rows doesn't flash popovers.
+    private func hover(_ inside: Bool) {
+        hovering = inside
+        pending?.cancel()
+        pending = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(inside ? 350 : 150))
+            guard !Task.isCancelled else { return }
+            showing = inside
+        }
+    }
+
+    private var detail: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(lines) { line in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(line.name).font(Theme.font(12, 500))
+                        Text(line.detail)
+                            .font(Theme.caption)
+                            .foregroundStyle(line.isWarning ? Theme.warning : .secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Text(Fmt.bytes(line.memoryBytes)).font(Theme.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
 }
