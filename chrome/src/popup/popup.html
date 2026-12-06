@@ -10,27 +10,40 @@
 </head>
 <body>
   <div class="panel" id="app">
+    <!-- The summary stays put while the Memory pane scrolls under it, as in the Mac app. -->
+    <div class="pinned" id="pinned">
+      <section class="stack" aria-labelledby="summary-title">
+        <header class="section-header">
+          <h2 id="summary-title">Chrome</h2>
+          <span class="status normal" id="pressure-pill"><i class="dot"></i><span id="pressure-label">Chillin</span></span>
+        </header>
+        <div class="display-line">
+          <span class="display" id="hero-value">—</span>
+          <span class="body secondary" id="hero-caption">Reading memory</span>
+        </div>
+        <div class="meter" id="meter" role="img" aria-label="Memory split"></div>
+        <!-- Wide, short cards in a row wider than the panel; resting near an edge glides it. -->
+        <div class="stats-row" id="stats-row">
+          <div class="stats" id="stats"></div>
+          <span class="edge start" id="stats-start" aria-hidden="true"></span>
+          <span class="edge end" id="stats-end" aria-hidden="true"></span>
+        </div>
+      </section>
+    </div>
+
     <div class="content" id="deck">
 
       <!-- Memory pane: the same order as Ballast's Memory tab. -->
       <div class="pane" id="pane-memory">
-        <section class="stack" aria-labelledby="summary-title">
-          <header class="section-header">
-            <h2 id="summary-title">Chrome</h2>
-            <span class="status normal" id="pressure-pill"><i class="dot"></i><span id="pressure-label">Chillin</span></span>
-          </header>
-          <div class="display-line">
-            <span class="display" id="hero-value">—</span>
-            <span class="body secondary" id="hero-caption">Reading memory</span>
-          </div>
+        <!-- The chart and legend belong to the summary but scroll, so the pinned part stays short. -->
+        <div class="stack history">
           <div class="chart" id="chart">
             <svg id="graph" aria-hidden="true"></svg>
             <div class="chart-captions"><span id="graph-start"></span><span id="graph-peak"></span></div>
           </div>
-          <div class="meter" id="meter" role="img" aria-label="Memory split"></div>
+          <p class="chart-wait" id="chart-wait" hidden>Collecting readings for the chart…</p>
           <div class="legend" id="legend"></div>
-          <div class="stats" id="stats"></div>
-        </section>
+        </div>
 
         <div class="notice" id="mode-notice" hidden>
           <i class="dot"></i>
@@ -39,7 +52,7 @@
         </div>
 
         <section class="stack gap" id="moves-section" aria-labelledby="moves-title">
-          <header class="section-header">
+          <header class="section-header sticky">
             <h2 id="moves-title">The move</h2>
             <button class="quiet tint-blue" id="make-room" type="button"><span class="cta-label">Make room</span><span class="cta-meta" id="make-room-meta"></span></button>
           </header>
@@ -55,8 +68,20 @@
           <button class="quiet more" id="more-moves" type="button" hidden></button>
         </section>
 
+        <section class="stack gap" id="day-section" aria-labelledby="day-title" hidden>
+          <header class="section-header sticky">
+            <button class="day-toggle" id="day-toggle" type="button" aria-expanded="false" aria-controls="episodes">
+              <h2 id="day-title">Last 24 hours</h2>
+              <span class="chevron" data-icon="chevron"></span>
+            </button>
+          </header>
+          <p class="body secondary" id="day-line"></p>
+          <button class="link" id="spikes-save" type="button" hidden></button>
+          <div class="episodes" id="episodes" hidden></div>
+        </section>
+
         <section class="stack gap" id="list-section" aria-labelledby="list-title">
-          <header class="section-header">
+          <header class="section-header sticky">
             <h2 id="list-title">Who's eating RAM</h2>
             <label class="filter-field">
               <span class="filter-icon" data-icon="search"></span>
@@ -71,6 +96,12 @@
           </div>
           <div class="card list" id="list" role="list"></div>
           <p class="caption tertiary empty-line" id="list-empty" hidden>Nothing matches.</p>
+        </section>
+
+        <!-- Heavy apps: sites from the shared heavy-apps sheet, with what helps each. -->
+        <section class="stack gap" id="heavy-section" aria-labelledby="heavy-title" hidden>
+          <header class="section-header sticky"><h2 id="heavy-title">Heavy apps</h2></header>
+          <div class="card heavy" id="heavy"></div>
         </section>
       </div>
 
@@ -105,6 +136,32 @@
           <p class="caption secondary" id="extensions-line">An extension that can read every site runs in every tab you open, and each costs memory there. Ballast can list them once you let it see your extensions.</p>
           <button class="quiet tint-blue" id="extensions-check" type="button" style="align-self: flex-start">Check my extensions</button>
           <div class="card group" id="extensions-list" hidden></div>
+        </section>
+
+        <section class="stack gap" aria-labelledby="checkup-title">
+          <header class="section-header"><h2 id="checkup-title">Checkup</h2></header>
+          <div class="card group">
+            <div class="setting">
+              <span class="setting-label">Memory Saver<small class="caption secondary">Chrome can put tabs you haven't used in a while to sleep by itself. Extensions can't read whether it's on, so check it there.</small></span>
+              <button class="quiet tint-blue" id="open-performance" type="button">Open</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="stack gap" aria-labelledby="storage-title">
+          <header class="section-header"><h2 id="storage-title">Storage</h2></header>
+          <div class="card group">
+            <div class="setting">
+              <span class="setting-label">Chrome's cache<small class="caption secondary">Copies of pages and images Chrome keeps so sites open faster. Clearing it keeps your sign-ins, history and passwords; sites load a little slower the first time.</small></span>
+              <button class="quiet tint-blue" id="clear-cache" type="button">Clear</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="stack gap" id="wins-section" aria-labelledby="wins-title" hidden>
+          <header class="section-header"><h2 id="wins-title">Freed so far</h2></header>
+          <div class="card group wins" id="wins"></div>
+          <p class="caption tertiary" id="wins-note"></p>
         </section>
 
         <section class="stack gap">

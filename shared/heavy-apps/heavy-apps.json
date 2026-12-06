@@ -1,5 +1,5 @@
 {
-  "about": "Heavy apps any professional might live in, and what helps each one. Every Ballast app reads this file. match: substrings of the running app's path or name (Mac) or executable path or name (Windows), case-insensitive. tips: show = a setting the user changes, with the menu path; know = why it is heavy. storage: titles of Storage rules that clear this app's caches in one click, after a confirm, with the app quit. checkup: ids of Checkup lines about this app (docker, chrome, node), shown with their live status and fix instead of repeating them as tips. Add apps here; README.md beside this file records the sources.",
+  "about": "Heavy apps any professional might live in, and what helps each one. Every Ballast app reads this file. match: substrings of the running app's path or name (Mac) or executable path or name (Windows), case-insensitive; web: substrings of a tab's host and path, for the Chrome extension. tips: show = a setting the user changes, with the menu path; know = why it is heavy. A tip shows in the browser only when it has a web field: the path there (show) or the note as it holds there (know). storage: titles of Storage rules that clear this app's caches in one click, after a confirm, with the app quit. checkup: ids of Checkup lines about this app (docker, chrome, node), shown with their live status and fix instead of repeating them as tips. Add apps here; README.md beside this file records the sources.",
   "version": 1,
   "apps": [
     {
@@ -44,7 +44,7 @@
       "id": "photoshop",
       "name": "Photoshop",
       "field": "design",
-      "match": { "mac": ["/Adobe Photoshop"], "windows": ["\\Photoshop.exe"] },
+      "match": { "mac": ["/Adobe Photoshop"], "windows": ["\\Photoshop.exe"], "web": ["photoshop.adobe.com/"] },
       "storage": ["Camera Raw cache"],
       "tips": [
         { "kind": "show", "title": "Free memory now", "mac": "Edit > Purge > All", "windows": "Edit > Purge > All", "warning": "Clears undo history, and it can't be undone." },
@@ -67,7 +67,7 @@
       "id": "lightroom",
       "name": "Lightroom",
       "field": "photo",
-      "match": { "mac": ["/Adobe Lightroom.app"], "windows": [] },
+      "match": { "mac": ["/Adobe Lightroom.app"], "windows": [], "web": ["lightroom.adobe.com/"] },
       "storage": [],
       "tips": [
         { "kind": "show", "title": "Cap the local cache", "mac": "Adobe Lightroom > Settings > Cache", "windows": "Edit > Preferences > Cache" },
@@ -99,11 +99,11 @@
       "id": "figma",
       "name": "Figma",
       "field": "design",
-      "match": { "mac": ["/Figma.app"], "windows": ["\\Figma.exe"] },
+      "match": { "mac": ["/Figma.app"], "windows": ["\\Figma.exe"], "web": ["figma.com/design/", "figma.com/file/", "figma.com/board/", "figma.com/proto/", "figma.com/slides/"] },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "See which file is heavy", "mac": "Main menu > View > Memory usage", "windows": "Main menu > View > Memory usage" },
-        { "kind": "know", "text": "Each file has a 2 GB memory limit. Hidden layers, big component libraries and large images use most of it." }
+        { "kind": "show", "title": "See which file is heavy", "mac": "Main menu > View > Memory usage", "windows": "Main menu > View > Memory usage", "web": "Main menu > View > Memory usage" },
+        { "kind": "know", "text": "Each file has a 2 GB memory limit. Hidden layers, big component libraries and large images use most of it.", "web": "Each file has a 2 GB memory limit. Hidden layers, big component libraries and large images use most of it." }
       ]
     },
     {
@@ -276,10 +276,10 @@
       "id": "jupyter",
       "name": "Jupyter",
       "field": "data",
-      "match": { "mac": ["jupyter"], "windows": ["jupyter"] },
+      "match": { "mac": ["jupyter"], "windows": ["jupyter"], "web": ["localhost:8888/", "127.0.0.1:8888/"] },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Shut down kernels you're done with", "mac": "Running Terminals and Kernels panel > Shut Down", "windows": "Running Terminals and Kernels panel > Shut Down", "warning": "Variables held in that kernel are lost; the notebook file stays." }
+        { "kind": "show", "title": "Shut down kernels you're done with", "mac": "Running Terminals and Kernels panel > Shut Down", "windows": "Running Terminals and Kernels panel > Shut Down", "web": "Running Terminals and Kernels panel > Shut Down", "warning": "Variables held in that kernel are lost; the notebook file stays." }
       ]
     },
     {
@@ -306,7 +306,7 @@
       "id": "teams",
       "name": "Microsoft Teams",
       "field": "office",
-      "match": { "mac": ["/Microsoft Teams.app"], "windows": ["\\ms-teams.exe"] },
+      "match": { "mac": ["/Microsoft Teams.app"], "windows": ["\\ms-teams.exe"], "web": ["teams.microsoft.com/", "teams.live.com/", "teams.cloud.microsoft/"] },
       "storage": ["Teams cache"],
       "tips": [
         { "kind": "know", "text": "Quit Teams fully after calls; closing the window keeps it running." }
@@ -316,7 +316,7 @@
       "id": "slack",
       "name": "Slack",
       "field": "office",
-      "match": { "mac": ["/Slack.app"], "windows": ["\\slack.exe"] },
+      "match": { "mac": ["/Slack.app"], "windows": ["\\slack.exe"], "web": ["app.slack.com/"] },
       "storage": [],
       "tips": [
         { "kind": "show", "title": "Clear its cache, staying signed in", "mac": "Help > Troubleshooting > Clear Cache and Restart", "windows": "Menu > Help > Troubleshooting > Clear Cache and Restart" }
@@ -326,7 +326,7 @@
       "id": "zoom",
       "name": "Zoom",
       "field": "office",
-      "match": { "mac": ["/zoom.us.app"], "windows": ["\\Zoom.exe"] },
+      "match": { "mac": ["/zoom.us.app"], "windows": ["\\Zoom.exe"], "web": ["app.zoom.us/"] },
       "storage": [],
       "tips": [
         { "kind": "know", "text": "Closing the window leaves Zoom's helpers running. Quit it after calls; virtual backgrounds also cost a lot of processor." }
@@ -341,6 +341,38 @@
       "tips": [
         { "kind": "know", "text": "32-bit Excel can't use more than 2 GB however much memory you have. Check under File > Account > About Excel." }
       ]
+    },
+    {
+      "id": "google-docs",
+      "name": "Google Docs, Sheets and Slides",
+      "field": "office",
+      "match": { "mac": [], "windows": [], "web": ["docs.google.com/"] },
+      "storage": [],
+      "tips": []
+    },
+    {
+      "id": "canva",
+      "name": "Canva",
+      "field": "design",
+      "match": { "mac": [], "windows": [], "web": ["canva.com/design/"] },
+      "storage": [],
+      "tips": []
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "field": "office",
+      "match": { "mac": [], "windows": [], "web": ["notion.so/"] },
+      "storage": [],
+      "tips": []
+    },
+    {
+      "id": "miro",
+      "name": "Miro",
+      "field": "design",
+      "match": { "mac": [], "windows": [], "web": ["miro.com/app/"] },
+      "storage": [],
+      "tips": []
     },
     {
       "id": "chrome",

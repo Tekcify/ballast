@@ -3,6 +3,8 @@
 
 import { afterDiscard, tabInfo, unitsFromProcesses, unitsFromTabs, chromeTotal, discardableTabs, withDefaults } from './core/model.js';
 import { pressureOf } from './core/pressure.js';
+import { totalsOf } from './core/cpu.js';
+import { add as addWin } from './core/wins.js';
 
 export const hasProcessesApi = () => typeof chrome !== 'undefined' && !!chrome.processes?.onUpdatedWithMemory;
 
@@ -60,6 +62,43 @@ export async function readMemory() {
   } catch {
     return null;
   }
+}
+
+/** Running CPU totals per processor; works on every channel. Null when Chrome won't say. */
+export async function readCpu() {
+  try {
+    return totalsOf(await chrome.system.cpu.getInfo());
+  } catch {
+    return null;
+  }
+}
+
+/** The shared heavy-apps sheet, copied in by scripts/sync-shared.sh. */
+export async function loadHeavySheet() {
+  const response = await fetch(chrome.runtime.getURL('src/core/heavy-apps.json'));
+  if (!response.ok) throw new Error(`heavy apps sheet failed to load: ${response.status}`);
+  return response.json();
+}
+
+/** Adds to "Freed so far". The panel and the service worker both call this. */
+export async function recordWin(result) {
+  const { wins } = await chrome.storage.local.get('wins');
+  await chrome.storage.local.set({ wins: addWin(wins, result, Date.now()) });
+}
+
+/** What a batch of freeUp outcomes adds to "Freed so far". */
+export function winOf(outcomes) {
+  return {
+    memoryBytes: outcomes.reduce((sum, o) => sum + (o.freedBytes ?? 0), 0),
+    tabs: outcomes.reduce((sum, o) => sum + o.discarded, 0),
+    ends: outcomes.filter((o) => o.ended).length,
+  };
+}
+
+/** Chrome's own HTTP cache, for every site and all time. Needs the optional
+ *  browsingData permission. Sign-ins, history and passwords stay. */
+export async function clearCache() {
+  await chrome.browsingData.removeCache({});
 }
 
 export async function readPrefs() {
@@ -194,7 +233,13 @@ export async function freeUp(units, { grace = GRACE_MS } = {}) {
       if (ended.ok) outcome.state = 'gone';
     }
   }
-  return outcomes.map(({ unit, ...rest }) => ({ ...rest, stillRunning: rest.state !== 'gone' }));
+  // A process that left hands back what it held; a discard that left it running
+  // hands back nothing Ballast can count.
+  return outcomes.map(({ unit, ...rest }) => ({
+    ...rest,
+    stillRunning: rest.state !== 'gone',
+    freedBytes: rest.state === 'gone' && unit.source === 'process' ? unit.memoryBytes ?? 0 : 0,
+  }));
 }
 
 /** Totals Chrome (or the system, without the processes API) before and after,

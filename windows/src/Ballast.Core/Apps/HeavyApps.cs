@@ -30,6 +30,8 @@ public sealed class HeavyAppMatch
 {
     public List<string> Mac { get; set; } = [];
     public List<string> Windows { get; set; } = [];
+    /// <summary>Tab hosts and paths, for the Chrome extension; some apps only run there.</summary>
+    public List<string> Web { get; set; } = [];
 }
 
 public sealed class HeavyAppTip
@@ -41,6 +43,8 @@ public sealed class HeavyAppTip
     public string? Mac { get; set; }
     public string? Windows { get; set; }
     public string? Warning { get; set; }
+    /// <summary>How the tip reads in a browser; the Chrome extension shows only tips that have one.</summary>
+    public string? Web { get; set; }
 }
 
 public static class HeavyApps

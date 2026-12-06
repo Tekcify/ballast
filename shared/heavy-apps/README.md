@@ -21,11 +21,14 @@ libraries, CapCut drafts). Those are `show` tips with a `warning`, at most.
 ## Adding an app (progressive updates)
 
 1. Add an entry to `apps`: `id`, `name`, `field`, `match` (path or name pieces for
-   Mac and Windows), `tips`, and `storage` titles if a Storage rule exists.
+   Mac and Windows, and `web`: host and path pieces for the Chrome extension),
+   `tips`, and `storage` titles if a Storage rule exists. A web-only app keeps
+   `mac` and `windows` as empty lists rather than guessing executable names.
+   A tip reaches the browser only with a `web` field, worded for it there.
 2. A new one-click fix is a Storage rule on both Mac and Windows, with tests,
    never a new delete path. Link it by title here.
 3. Record the source below. Unverified paths stay out of `storage`.
-4. Run `scripts/sync-shared.sh`, then the Mac and Windows tests.
+4. Run `scripts/sync-shared.sh`, then the Mac, Windows and Chrome (`npm test`) tests.
 
 ## Phases
 

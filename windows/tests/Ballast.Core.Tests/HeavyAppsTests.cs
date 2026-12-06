@@ -14,7 +14,7 @@ public class HeavyAppsTests
         {
             Assert.False(string.IsNullOrWhiteSpace(app.Id));
             Assert.False(string.IsNullOrWhiteSpace(app.Name));
-            Assert.True(app.Match.Mac.Count + app.Match.Windows.Count > 0, $"{app.Id} has no match pattern");
+            Assert.True(app.Match.Mac.Count + app.Match.Windows.Count + app.Match.Web.Count > 0, $"{app.Id} has no match pattern");
             Assert.DoesNotContain(app.Match.Windows, string.IsNullOrWhiteSpace);
         });
     }

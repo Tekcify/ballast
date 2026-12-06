@@ -7,6 +7,8 @@ nonisolated struct HeavyApp: Decodable, Sendable, Identifiable, Equatable {
     struct Match: Decodable, Sendable, Equatable {
         var mac: [String]
         var windows: [String]
+        /// Tab hosts and paths, for the Chrome extension; some apps only run there.
+        var web: [String]?
     }
 
     struct Tip: Decodable, Sendable, Equatable, Identifiable {
@@ -17,6 +19,8 @@ nonisolated struct HeavyApp: Decodable, Sendable, Identifiable, Equatable {
         var mac: String?
         var windows: String?
         var warning: String?
+        /// How the tip reads in a browser; the Chrome extension shows only tips that have one.
+        var web: String?
 
         var id: String { (title ?? "") + (text ?? "") + (mac ?? "") }
     }

@@ -28,3 +28,5 @@ swift_sheet shared/heavy-apps/heavy-apps.json HeavyAppsSheet macos/Sources/Balla
 
 cp shared/tuning/tuning.json chrome/src/core/tuning.json
 echo "wrote chrome/src/core/tuning.json"
+cp shared/heavy-apps/heavy-apps.json chrome/src/core/heavy-apps.json
+echo "wrote chrome/src/core/heavy-apps.json"

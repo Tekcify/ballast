@@ -26,7 +26,7 @@ struct HeavyAppsTests {
         #expect(sheet.apps.count >= 30)
         #expect(Set(sheet.apps.map(\.id)).count == sheet.apps.count)
         for app in sheet.apps {
-            #expect(!(app.match.mac + app.match.windows).filter { !$0.isEmpty }.isEmpty, "\(app.id) has no pattern")
+            #expect(!(app.match.mac + app.match.windows + (app.match.web ?? [])).filter { !$0.isEmpty }.isEmpty, "\(app.id) has no pattern")
             for tip in app.tips {
                 switch tip.kind {
                 case .show: #expect(!(tip.title ?? "").isEmpty, "\(app.id) show tip needs a title")
