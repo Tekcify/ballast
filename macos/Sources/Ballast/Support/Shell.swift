@@ -60,6 +60,12 @@ nonisolated enum Shell {
     /// SIGTERM goes first; a tool that ignores it gets SIGKILL two seconds
     /// later, so the caller blocked on its output cannot wait forever.
     nonisolated private final class Watchdog: Sendable {
+        /// A serial queue of its own. Serial queues get a fresh thread even when the
+        /// shared pool is full, so a deadline still fires while every pooled thread
+        /// is blocked waiting on some other tool. On the shared global queue it could
+        /// not fire until one came free, which let a tool outlive its timeout.
+        private static let queue = DispatchQueue(label: "com.tekcify.ballast.shell-watchdog", qos: .utility)
+
         private let state = OSAllocatedUnfairLock(initialState: State())
 
         private struct State: Sendable {
@@ -85,9 +91,9 @@ nonisolated enum Shell {
                 }
                 guard fire else { return }
                 process.terminate()
-                DispatchQueue.global().asyncAfter(deadline: .now() + 2, execute: escalate)
+                Watchdog.queue.asyncAfter(deadline: .now() + 2, execute: escalate)
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
+            Watchdog.queue.asyncAfter(deadline: .now() + timeout, execute: deadline)
         }
 
         func cancel() {

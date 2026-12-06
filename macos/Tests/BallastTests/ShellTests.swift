@@ -38,6 +38,21 @@ struct ShellTests {
         #expect(Shell.status("/bin/sleep", ["5"], timeout: 0.5) == nil)
     }
 
+    /// The timeout must not depend on the shared thread pool. During a busy scan,
+    /// or a parallel test run on a 3-CPU CI Mac, every pooled thread can be blocked
+    /// waiting on some other tool; the deadline must still fire on time.
+    @Test func theTimeoutFiresWhileThePoolIsFull() {
+        let release = DispatchSemaphore(value: 0)
+        let blockers = 96   // past the 64 threads the shared pool will start
+        for _ in 0..<blockers { DispatchQueue.global().async { release.wait() } }
+        defer { for _ in 0..<blockers { release.signal() } }
+        Thread.sleep(forTimeInterval: 0.2)
+
+        let began = Date()
+        #expect(Shell.status("/bin/sleep", ["5"], timeout: 0.5) == nil)
+        #expect(Date().timeIntervalSince(began) < 3)
+    }
+
     // MARK: Process list
 
     @Test func aCompleteProcessListFindsHolders() {

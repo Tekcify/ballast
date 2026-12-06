@@ -54,6 +54,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "gate status failed" }
           & $tool gate -- cmd /c exit 3
           if ($LASTEXITCODE -ne 3) { throw "gate did not pass the exit code through (got $LASTEXITCODE)" }
+          exit 0   # the 3 above is the expected answer, not this step's result
       - name: Diagnostic snapshot
         shell: pwsh
         run: |
