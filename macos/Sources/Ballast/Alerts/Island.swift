@@ -909,7 +909,8 @@ private struct StatTile: View {
     var fraction: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        // Three rows: label, then value and note on one line, then the bar.
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
                 Image(systemName: readout.symbol)
                     .font(.system(size: 10, weight: .semibold))
@@ -917,18 +918,21 @@ private struct StatTile: View {
                     .font(Theme.caption)
             }
             .foregroundStyle(.secondary)
-            Text(value)
-                .font(Theme.font(17, 600, tabular: true))
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(value)
+                    .font(Theme.font(17, 600, tabular: true))
+                    .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .fixedSize()
+                Text(detail)
+                    .font(Theme.font(9.5, 460))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
             MeterBar(segments: [.init(color: Theme.appMemory, fraction: fraction ?? 0)], height: 3)
-            Text(detail)
-                .font(Theme.font(9.5, 460))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.fill))
         .accessibilityElement(children: .combine)
