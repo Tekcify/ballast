@@ -909,9 +909,14 @@ private struct UnfoldRow<Glance: View, Detail: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(open ? "Hides the detail" : "Shows what helps")
-            quitButton
-                .frame(width: 56, alignment: .trailing)
-                .padding(.trailing, 10)
+            // A hidden button takes no room on its own, so the slot is held open
+            // with a clear spacer; the figure keeps a 10 pt gap from the edge either way.
+            ZStack(alignment: .trailing) {
+                Color.clear.frame(width: quit == nil ? 0 : 56, height: 1)
+                quitButton
+            }
+            .padding(.leading, quit == nil ? 0 : 6)
+            .padding(.trailing, 10)
             }
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering && !open ? Theme.fill : Color.clear))
             .onHover { inside in
