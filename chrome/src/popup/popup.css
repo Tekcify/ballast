@@ -86,14 +86,14 @@ html, body {
 }
 
 /* 404 pt panel, inset 12 px so its corners and shadow show inside the popup. */
-/* In the toolbar popup the panel is the popup: edge to edge, no card inside
-   Chrome's own frame, and as tall as Chrome allows (600 px). */
-body { width: 420px; padding: 0; }
+/* In the toolbar popup the panel is a rounded card 6 px inside Chrome's frame,
+   on the same colour, so the two read as one surface with a soft edge. Chrome
+   caps a popup at 600 px, so the card takes 588. */
+html { background: var(--panel); }
+body { width: 420px; padding: 6px; background: var(--panel); }
 body.page { width: auto; min-height: 100vh; padding: 40px 16px; }
-body.page .panel {
-  max-width: 560px; margin: 0 auto; max-height: none;
-  border: 1px solid var(--hairline); border-radius: 12px; box-shadow: var(--float-shadow);
-}
+body.page { background: var(--backdrop); }
+body.page .panel { max-width: 560px; margin: 0 auto; max-height: none; box-shadow: var(--float-shadow); }
 
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
 button:not(:disabled) { cursor: pointer; }
@@ -111,8 +111,8 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 
 /* The floating panel: Ballast's card, 12 pt corners and a 1 pt hairline stroke. */
 .panel {
-  display: flex; flex-direction: column; overflow: hidden; max-height: 600px;
-  background: var(--panel);
+  display: flex; flex-direction: column; overflow: hidden; max-height: 588px;
+  background: var(--panel); border: 1px solid var(--hairline); border-radius: 12px;
 }
 /* The pinned summary sits above the scrolling pane; Chrome caps a popup at 600 px,
    so the pane takes what is left, and gives way while a toast shows. */
