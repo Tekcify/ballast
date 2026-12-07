@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Ballast.Platform;
 
 namespace Ballast.UI;
 
@@ -19,10 +20,15 @@ public sealed class HeavySection : Observable
     private string? _pendingKey;
     private string? _openKey;
 
-    public HeavySection(Action openStorage, Action openCheckup)
+    private readonly Func<string, bool> _isBusy;
+    private readonly Func<string, IReadOnlyList<ProcessRef>, Task> _quit;
+
+    public HeavySection(Action openStorage, Action openCheckup, Func<string, bool> isBusy, Func<string, IReadOnlyList<ProcessRef>, Task> quit)
     {
         OpenStorage = new Command(openStorage);
         OpenCheckup = new Command(openCheckup);
+        _isBusy = isBusy;
+        _quit = quit;
         _settle.Tick += (_, _) =>
         {
             _settle.Stop();
@@ -61,6 +67,16 @@ public sealed class HeavySection : Observable
     {
         _settle.Stop();
         SetOpen(_openKey == entry.Key ? null : entry.Key);
+    }
+
+    public bool IsBusy(string name) => _isBusy(name);
+
+    public void Quit(HeavyQuitTarget target) => _ = _quit(target.Name, target.Processes);
+
+    /// <summary>An app started or finished quitting: rows show it in their Quit slot.</summary>
+    public void RefreshBusy()
+    {
+        foreach (var entry in Entries) entry.RaiseQuit();
     }
 
     private void Settle(string? key, TimeSpan after)
@@ -118,7 +134,18 @@ public abstract class HeavyEntry : Observable
 {
     private bool _isOpen;
 
-    protected HeavyEntry(string key) => Key = key;
+    protected HeavyEntry(string key)
+    {
+        Key = key;
+        SlotCommand = new Command(PressSlot);
+        FallbackCommand = new Command(PressFallback);
+        DismissNote = new Command(() =>
+        {
+            _closeNote = null;
+            _armed = false;
+            RaiseQuit();
+        });
+    }
 
     public string Key { get; }
     public HeavySection? Owner { get; set; }
@@ -149,8 +176,146 @@ public abstract class HeavyEntry : Observable
 
     public bool ShowsGlanceWarning => GlanceWarning.Length > 0 && !IsOpen;
 
+    private HeavyQuitTarget? _quit;
+    private bool _engaged;
+    private bool _armed;
+    private string? _closeNote;
+
+    /// <summary>The app this row's Quit ends; null when the row can't be quit.</summary>
+    public HeavyQuitTarget? Quit
+    {
+        get => _quit;
+        set
+        {
+            _quit = value;
+            if (value is null)
+            {
+                _armed = false;
+                _closeNote = null;
+            }
+            RaiseQuit();
+        }
+    }
+
+    public bool IsBusy => _quit is { } quit && Owner?.IsBusy(quit.Name) == true;
+
+    /// <summary>
+    /// The slot at the right opens only while the pointer (or keyboard focus) is on
+    /// the row, so at rest the figure sits at the card's edge, and eases aside for
+    /// Quit or Close. Mirrors the Mac's UnfoldRow.
+    /// </summary>
+    public bool ShowsQuit => _quit is not null && (_engaged || _armed || IsBusy);
+
+    public bool ShowsSlotButton => _quit is not null && !IsBusy && (_engaged || _armed);
+
+    /// <summary>An editor window's row closes just that window while the row is engaged.</summary>
+    private bool ClosesWindow => _quit?.Window is not null && _engaged;
+
+    public string SlotText => ClosesWindow ? "Close" : _armed ? "Sure?" : "Quit";
+
+    public string SlotHelp => _quit is not { } quit ? ""
+        : ClosesWindow ? $"Close the {quit.Window!.Project} window"
+        : _armed ? quit.Confirm ?? ""
+        : quit.Confirm ?? $"Quit {quit.Name}";
+
+    public string SlotLabel => _quit is not { } quit ? ""
+        : ClosesWindow ? $"Close the {quit.Window!.Project} window"
+        : quit.Confirm ?? $"Quit {quit.Name}";
+
+    /// <summary>Why Close didn't close, with the fallback to quitting the editor.</summary>
+    public string? CloseNote => _closeNote;
+    public bool HasCloseNote => _closeNote is not null && _quit is not null;
+    public string FallbackText => _armed ? "Sure?" : $"Quit {_quit?.Name}";
+    public string FallbackHelp => _quit?.Confirm ?? $"Quit {_quit?.Name}";
+
+    public Command SlotCommand { get; }
+    public Command FallbackCommand { get; }
+    public Command DismissNote { get; }
+
+    /// <summary>The pointer or keyboard focus came onto the row's line, or left it; leaving disarms.</summary>
+    public void Engage(bool inside)
+    {
+        if (_engaged == inside) return;
+        _engaged = inside;
+        if (!inside) _armed = false;
+        RaiseQuit();
+    }
+
+    private void PressSlot()
+    {
+        if (_quit is not { } quit) return;
+        if (ClosesWindow)
+        {
+            Close(quit, quit.Window!);
+            return;
+        }
+        QuitOrArm(quit);
+    }
+
+    private void PressFallback()
+    {
+        if (_quit is not { } quit) return;
+        if (QuitOrArm(quit)) _closeNote = null;
+        RaiseQuit();
+    }
+
+    /// <summary>When quitting would close more than this row, the first click asks and the second quits.</summary>
+    private bool QuitOrArm(HeavyQuitTarget quit)
+    {
+        if (quit.Confirm is not null && !_armed)
+        {
+            _armed = true;
+            RaiseQuit();
+            return false;
+        }
+        _armed = false;
+        RaiseQuit();
+        Owner?.Quit(quit);
+        return true;
+    }
+
+    private void Close(HeavyQuitTarget quit, HeavyWindowTarget window)
+    {
+        WindowCloseOutcome outcome;
+        try { outcome = WindowCloser.Close(window.Pids, window.Project); }
+        catch (Exception ex)
+        {
+            CrashLog.Write("close window", ex);
+            outcome = WindowCloseOutcome.Failed;
+        }
+        _closeNote = outcome switch
+        {
+            WindowCloseOutcome.Closed => null,
+            WindowCloseOutcome.NotFound or WindowCloseOutcome.Ambiguous =>
+                $"Couldn't tell which {quit.Name} window is {window.Project}, so nothing was closed.",
+            _ => $"{quit.Name} didn't let Ballast close that window.",
+        };
+        RaiseQuit();
+    }
+
+    public void RaiseQuit()
+    {
+        Raise(nameof(Quit));
+        Raise(nameof(IsBusy));
+        Raise(nameof(ShowsQuit));
+        Raise(nameof(ShowsSlotButton));
+        Raise(nameof(SlotText));
+        Raise(nameof(SlotHelp));
+        Raise(nameof(SlotLabel));
+        Raise(nameof(CloseNote));
+        Raise(nameof(HasCloseNote));
+        Raise(nameof(FallbackText));
+        Raise(nameof(FallbackHelp));
+    }
+
     public void CopyFrom(HeavyEntry other)
     {
+        _quit = other.Quit;
+        if (_quit is null)
+        {
+            _armed = false;
+            _closeNote = null;
+        }
         Title = other.Title;
         Icon = other.Icon;
         MemoryBytes = other.MemoryBytes;
@@ -235,6 +400,15 @@ public sealed class HeavyAppEntry : HeavyEntry
         Tips = app.Tips;
     }
 }
+
+/// <summary>
+/// The app a Heavy apps row's Quit ends, and the question to ask first when
+/// quitting it closes more than the row shows. Mirrors the Mac's HeavyQuitTarget.
+/// </summary>
+public sealed record HeavyQuitTarget(string Name, IReadOnlyList<ProcessRef> Processes, string? Confirm = null, HeavyWindowTarget? Window = null);
+
+/// <summary>For an editor window: the editor's processes and the project the window shows, so Close can close just that window.</summary>
+public sealed record HeavyWindowTarget(IReadOnlyList<int> Pids, string Project);
 
 public sealed record HeavyCacheLine(string Title, string SizeText);
 

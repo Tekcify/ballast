@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 import { cpuBetween, totalsOf } from '../src/core/cpu.js';
 import { PressureJournal, dayLine } from '../src/core/journal.js';
-import { appForTab, glance, heavySites, placeOf, sleepable, webApps, webTips } from '../src/core/heavy.js';
+import { FLOOR_BYTES, appForTab, glance, heavyEnough, heavySites, placeOf, sleepable, webApps, webTips } from '../src/core/heavy.js';
 import { Pressure } from '../src/core/pressure.js';
 import * as spikes from '../src/core/spikes.js';
 import { add, isEmpty, withDefaults } from '../src/core/wins.js';
@@ -209,4 +209,11 @@ test('tab mode has no figures, so apps are ordered by open tabs', () => {
     { memoryBytes: null, tabs: [tab(3, 'https://docs.google.com/b')] },
   ];
   assert.deepEqual(heavySites(units, sheet).map((e) => [e.app.id, e.memoryBytes]), [['google-docs', null], ['notion', null]]);
+});
+
+test('only sites from 1 GB get a row, unless Chrome gives no figures', () => {
+  assert.equal(FLOOR_BYTES, 1073741824, 'the same floor as the Mac and Windows');
+  assert.equal(heavyEnough({ memoryBytes: 1024 * MB }), true);
+  assert.equal(heavyEnough({ memoryBytes: 1023 * MB }), false);
+  assert.equal(heavyEnough({ memoryBytes: null }), true, 'tab mode keeps every site');
 });

@@ -378,8 +378,13 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
    one row open at a time, on the Mac's unfold curve. */
 .heavy { padding: 4px; }
 .heavy-row + .heavy-row { box-shadow: inset 0 0.5px 0 var(--hairline); }
-.heavy-head { display: grid; grid-template-columns: 10px 18px 1fr auto; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 6px; text-align: left; }
-.heavy-row:not(.open) .heavy-head:hover { background: var(--fill); }
+.heavy-bar { display: flex; align-items: center; border-radius: 6px; }
+.heavy-row:not(.open) .heavy-bar:hover { background: var(--fill); }
+.heavy-head { display: grid; grid-template-columns: 10px 18px 1fr auto; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 8px 10px; border-radius: 6px; text-align: left; }
+/* Close: shut until the row is hovered, then it slides open and the figure
+   moves over, 6 px before it and 10 px to the edge, as on the Mac. */
+.heavy-quit { display: flex; justify-content: flex-end; flex: none; width: 0; overflow: hidden; box-sizing: border-box; transition: width 220ms cubic-bezier(0.3, 0, 0.1, 1), padding 220ms cubic-bezier(0.3, 0, 0.1, 1); }
+.heavy-bar:hover .heavy-quit, .heavy-bar:focus-within .heavy-quit, .heavy-quit.shown { width: 72px; padding: 0 10px 0 6px; }
 .heavy-head .chevron { color: var(--tertiary); transform: rotate(-90deg); transition: transform 360ms cubic-bezier(0.3, 0, 0.1, 1); }
 .heavy-head .chevron svg.i { width: 9px; height: 9px; }
 .heavy-row.open .heavy-head .chevron { transform: rotate(0deg); }

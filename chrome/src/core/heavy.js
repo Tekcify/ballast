@@ -65,6 +65,17 @@ export function heavySites(units, sheet) {
     .sort((a, b) => (b.memoryBytes ?? 0) - (a.memoryBytes ?? 0) || b.tabs.length - a.tabs.length || a.app.name.localeCompare(b.app.name));
 }
 
+/** A site gets a row only from 1 GB, as on the Mac and Windows. */
+export const FLOOR_BYTES = 1024 ** 3;
+
+/**
+ * Whether a site is heavy enough for a row. In tab mode Chrome gives no
+ * figures, so nothing can be ruled out and every site stays.
+ */
+export function heavyEnough(entry) {
+  return entry.memoryBytes == null || entry.memoryBytes >= FLOOR_BYTES;
+}
+
 /** Tabs of an app that can be put to sleep: not the one you're on, not asleep already. */
 export function sleepable(entry) {
   return entry.tabs.filter((t) => !t.active && !t.discarded);

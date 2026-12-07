@@ -428,6 +428,26 @@
                         <DataTemplate>
                             <Border x:Name="Row" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0">
                                 <StackPanel>
+                                    <!-- The row's line: the head, and a Quit or Close slot that opens at the right
+                                         only while the pointer or keyboard focus is on it. -->
+                                    <Border x:Name="Line" CornerRadius="6" Background="Transparent"
+                                            MouseEnter="OnHeavyLineEnter" MouseLeave="OnHeavyLineLeave"
+                                            IsKeyboardFocusWithinChanged="OnHeavyLineFocus">
+                                    <DockPanel>
+                                    <ui:SlideAside DockPanel.Dock="Right" IsOpen="{Binding ShowsQuit}" OpenWidth="56" Lead="6"
+                                                   Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <Grid HorizontalAlignment="Right">
+                                            <TextBlock Text="Quitting…" Style="{StaticResource T.Faint}" VerticalAlignment="Center"
+                                                       HorizontalAlignment="Right"
+                                                       Visibility="{Binding IsBusy, Converter={StaticResource Visible}}" />
+                                            <!-- App rows: Quit, or Sure? first when quitting closes more than the row shows.
+                                                 Editor-window rows: Close, which closes just that window. -->
+                                            <Button Style="{StaticResource B.Quiet}" Content="{Binding SlotText}" Command="{Binding SlotCommand}"
+                                                    Foreground="#FFD0554B" Background="#24D0554B" HorizontalAlignment="Right"
+                                                    ToolTip="{Binding SlotHelp}" AutomationProperties.Name="{Binding SlotLabel}"
+                                                    Visibility="{Binding ShowsSlotButton, Converter={StaticResource Visible}}" />
+                                        </Grid>
+                                    </ui:SlideAside>
                                     <!-- Resting on a row slides its detail down; a click or Enter opens or closes it. -->
                                     <Button x:Name="Head" Click="OnHeavyToggle" MouseEnter="OnHeavyEnter" Cursor="Hand" Background="Transparent"
                                             FocusVisualStyle="{StaticResource FocusRing}"
@@ -435,7 +455,7 @@
                                             AutomationProperties.HelpText="Shows what helps">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Fill" Background="{TemplateBinding Background}" CornerRadius="6" Padding="10,8">
+                                                <Border x:Name="Fill" Background="{TemplateBinding Background}" CornerRadius="6" Padding="10,8,0,8">
                                                     <ContentPresenter />
                                                 </Border>
                                             </ControlTemplate>
@@ -467,6 +487,19 @@
                                                        VerticalAlignment="Center" Margin="8,0,0,0" />
                                         </Grid>
                                     </Button>
+                                    </DockPanel>
+                                    </Border>
+                                    <!-- When Close couldn't close: why, and quitting the editor instead. -->
+                                    <DockPanel Margin="10,0,10,8" Visibility="{Binding HasCloseNote, Converter={StaticResource Visible}}">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource B.Quiet}" Content="Nah" Command="{Binding DismissNote}"
+                                                Margin="8,0,0,0" VerticalAlignment="Top" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource B.Quiet}" Content="{Binding FallbackText}"
+                                                Command="{Binding FallbackCommand}" Foreground="#FFD0554B" Background="#24D0554B"
+                                                ToolTip="{Binding FallbackHelp}" AutomationProperties.Name="{Binding FallbackHelp}"
+                                                Margin="6,0,0,0" VerticalAlignment="Top" />
+                                        <TextBlock Text="{Binding CloseNote}" Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                                   Foreground="{x:Static ui:Palette.Warning}" />
+                                    </DockPanel>
                                     <ui:Unfold x:Name="Detail" IsOpen="{Binding IsOpen}">
                                         <ContentPresenter Content="{Binding}" Margin="36,0,10,2" />
                                     </ui:Unfold>
@@ -482,10 +515,10 @@
                                 </DataTrigger>
                                 <MultiDataTrigger>
                                     <MultiDataTrigger.Conditions>
-                                        <Condition Binding="{Binding IsMouseOver, ElementName=Head}" Value="True" />
+                                        <Condition Binding="{Binding IsMouseOver, ElementName=Line}" Value="True" />
                                         <Condition Binding="{Binding IsOpen}" Value="False" />
                                     </MultiDataTrigger.Conditions>
-                                    <Setter TargetName="Head" Property="Background" Value="{DynamicResource Fill}" />
+                                    <Setter TargetName="Line" Property="Background" Value="{DynamicResource Fill}" />
                                 </MultiDataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>

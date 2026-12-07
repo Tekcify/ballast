@@ -61,6 +61,17 @@ public static class HeavyApps
 
     public static HeavyAppsSheet Sheet => Bundled.Value;
 
+    /// <summary>
+    /// What "heavy" means in the section: an app or editor window listed there is
+    /// using at least this much. Lower than the per-app quit threshold, which is
+    /// about when to suggest quitting, not when an app is worth a look. Mirrors
+    /// <c>HeavyApps.floorBytes</c> on the Mac.
+    /// </summary>
+    public const ulong FloorBytes = 1_073_741_824;
+
+    /// <summary>Whether a row using this much memory belongs in Heavy apps.</summary>
+    public static bool IsHeavy(ulong memoryBytes) => memoryBytes >= FloorBytes;
+
     public static HeavyAppsSheet Parse(string json) =>
         JsonSerializer.Deserialize(json, CoreJson.Default.HeavyAppsSheet)
         ?? throw new InvalidDataException("heavy apps sheet is empty");

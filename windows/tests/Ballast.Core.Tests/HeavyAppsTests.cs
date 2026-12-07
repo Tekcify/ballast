@@ -152,4 +152,14 @@ public class HeavyAppsTests
         // Nothing to clear and no tips: the glance falls back to the app's field.
         Assert.Equal("Code", HeavyApps.Glance(Sheet.Apps.Single(a => a.Id == "docker-desktop"), []));
     }
+
+    [Fact]
+    public void OnlyRowsUsingAGigabyteOrMoreAreHeavy()
+    {
+        Assert.Equal(1UL << 30, HeavyApps.FloorBytes);
+        Assert.True(HeavyApps.IsHeavy(1UL << 30));
+        Assert.True(HeavyApps.IsHeavy(3UL << 30));
+        Assert.False(HeavyApps.IsHeavy((1UL << 30) - 1));
+        Assert.False(HeavyApps.IsHeavy(0));
+    }
 }
