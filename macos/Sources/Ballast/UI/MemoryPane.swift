@@ -72,10 +72,32 @@ struct MemoryPane: View {
         }
     }
 
-    /// Heavy apps and editor windows together, biggest first.
+    /// Heavy apps and editor windows together, biggest first; only those using at
+    /// least a gigabyte, so the section holds what is actually heavy.
     private var heavyEntries: [HeavyEntry] {
         (monitor.heavyApps.map { HeavyEntry.app($0) } + monitor.toolWindowLines.map { HeavyEntry.window($0.window, $0.lines) })
+            .filter { $0.memoryBytes >= HeavyApps.floorBytes }
             .sorted { $0.memoryBytes > $1.memoryBytes }
+    }
+
+    /// Quitting an app row quits that app. An editor window can't be closed on its
+    /// own from outside, so its row quits the editor, and asks first when that
+    /// would close other windows too.
+    private func quitTarget(_ entry: HeavyEntry) -> HeavyQuitTarget? {
+        switch entry {
+        case .app(let running):
+            guard !Grouping.isEssential(running.group) else { return nil }
+            return .init(name: running.group.name, processes: running.group.processes, confirm: nil)
+        case .window(let window, _):
+            guard let pid = window.hostProcess,
+                  let group = monitor.groups.first(where: { $0.pids.contains(pid) }),
+                  !Grouping.isEssential(group) else { return nil }
+            let windows = monitor.toolWindowLines.filter { $0.window.host == window.host }.count
+            let app = WindowCloser.appProcess(in: group.pids)
+            return .init(name: group.name, processes: group.processes,
+                         confirm: windows > 1 ? "Quits \(group.name) and all \(windows) of its windows" : nil,
+                         window: app.flatMap { pid in window.title.map { (pid, $0) } })
+        }
     }
 
     /// One line per app or window: what it is, what helps, memory. Resting on a row
@@ -95,7 +117,7 @@ struct MemoryPane: View {
                 switch entry {
                 case .window(let window, let lines):
                     UnfoldRow(title: ToolLines.title(window), memoryBytes: window.memoryBytes, icon: nil,
-                              open: open, hover: hover, toggle: toggle) {
+                              open: open, hover: hover, toggle: toggle, quit: quitTarget(entry), monitor: monitor) {
                         toolGlance(lines, open: open)
                     } detail: {
                         ToolLinesDetail(lines: lines)
@@ -104,7 +126,7 @@ struct MemoryPane: View {
                     let storage = storageFor(running.app)
                     let checks = checkupItems.filter { running.app.checkup.contains($0.id) && $0.passed != nil }
                     UnfoldRow(title: running.app.name, memoryBytes: running.group.memoryBytes, icon: running.group.bundlePath,
-                              open: open, hover: hover, toggle: toggle) {
+                              open: open, hover: hover, toggle: toggle, quit: quitTarget(entry), monitor: monitor) {
                         heavyGlance(running.app, storage: storage, checks: checks, open: open)
                     } detail: {
                         HeavyAppDetail(monitor: monitor, running: running, storage: storage, checks: checks,
@@ -830,6 +852,17 @@ private extension View {
 }
 
 /// One line in Heavy apps, with its detail sliding down beneath it when open.
+/// The app a Heavy apps row's Quit ends, and the question to ask first when
+/// quitting it closes more than the row shows.
+private struct HeavyQuitTarget {
+    var name: String
+    var processes: [ProcessRef]
+    var confirm: String?
+    /// For an editor window: the editor's main process and the project the window
+    /// shows, so Close can close just that window.
+    var window: (pid: pid_t, project: String)?
+}
+
 private struct UnfoldRow<Glance: View, Detail: View>: View {
     var title: String
     var memoryBytes: UInt64
@@ -838,13 +871,21 @@ private struct UnfoldRow<Glance: View, Detail: View>: View {
     var open: Bool
     var hover: (Bool) -> Void
     var toggle: () -> Void
+    var quit: HeavyQuitTarget?
+    var monitor: Monitor
     @ViewBuilder var glance: Glance
     @ViewBuilder var detail: Detail
 
     @State private var hovering = false
+    @State private var armed = false
+    /// Why Close didn't close, with the fallback to quitting the editor.
+    @State private var closeNote: String?
+
+    private var busy: Bool { quit.map { monitor.busyApps.contains($0.name) } ?? false }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
             Button(action: toggle) {
                 HStack(alignment: .center, spacing: 8) {
                     Image(systemName: "chevron.right")
@@ -862,17 +903,23 @@ private struct UnfoldRow<Glance: View, Detail: View>: View {
                     Spacer(minLength: 8)
                     Text(Fmt.bytes(memoryBytes)).font(Theme.number)
                 }
-                .padding(.horizontal, 10)
+                .padding(.leading, 10)
                 .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering && !open ? Theme.fill : Color.clear))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint(open ? "Hides the detail" : "Shows what helps")
+            quitButton
+                .frame(width: 56, alignment: .trailing)
+                .padding(.trailing, 10)
+            }
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering && !open ? Theme.fill : Color.clear))
             .onHover { inside in
                 hovering = inside
+                if !inside { armed = false }
                 hover(inside)
             }
+            if let closeNote, let quit { closeFallback(closeNote, quit: quit) }
 
             // Always laid out; the height opens from the top edge, so the detail is
             // revealed in place rather than flying in over the row above.
@@ -886,6 +933,65 @@ private struct UnfoldRow<Glance: View, Detail: View>: View {
                 .opacity(open ? 1 : 0)
                 .accessibilityHidden(!open)
         }
+    }
+
+    /// Shown while the pointer is on the row, as in the app list. When quitting
+    /// would close more than this row, the first click asks and the second quits.
+    @ViewBuilder private var quitButton: some View {
+        if busy {
+            ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 14, height: 14)
+        } else if let quit, let window = quit.window, hovering {
+            QuietButton(title: "Close", tint: Theme.critical) { close(window, quit: quit) }
+                .help("Close the \(window.project) window")
+                .accessibilityLabel("Close the \(window.project) window")
+        } else if let quit, hovering || armed {
+            QuietButton(title: armed ? "Sure?" : "Quit", tint: Theme.critical) {
+                if quit.confirm != nil, !armed {
+                    armed = true
+                    return
+                }
+                armed = false
+                Task { await monitor.quit(name: quit.name, processes: quit.processes) }
+            }
+            .help(armed ? (quit.confirm ?? "") : quit.confirm ?? "Quit \(quit.name)")
+            .accessibilityLabel(quit.confirm ?? "Quit \(quit.name)")
+        }
+    }
+
+    private func close(_ window: (pid: pid_t, project: String), quit: HeavyQuitTarget) {
+        switch WindowCloser.close(appPid: window.pid, project: window.project) {
+        case .closed:
+            closeNote = nil
+        case .notTrusted:
+            WindowCloser.requestTrust()
+            closeNote = "To close one window, allow Ballast under System Settings › Privacy & Security › Accessibility, then click Close again."
+        case .notFound, .ambiguous:
+            closeNote = "Couldn't tell which \(quit.name) window is \(window.project), so nothing was closed."
+        case .failed:
+            closeNote = "\(quit.name) didn't let Ballast close that window."
+        }
+    }
+
+    /// Under the row when Close couldn't close: why, and quitting the editor instead.
+    private func closeFallback(_ note: String, quit: HeavyQuitTarget) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(note).font(Theme.caption).foregroundStyle(Theme.warning)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 6)
+            QuietButton(title: armed ? "Sure?" : "Quit \(quit.name)", tint: Theme.critical) {
+                if quit.confirm != nil, !armed {
+                    armed = true
+                    return
+                }
+                armed = false
+                closeNote = nil
+                Task { await monitor.quit(name: quit.name, processes: quit.processes) }
+            }
+            .help(quit.confirm ?? "Quit \(quit.name)")
+            QuietButton(title: "Nah") { closeNote = nil; armed = false }
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
     }
 }
 

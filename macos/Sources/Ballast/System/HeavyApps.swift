@@ -67,6 +67,11 @@ nonisolated enum HeavyApps {
 
     static let sheet: Sheet? = try? parse(Data(HeavyAppsSheet.json.utf8))
 
+    /// What "heavy" means in the section: an app or editor window listed there is
+    /// using at least this much. Lower than the per-app quit threshold, which is
+    /// about when to suggest quitting, not when an app is worth a look.
+    static let floorBytes: UInt64 = 1_073_741_824
+
     static func parse(_ data: Data) throws -> Sheet {
         try JSONDecoder().decode(Sheet.self, from: data)
     }
