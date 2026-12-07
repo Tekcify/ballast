@@ -357,6 +357,8 @@ struct PanelHost: View {
                 ForEach(Pane.allCases.filter { $0 != .battery || monitor.battery != nil }) { item in
                     Text(item.rawValue)
                         .font(Theme.font(11, pane == item ? 580 : 460))
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(pane == item ? .primary : .secondary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 4)
@@ -367,7 +369,7 @@ struct PanelHost: View {
                 }
                 Spacer(minLength: 4)
                 if monitor.updater.release != nil {
-                    UpdatePill(updater: monitor.updater).padding(.trailing, 4)
+                    UpdatePill(updater: monitor.updater)
                 }
                 Image(systemName: "power")
                     .font(.system(size: 10, weight: .medium))
