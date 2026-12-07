@@ -117,8 +117,11 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 /* The pinned summary sits above the scrolling pane; Chrome caps a popup at 600 px,
    so the pane takes what is left, and gives way while a toast shows. */
 .pinned { flex: none; padding: 14px 16px 10px; }
-.content { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 16px 12px; }
-.pinned:not([hidden]) + .content { padding-top: 2px; }
+/* No top padding on the scroller itself: Chrome sticks headers below a scroller's
+   padding, and rows showed through that strip. The panes carry the space instead. */
+.content { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 16px 12px; }
+.content > .pane { padding-top: 14px; }
+.pinned:not([hidden]) + .content > .pane { padding-top: 2px; }
 
 /* A slim overlay-style thumb with no arrows, kept clear of the rounded corners. */
 .content::-webkit-scrollbar { width: 10px; }
