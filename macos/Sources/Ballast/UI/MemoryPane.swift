@@ -882,6 +882,8 @@ private struct UnfoldRow<Glance: View, Detail: View>: View {
     @State private var closeNote: String?
 
     private var busy: Bool { quit.map { monitor.busyApps.contains($0.name) } ?? false }
+    private var showsQuit: Bool { quit != nil && (hovering || armed || busy) }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -909,14 +911,15 @@ private struct UnfoldRow<Glance: View, Detail: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(open ? "Hides the detail" : "Shows what helps")
-            // A hidden button takes no room on its own, so the slot is held open
-            // with a clear spacer; the figure keeps a 10 pt gap from the edge either way.
+            // The slot opens only while the row is hovered, so at rest the figure
+            // sits 10 pt from the edge, and it eases aside for Quit or Close.
             ZStack(alignment: .trailing) {
-                Color.clear.frame(width: quit == nil ? 0 : 56, height: 1)
+                Color.clear.frame(width: showsQuit ? 56 : 0, height: 1)
                 quitButton
             }
-            .padding(.leading, quit == nil ? 0 : 6)
+            .padding(.leading, showsQuit ? 6 : 0)
             .padding(.trailing, 10)
+            .animation(reduceMotion ? nil : .timingCurve(0.3, 0, 0.1, 1, duration: 0.22), value: showsQuit)
             }
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering && !open ? Theme.fill : Color.clear))
             .onHover { inside in
