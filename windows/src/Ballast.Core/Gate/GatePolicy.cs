@@ -234,6 +234,22 @@ public static class GatePolicy
         var own = new HashSet<int>();
         for (var pid = ownPid; pid > 1 && own.Add(pid);) pid = parents.GetValueOrDefault(pid);
 
+        // A match is idle only when everything under it is idle too: the shell that
+        // started a test run sits still while its workers do the work.
+        var children = processes.GroupBy(p => p.ParentPid).ToDictionary(g => g.Key, g => g.ToList());
+        bool TreeIdle(GateProcess process)
+        {
+            var seen = new HashSet<int>();
+            var stack = new Stack<GateProcess>([process]);
+            while (stack.TryPop(out var next))
+            {
+                if (!seen.Add(next.Pid)) continue;
+                if (!next.IsIdle) return false;
+                foreach (var child in children.GetValueOrDefault(next.Pid) ?? []) stack.Push(child);
+            }
+            return true;
+        }
+
         // An idle match is listed but never swallows a busy one below it.
         var busy = new Dictionary<int, string>();
         var idle = new Dictionary<int, string>();
@@ -241,7 +257,7 @@ public static class GatePolicy
         {
             if (own.Contains(process.Pid)) continue;
             if (heavy.Match(process.CommandLine) is not { } pattern) continue;
-            (process.IsIdle ? idle : busy)[process.Pid] = pattern;
+            (TreeIdle(process) ? idle : busy)[process.Pid] = pattern;
         }
 
         bool PartOfAnother(int pid, IReadOnlyDictionary<int, string> others)

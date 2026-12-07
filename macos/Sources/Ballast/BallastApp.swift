@@ -11,6 +11,11 @@ struct BallastApp: App {
         Theme.registerBundledFont()
         monitor = Monitor()
         monitor.start()
+        // ballast gate reads gate.json, so it follows the mode picked here, and the
+        // Claude Code link follows this copy of the app if it moved.
+        let mode = monitor.prefs.tuningMode
+        GateSettingsFile.update { $0.mode = mode }
+        GateTool.keepLinkCurrent()
         Diagnostic.selfTestIfRequested(monitor)
     }
 

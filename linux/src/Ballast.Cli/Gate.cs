@@ -201,10 +201,29 @@ public sealed class Gate(IGateProbe probe, GateStore store, GateLimits limits, T
 
     public GateVerdict Check()
     {
+        var reading = probe.Read();
         var holders = store.Holders();
-        var leases = store.Leases(Clock());
         var gatedPids = holders.Select(h => h.Pid).Where(p => p > 0).ToHashSet();
-        return GatePolicy.Decide(probe.Read(), limits, holders.Count + leases.Count, gatedPids, Environment.ProcessId);
+        var leases = LiveLeases(reading, gatedPids);
+        return GatePolicy.Decide(reading, limits, holders.Count + leases.Count, gatedPids, Environment.ProcessId);
+    }
+
+    /// <summary>
+    /// Leases whose job hasn't shown up yet. A lease whose job is now running is
+    /// ended, so the job counts once, as itself, and drops off when it finishes.
+    /// </summary>
+    private IReadOnlyList<GateStore.Lease> LiveLeases(GateReading reading, IReadOnlySet<int> gatedPids)
+    {
+        var leases = store.Leases(Clock());
+        if (leases.Count == 0) return leases;
+        var running = GatePolicy.Ungated(reading.Processes, gatedPids, Environment.ProcessId, HeavyCommands.Default)
+            .Where(j => !j.Idle).Select(j => j.Name).ToList();
+        var ended = false;
+        foreach (var lease in leases)
+        {
+            if (running.Remove(lease.Name)) ended |= store.EndLease(lease.Name);
+        }
+        return ended ? store.Leases(Clock()) : leases;
     }
 
     /// <summary>Runs <paramref name="command"/> once there is room, and returns its exit code.</summary>
@@ -271,9 +290,9 @@ public sealed class Gate(IGateProbe probe, GateStore store, GateLimits limits, T
     {
         var reading = probe.Read();
         var holders = store.Holders();
-        var leases = store.Leases(Clock());
         var waiting = store.Waiting();
         var gatedPids = holders.Select(h => h.Pid).Where(p => p > 0).ToHashSet();
+        var leases = LiveLeases(reading, gatedPids);
         var verdict = GatePolicy.Decide(reading, limits, holders.Count + leases.Count, gatedPids, Environment.ProcessId);
 
         string N(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
@@ -289,7 +308,7 @@ public sealed class Gate(IGateProbe probe, GateStore store, GateLimits limits, T
         }
         foreach (var lease in leases)
         {
-            text.AppendLine($"{Screen.Clip(Screen.Printable(lease.Name), 28)} {"",8} {"starting",9}  let through by the Claude Code hook");
+            text.AppendLine($"{Screen.Clip(Screen.Printable(lease.Name), 28)} {"",8} {"starting",9}  let through by the Claude Code hook, not seen running yet");
         }
         foreach (var job in verdict.Ungated.Where(j => j.Idle))
         {
@@ -428,22 +447,26 @@ public static class GateCommand
           ballast gate [options] -- <command>   wait until there is room, then run the command
           ballast gate status                   what is running, waiting and why
           ballast gate hook                     Claude Code PreToolUse hook (reads the tool call on stdin)
+          ballast gate setup                    set the hook up in Claude Code (--dry-run to see how, --undo to take it back)
 
-          --mode M        light, balanced or max (default balanced); sets the limits below
+          --mode M        light, balanced or max; sets the limits below (default: Ballast's setting)
           --jobs N        heavy jobs at once
           --load N        hold jobs while the 1-minute load is above N
           --free N        hold jobs while less than N% of memory is free
           --timeout T     give up after T (90s, 30m, 2h); exits 75 without running anything
           --wait T        for hook: longest to hold a job before telling Claude to retry (default 9m)
 
-        The limits come from ballast tune. Claude Code setup, in ~/.claude/settings.json:
+        The limits are read on every run from Ballast's settings: the mode's limits for this
+        machine, as ballast tune shows them, with any limit you set in the app in place of its
+        own. The flags above win over both. ballast gate setup adds this to ~/.claude/settings.json:
           "hooks": { "PreToolUse": [ { "matcher": "Bash",
             "hooks": [ { "type": "command", "command": "ballast gate hook", "timeout": 600 } ] } ] }
         """;
 
     public static async Task<int> RunAsync(string[] args, IGateProbe probe, TextReader input, TextWriter output, TextWriter error)
     {
-        var mode = TuningMode.Balanced;
+        TuningMode? mode = null;
+        bool dryRun = false, undo = false;
         int? jobs = null;
         double? load = null, free = null;
         TimeSpan? timeout = null;
@@ -465,7 +488,7 @@ public static class GateCommand
             if (!arg.StartsWith('-'))
             {
                 // status and hook take options after them; anything else is the job.
-                if (subcommand is null && arg is "status" or "hook")
+                if (subcommand is null && arg is "status" or "hook" or "setup")
                 {
                     subcommand = arg;
                     continue;
@@ -477,6 +500,12 @@ public static class GateCommand
                 case "--help" or "-h":
                     output.WriteLine(Usage);
                     return 0;
+                case "--dry-run" when subcommand == "setup":
+                    dryRun = true;
+                    break;
+                case "--undo" when subcommand == "setup":
+                    undo = true;
+                    break;
                 case "--mode":
                     if (Commands.ParseMode(Value()) is not { } parsed) return Fail("--mode takes light, balanced or max");
                     mode = parsed;
@@ -506,15 +535,24 @@ public static class GateCommand
             }
         }
 
-        var tuned = GateLimits.From(Tuner.Derive(probe.Machine(), mode));
-        var limits = new GateLimits(jobs ?? tuned.Jobs, load ?? tuned.Load, free ?? tuned.MemoryFreePercent);
-        var gate = new Gate(probe, new GateStore(GateStore.DefaultFolder()), limits, error);
         var rest = args.Skip(i < args.Length && args[i] == "--" ? i + 1 : i).ToArray();
+        if (subcommand == "setup")
+        {
+            return rest.Length == 0 ? Setup(ClaudeCodeSetup.Default(), dryRun, undo, output, error) : Fail("setup takes no command");
+        }
+
+        // Ballast's settings, read fresh each run, so a change in the app applies to the next job.
+        var settings = GateSettings.Read(GateSettings.DefaultFile());
+        if (mode is { } picked) settings = settings with { Mode = picked };
+        var fromSettings = settings.Resolve(probe.Machine());
+        var limits = new GateLimits(jobs ?? fromSettings.Jobs, load ?? fromSettings.Load, free ?? fromSettings.MemoryFreePercent);
+        var gate = new Gate(probe, new GateStore(GateStore.DefaultFolder()), limits, error);
 
         switch (subcommand)
         {
             case "status" when rest.Length == 0:
-                output.Write(gate.Status(jobs is null && load is null && free is null ? $"{TuningSpec.ModeKey(mode)} mode" : "set by hand"));
+                output.Write(gate.Status(jobs is null && load is null && free is null ? settings.Label : "set by hand"));
+                output.WriteLine($"{Screen.Bold("Claude")}   {(ClaudeCodeSetup.Default().IsSetUp ? "the hook is set up" : "no hook set up; ballast gate setup adds it")}");
                 return 0;
             case "hook" when rest.Length == 0:
                 return await gate.HookAsync(input, output, wait);
@@ -526,4 +564,37 @@ public static class GateCommand
     }
 
     private static TimeSpan? ParseTime(string? text) => Gate.ParseDuration(text);
+
+    /// <summary>ballast gate setup: shows, makes or takes back the Claude Code setup.</summary>
+    internal static int Setup(ClaudeCodeSetup setup, bool dryRun, bool undo, TextWriter output, TextWriter error)
+    {
+        if (undo)
+        {
+            output.WriteLine(setup.Undo() ? "Took the Claude Code setup back." : "Nothing to undo: ballast gate setup hasn't been run here.");
+            return 0;
+        }
+        var executable = Environment.ProcessPath ?? "ballast";
+        try
+        {
+            var plan = dryRun ? setup.Preview(executable) : setup.Apply(executable);
+            if (dryRun)
+            {
+                if (plan.Done) output.WriteLine("Already set up: Claude Code's Bash commands go through the gate.");
+                else foreach (var step in plan.Steps) output.WriteLine(step);
+                return 0;
+            }
+            output.WriteLine($"Set up. Claude Code's Bash commands now go through \"{plan.Command}\", which reads its limits from Ballast's settings each time.");
+            return 0;
+        }
+        catch (FormatException ex)
+        {
+            error.WriteLine($"ballast gate setup: {ex.Message}, so nothing was changed.");
+            return 1;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine($"ballast gate setup: {ex.Message}");
+            return 1;
+        }
+    }
 }

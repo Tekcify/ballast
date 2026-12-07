@@ -105,6 +105,7 @@ public partial class PanelWindow : Window
         };
         if (pane == Pane.Apps) _monitor.Apps.EnsureLoaded();
         if (pane == Pane.Analyze) _monitor.Analyze.EnsureLoaded();
+        if (pane == Pane.Settings) _monitor.Preferences.Gate.Refresh();
         var tab = pane switch
         {
             Pane.Storage => StorageTab,

@@ -160,6 +160,25 @@ public sealed class GateStore(string folder)
         return live;
     }
 
+    /// <summary>
+    /// Ends one lease for a job of this name: once the job is seen running it
+    /// counts itself, so keeping the lease would count it twice, and would show
+    /// it as starting after it had finished.
+    /// </summary>
+    public bool EndLease(string name)
+    {
+        if (!Directory.Exists(Folder)) return false;
+        foreach (var file in Directory.EnumerateFiles(Folder, "lease-*.json").Order(StringComparer.Ordinal))
+        {
+            if (ReadJson(file, CoreJson.Default.Lease) is { } lease && lease.Name == name)
+            {
+                TryDelete(file);
+                return true;
+            }
+        }
+        return false;
+    }
+
     // MARK: Queue
 
     /// <summary>Joins the queue; dispose the ticket to leave it.</summary>

@@ -827,10 +827,15 @@ private struct AdvancedSettings: View {
                     Spacer(minLength: 8)
                     Segmented(
                         options: TuningMode.allCases.map { ($0, $0.label) },
-                        selection: Binding(get: { prefs.tuningMode }, set: { prefs.tuningMode = $0 })
+                        selection: Binding(get: { prefs.tuningMode }, set: { mode in
+                            prefs.tuningMode = mode
+                            GateSettingsFile.update { $0.mode = mode }
+                        })
                     )
                 }
             }
+
+            GateSettings(machine: machine, mode: prefs.tuningMode)
 
             SettingsGroup(
                 title: "What \(prefs.tuningMode.label) would set",
@@ -852,6 +857,132 @@ private struct AdvancedSettings: View {
                 }
             }
         }
+    }
+}
+
+/// The limits ballast gate holds heavy jobs to, read by every gate call from
+/// gate.json, and the one-step Claude Code setup. A limit left alone follows
+/// the mode; one changed here stays until "Follow the mode".
+private struct GateSettings: View {
+    var machine: MachineProfile
+    var mode: TuningMode
+    @State private var file = GateSettingsFile.read()
+    @State private var setUp = GateTool.isSetUp()
+    @State private var steps: [String]?
+    @State private var working = false
+    @State private var note: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SettingsGroup(
+                title: "Heavy jobs",
+                footer: "ballast gate reads these each time a type check, test run or build asks to start, from Claude Code or a terminal, so a change here applies to the next one."
+            ) {
+                let limits = file.limits(machine)
+                limitRow("Heavy jobs at once", own: file.jobs != nil,
+                         value: Binding(get: { Double(limits.jobs) }, set: { v in change { $0.jobs = Int(v) } }),
+                         range: 1...8, step: 1, format: { "\(Int($0))" }) { $0.jobs = nil }
+                SettingsDivider()
+                limitRow("Hold them while load is above", own: file.load != nil,
+                         value: Binding(get: { limits.load }, set: { v in change { $0.load = v } }),
+                         range: 1...128, step: 1, format: { Tuner.number($0) }) { $0.load = nil }
+                SettingsDivider()
+                limitRow("Or while free memory is under", own: file.memoryFreePercent != nil,
+                         value: Binding(get: { limits.memoryFreePercent }, set: { v in change { $0.memoryFreePercent = v } }),
+                         range: 0...60, step: 5, format: { "\(Int($0))%" }) { $0.memoryFreePercent = nil }
+            }
+
+            SettingsGroup(title: "Claude Code", footer: note) {
+                claude
+            }
+        }
+        .onAppear {
+            // The app's mode is the one in charge; gate.json follows it.
+            if file.mode != mode { change { $0.mode = mode } }
+        }
+        .onChange(of: mode) { _, new in file.mode = new }
+    }
+
+    private func change(_ edit: (inout GateSettingsFile) -> Void) {
+        GateSettingsFile.update(edit)
+        file = GateSettingsFile.read()
+    }
+
+    private func limitRow(
+        _ label: String, own: Bool, value: Binding<Double>, range: ClosedRange<Double>, step: Double,
+        format: @escaping (Double) -> String, reset: @escaping (inout GateSettingsFile) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ValueStepper(emphasized: true, label: label, value: value, range: range, step: step, format: format)
+            HStack(spacing: 8) {
+                Text(own ? "Set by you" : "Follows \(mode.label) mode")
+                    .font(Theme.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 6)
+                if own { QuietButton(title: "Follow the mode") { change(reset) } }
+            }
+        }
+    }
+
+    @ViewBuilder private var claude: some View {
+        if GateTool.helper == nil {
+            Text("This build of Ballast has no ballast tool inside it, so it can't set Claude Code up.")
+                .font(Theme.caption).foregroundStyle(.secondary)
+        } else if let steps {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(steps, id: \.self) { step in
+                    Text(step).font(Theme.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    QuietButton(title: "Nah") { self.steps = nil }
+                    PrimaryButton(title: working ? "Setting up…" : "Set up", enabled: !working) { Task { await apply() } }
+                }
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(setUp ? "Its Bash commands go through the gate" : "Not set up").font(Theme.font(12.5, 500))
+                    Text(setUp
+                         ? "Heavy jobs wait their turn with the limits above. Undo puts Claude Code's settings back."
+                         : "Adds one hook to Claude Code's settings, so the heavy jobs it starts wait their turn with the limits above.")
+                        .font(Theme.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if setUp {
+                    QuietButton(title: working ? "Undoing…" : "Undo") { Task { await undo() } }.disabled(working)
+                } else {
+                    QuietButton(title: working ? "Checking…" : "Set up…", tint: Theme.appMemory) { Task { await preview() } }.disabled(working)
+                }
+            }
+        }
+    }
+
+    private func preview() async {
+        working = true
+        defer { working = false }
+        let result = await GateTool.run(["gate", "setup", "--dry-run"])
+        guard result.status == 0 else { note = result.error.isEmpty ? "Couldn't check Claude Code's settings." : result.error; return }
+        note = nil
+        if result.output.hasPrefix("Already set up") { setUp = GateTool.isSetUp(); return }
+        steps = result.lines
+    }
+
+    private func apply() async {
+        working = true
+        defer { working = false }
+        let result = await GateTool.run(["gate", "setup"])
+        steps = nil
+        note = result.status == 0 ? nil : (result.error.isEmpty ? "Couldn't set Claude Code up." : result.error)
+        setUp = GateTool.isSetUp()
+        file = GateSettingsFile.read()
+    }
+
+    private func undo() async {
+        working = true
+        defer { working = false }
+        let result = await GateTool.run(["gate", "setup", "--undo"])
+        note = result.status == 0 ? nil : (result.error.isEmpty ? "Couldn't undo." : result.error)
+        setUp = GateTool.isSetUp()
     }
 }
 
