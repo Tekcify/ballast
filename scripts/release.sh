@@ -75,11 +75,17 @@ fi
 
 # ballast gate: one universal command-line tool, compiled ahead of time for both chips.
 for RID in osx-arm64 osx-x64; do
-  dotnet publish linux/src/Ballast.Cli -c Release -r "$RID" -p:BallastMac=true -o "$WORK/cli-$RID" >/dev/null
+  dotnet publish linux/src/Ballast.Cli -c Release -r "$RID" -p:BallastMac=true -p:NetCoreTargetingPackRoot="$PWD/build/no-local-packs" -p:AllowMissingPrunePackageData=true -o "$WORK/cli-$RID" >/dev/null
 done
 mkdir -p "$APP/Contents/Helpers"
 lipo -create "$WORK/cli-osx-arm64/ballast" "$WORK/cli-osx-x64/ballast" -output "$APP/Contents/Helpers/ballast"
 lipo -info "$APP/Contents/Helpers/ballast"
+for ARCH in arm64 x86_64; do
+  LINKED=$(otool -arch "$ARCH" -L "$APP/Contents/Helpers/ballast" | tail -n +2)
+  if echo "$LINKED" | grep -vE '^[[:space:]]+(/usr/lib/|/System/)'; then
+    echo "bundled ballast needs libraries that users' Macs do not have"; exit 1
+  fi
+done
 "$APP/Contents/Helpers/ballast" gate --help >/dev/null || { echo "bundled ballast does not run"; exit 1; }
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP/Contents/Helpers/ballast"
 

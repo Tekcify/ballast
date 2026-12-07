@@ -17,7 +17,7 @@ cp .build/release/Ballast "$APP/Contents/MacOS/Ballast"
 # Building it needs the .NET 10 SDK; without it the app is built without the tool.
 if command -v dotnet >/dev/null; then
   case "$(uname -m)" in arm64) RID=osx-arm64 ;; *) RID=osx-x64 ;; esac
-  dotnet publish ../linux/src/Ballast.Cli -c Release -r "$RID" -p:BallastMac=true -o build/cli >/dev/null
+  dotnet publish ../linux/src/Ballast.Cli -c Release -r "$RID" -p:BallastMac=true -p:NetCoreTargetingPackRoot="$PWD/build/no-local-packs" -p:AllowMissingPrunePackageData=true -o build/cli >/dev/null
   mkdir -p "$APP/Contents/Helpers"
   cp build/cli/ballast "$APP/Contents/Helpers/ballast"
 else
