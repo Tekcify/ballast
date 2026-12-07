@@ -37,10 +37,17 @@ libraries, CapCut drafts). Those are `show` tips with a `warning`, at most.
   Teams cache; the Mac Memory pane's Coding tools section became Heavy apps.
 - Phase 2a (done 2026-12-06): the Windows Memory pane's Coding tools section became
   Heavy apps, with the same hover unfold, Storage sizes, Checkup lines and tips.
-- Phase 2b (paused 2026-12-06, not started; pick up here): Lightroom previews, Capture One caches, InDesign cache without Recovery,
-  old JetBrains versions' caches; shutting down idle Jupyter kernels; turning
-  Pylance off per project.
-- Phase 3: confirm Adobe paths and app identifiers on machines with the apps installed.
+- Phase 2b (done 2026-12-07): Lightroom Classic catalog previews (never Smart
+  Previews or the catalog), InDesign's cache without its Recovery folder, caches
+  of JetBrains IDE versions you've moved on from (the guard allows only
+  version-named folders), shutting down idle Jupyter kernels through Jupyter's
+  own API (token sent only to this machine), and turning Pylance off for a
+  project by adding one line to its .vscode/settings.json, with Undo.
+  Capture One stays out: its cache sits inside catalogs the user places, and the
+  default location isn't verified.
+- Phase 3: confirm Adobe paths and app identifiers on machines with the apps installed,
+  including InDesign's Windows `Version <#>\<lang>\Caches` layout and Lightroom catalogs
+  outside Pictures\Lightroom; run the Windows scan tests on Windows.
 
 ## Research (2026-12-06)
 

@@ -61,7 +61,7 @@ nonisolated enum HeavyAppsSheet {
       "name": "Lightroom Classic",
       "field": "photo",
       "match": { "mac": ["/Adobe Lightroom Classic"], "windows": ["\\Lightroom.exe"] },
-      "storage": ["Camera Raw cache"],
+      "storage": ["Camera Raw cache", "Catalog previews"],
       "tips": [
         { "kind": "show", "title": "Discard full-size previews", "mac": "Library > Previews > Discard 1:1 Previews", "windows": "Library > Previews > Discard 1:1 Previews" },
         { "kind": "show", "title": "Discard them on a schedule", "mac": "Lightroom Classic > Catalog Settings > File Handling > Automatically Discard 1:1 Previews", "windows": "Edit > Catalog Settings > File Handling > Automatically Discard 1:1 Previews" }
@@ -93,10 +93,10 @@ nonisolated enum HeavyAppsSheet {
       "name": "InDesign",
       "field": "design",
       "match": { "mac": ["/Adobe InDesign"], "windows": ["\\InDesign.exe"] },
-      "storage": [],
+      "storage": ["Cache, keeping Recovery"],
       "tips": [
         { "kind": "show", "title": "Lighter image display", "mac": "InDesign > Settings > Display Performance > Typical", "windows": "Edit > Preferences > Display Performance > Typical" },
-        { "kind": "know", "text": "Its cache folder also holds Recovery files, so Ballast leaves it alone." }
+        { "kind": "know", "text": "Its cache folder also holds InDesign Recovery, which keeps unsaved work, so Ballast clears everything else and leaves Recovery alone." }
       ]
     },
     {
@@ -241,7 +241,7 @@ nonisolated enum HeavyAppsSheet {
       "name": "JetBrains IDE",
       "field": "code",
       "match": { "mac": ["/IntelliJ IDEA", "/PyCharm", "/WebStorm", "/Rider", "/GoLand", "/CLion", "/PhpStorm", "/RubyMine", "/DataGrip"], "windows": ["\\idea64.exe", "\\pycharm64.exe", "\\webstorm64.exe", "\\rider64.exe", "\\goland64.exe", "\\clion64.exe", "\\phpstorm64.exe"] },
-      "storage": [],
+      "storage": ["Old versions' caches"],
       "tips": [
         { "kind": "show", "title": "Change its memory limit", "mac": "Help > Change Memory Settings", "windows": "Help > Change Memory Settings" },
         { "kind": "show", "title": "Remove old versions' folders", "mac": "Help > Delete Leftover IDE Directories", "windows": "Help > Delete Leftover IDE Directories" }

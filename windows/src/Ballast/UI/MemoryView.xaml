@@ -281,13 +281,18 @@
                             <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <DockPanel Margin="0,0,0,8">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding MemoryText}" Style="{StaticResource T.Caption}" Margin="10,0,0,0" />
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
-                                                <TextBlock x:Name="Detail" Text="{Binding Detail}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </DockPanel>
+                                        <StackPanel Margin="0,0,0,8">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding MemoryText}" Style="{StaticResource T.Caption}" Margin="10,0,0,0" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                                                    <TextBlock x:Name="Detail" Text="{Binding Detail}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <!-- Pylance in a one-folder project that has no Python: a confirmed switch with Undo. -->
+                                            <ContentControl Content="{Binding TurnOff}" Focusable="False" Margin="0,6,0,0"
+                                                            Visibility="{Binding TurnOff, Converter={StaticResource Visible}}" />
+                                        </StackPanel>
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsWarning}" Value="True">
                                                 <Setter TargetName="Detail" Property="Foreground" Value="{x:Static ui:Palette.Warning}" />
@@ -298,7 +303,59 @@
                             </ItemsControl>
                         </DataTemplate>
 
-                        <!-- A heavy app: caches to clear, Checkup lines, then where its settings live. -->
+                        <!-- Turns Pylance off for one project: one line in its .vscode/settings.json, with Undo. -->
+                        <DataTemplate DataType="{x:Type ui:PylanceOff}">
+                            <StackPanel>
+                                <Button HorizontalAlignment="Left" Style="{StaticResource B.Quiet}" Content="{Binding AskText}" Command="{Binding Ask}"
+                                        Visibility="{Binding ShowsAsk, Converter={StaticResource Visible}}" />
+                                <Border Background="#145B6CD6" CornerRadius="7" Padding="10"
+                                        Visibility="{Binding Confirming, Converter={StaticResource Visible}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding ConfirmText}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                                            <Button Style="{StaticResource B.Quiet}" Content="Nah" Command="{Binding Cancel}" />
+                                            <Button Style="{StaticResource B.Primary}" Content="Turn it off" Command="{Binding Confirm}" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <DockPanel Visibility="{Binding IsDone, Converter={StaticResource Visible}}">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource B.Quiet}" Content="Undo" Command="{Binding Undo}"
+                                            Margin="8,0,0,0" VerticalAlignment="Top" />
+                                    <TextBlock Text="{Binding DoneText}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding Note}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                           Foreground="{x:Static ui:Palette.Warning}" Visibility="{Binding Note, Converter={StaticResource Visible}}" />
+                            </StackPanel>
+                        </DataTemplate>
+
+                        <!-- Jupyter's kernels that sit idle with no notebook open, shut down through Jupyter's own API. -->
+                        <DataTemplate DataType="{x:Type ui:IdleKernelsLine}">
+                            <StackPanel>
+                                <TextBlock Text="Looking for idle kernels…" Style="{StaticResource T.Faint}"
+                                           Visibility="{Binding IsLooking, Converter={StaticResource Visible}}" />
+                                <TextBlock Text="{Binding EmptyText}" Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                           Visibility="{Binding ShowsEmpty, Converter={StaticResource Visible}}" />
+                                <DockPanel Visibility="{Binding HasIdle, Converter={StaticResource Visible}}">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource B.Quiet}" Content="{Binding AskText}" Command="{Binding Ask}"
+                                            IsEnabled="{Binding CanAsk}" Margin="8,0,0,0" VerticalAlignment="Top"
+                                            Visibility="{Binding ShowsAsk, Converter={StaticResource Visible}}" />
+                                    <TextBlock Text="{Binding Summary}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" />
+                                </DockPanel>
+                                <Border Background="#14D0554B" CornerRadius="7" Padding="10" Margin="0,6,0,0"
+                                        Visibility="{Binding Confirming, Converter={StaticResource Visible}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding ConfirmText}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                                            <Button Style="{StaticResource B.Quiet}" Content="Nah" Command="{Binding Cancel}" />
+                                            <Button Style="{StaticResource B.Primary}" Content="{Binding ConfirmButton}" Command="{Binding Confirm}"
+                                                    Background="{x:Static ui:Palette.Critical}" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </DataTemplate>
+
+                        <!-- A heavy app: caches to clear, idle kernels for Jupyter, Checkup lines, then where its settings live. -->
                         <DataTemplate DataType="{x:Type ui:HeavyAppEntry}">
                             <StackPanel>
                                 <StackPanel Visibility="{Binding HasStorage, Converter={StaticResource Visible}}" Margin="0,0,0,10">
@@ -319,6 +376,9 @@
                                         <TextBlock Text="{Binding StorageNote}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" />
                                     </DockPanel>
                                 </StackPanel>
+
+                                <ContentControl Content="{Binding Kernels}" Focusable="False" Margin="0,0,0,10"
+                                                Visibility="{Binding Kernels, Converter={StaticResource Visible}}" />
 
                                 <ItemsControl ItemsSource="{Binding Checks}" Focusable="False">
                                     <ItemsControl.ItemTemplate>

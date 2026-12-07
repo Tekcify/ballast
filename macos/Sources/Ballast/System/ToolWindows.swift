@@ -279,6 +279,9 @@ nonisolated struct ToolLine: Sendable, Identifiable {
     var detail: String
     var memoryBytes: UInt64
     var isWarning: Bool
+    /// The one project folder where Ballast can turn this language server off,
+    /// when that is possible: Pylance, in a window with a single folder open.
+    var turnOffIn: String? = nil
     var id: String { name + "|" + detail }
 }
 
@@ -338,7 +341,9 @@ nonisolated enum ToolLines {
             let detail = gap
                 ? "Nothing in \(window.title ?? "this window") needs it. Turn its extension off for this workspace."
                 : plain
-            lines.append(ToolLine(name: tool.label, detail: detail, memoryBytes: tool.memoryBytes, isWarning: gap))
+            // Pylance has a documented off switch in the project's settings; others don't.
+            let root = gap && tool.label == "Pylance" && window.roots.count == 1 ? window.roots.first : nil
+            lines.append(ToolLine(name: tool.label, detail: detail, memoryBytes: tool.memoryBytes, isWarning: gap, turnOffIn: root))
         }
         return lines.sorted { $0.memoryBytes > $1.memoryBytes }
     }

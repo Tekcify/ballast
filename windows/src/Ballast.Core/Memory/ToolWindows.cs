@@ -316,8 +316,12 @@ public static class ToolSummary
     }
 }
 
-/// <summary>One line in the tools view.</summary>
-public sealed record ToolLine(string Name, string Detail, ulong MemoryBytes, bool IsWarning);
+/// <summary>
+/// One line in the tools view. <see cref="TurnOffIn"/> is the one project folder
+/// where Ballast can turn this language server off, when that is possible:
+/// Pylance, in a window with a single folder open.
+/// </summary>
+public sealed record ToolLine(string Name, string Detail, ulong MemoryBytes, bool IsWarning, string? TurnOffIn = null);
 
 public static class ToolLines
 {
@@ -353,7 +357,9 @@ public static class ToolLines
                     ToolKind.DevServer => "Dev server",
                     _ => "Helper",
                 };
-            lines.Add(new ToolLine(tool.Label, detail, tool.MemoryBytes, gap));
+            // Pylance has a documented off switch in the project's settings; others don't.
+            var root = gap && tool.Label == "Pylance" && window.Roots.Count == 1 ? window.Roots[0] : null;
+            lines.Add(new ToolLine(tool.Label, detail, tool.MemoryBytes, gap, root));
         }
         return lines.OrderByDescending(l => l.MemoryBytes).ToArray();
     }

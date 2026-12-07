@@ -49,7 +49,7 @@ struct HeavyAppsTests {
                 }
                 #expect(target.risk == .safe || target.risk == .review, "\(title) must rebuild")
                 if target.risk == .review {
-                    #expect(!target.heldWhileRunning.isEmpty || title == "Derived data" || title == "Xcode cache",
+                    #expect(!target.heldWhileRunning.isEmpty || title == "Derived data" || title == "Xcode cache" || title == "Old versions' caches",
                             "\(title) must wait for its app to quit")
                 }
             }

@@ -51,6 +51,9 @@ public class HeavyAppsTests
             {
                 var target = targets.Single(t => t.Title == title);
                 Assert.Equal(Risk.Review, target.Risk);
+                // Old versions' caches belong to IDE versions that are not the newest, so
+                // they need no hold; the newest version's caches are never offered.
+                if (title == "Old versions' caches") continue;
                 // Every Windows pattern of a linked app must hold the rule, so it is never cleared under the app.
                 Assert.All(app.Match.Windows, pattern => Assert.Contains(pattern, target.HeldWhileRunning));
             }

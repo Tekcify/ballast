@@ -908,6 +908,67 @@ private struct ToolLinesDetail: View {
                     Text(Fmt.bytes(line.memoryBytes)).font(Theme.caption).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
+                if let root = line.turnOffIn { PylanceOffControl(projectRoot: root) }
+            }
+        }
+    }
+}
+
+/// One click, confirmed, to stop Pylance in a project with no Python in it: adds
+/// one line to the project's .vscode/settings.json, with Undo.
+private struct PylanceOffControl: View {
+    var projectRoot: String
+    @State private var confirming = false
+    @State private var change: WorkspaceSettings.Change?
+    @State private var note: String?
+
+    private var project: String { (projectRoot as NSString).lastPathComponent }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let change {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Off for \(project). Reload the VS Code window to free its memory.")
+                        .font(Theme.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 6)
+                    QuietButton(title: "Undo") {
+                        do {
+                            try WorkspaceSettings.undo(change)
+                            self.change = nil
+                            note = nil
+                        } catch {
+                            note = "Couldn't undo: \(error.localizedDescription)"
+                        }
+                    }
+                }
+            } else if confirming {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Adds \"python.languageServer\": \"None\" to .vscode/settings.json in \(project). Nothing else in the file changes, and Undo takes it out.")
+                        .font(Theme.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        QuietButton(title: "Nah") { confirming = false }
+                        PrimaryButton(title: "Turn it off") {
+                            confirming = false
+                            do {
+                                change = try WorkspaceSettings.turnPylanceOff(projectRoot: projectRoot)
+                            } catch WorkspaceSettings.Failure.alreadySet {
+                                note = "\(project) already picks a Python language server, so Ballast left its settings alone."
+                            } catch {
+                                note = "Couldn't change \(project)'s settings: \(error.localizedDescription)"
+                            }
+                        }
+                    }
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.appMemory.opacity(0.08)))
+            } else if !WorkspaceSettings.isOff(projectRoot: projectRoot) {
+                QuietButton(title: "Turn off for \(project)") { confirming = true }
+            }
+            if let note {
+                Text(note).font(Theme.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -926,6 +987,7 @@ private struct HeavyAppDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !running.app.storage.isEmpty { clearable }
+            if running.app.id == "jupyter" { IdleKernelsLine() }
             ForEach(checks) { check in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: check.passed == true ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
@@ -993,3 +1055,72 @@ private struct HeavyAppDetail: View {
         }
     }
 }
+
+/// Jupyter's idle kernels, with a confirmed one-click shutdown through Jupyter's
+/// own API. Read when the row opens; nothing runs while it's closed.
+private struct IdleKernelsLine: View {
+    @State private var idle: [JupyterKernels.Idle]?
+    @State private var confirming = false
+    @State private var busy = false
+    @State private var result: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let idle {
+                if idle.isEmpty {
+                    Text(result ?? "No kernel has sat idle for over \(Int(JupyterKernels.idleAfter / 60)) minutes.")
+                        .font(Theme.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(summary(idle)).font(Theme.font(12, 500)).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 6)
+                        if !confirming {
+                            QuietButton(title: busy ? "Shutting down…" : "Shut down \(idle.count)") { confirming = true }
+                                .disabled(busy)
+                        }
+                    }
+                    if confirming { confirmation(idle) }
+                }
+            } else {
+                Text("Looking for idle kernels…").font(Theme.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .task { idle = await JupyterKernels.findIdle(home: NSHomeDirectory()) }
+    }
+
+    private func summary(_ idle: [JupyterKernels.Idle]) -> String {
+        let longest = idle.map(\.idleFor).max() ?? 0
+        let kernels = idle.count == 1 ? "1 kernel" : "\(idle.count) kernels"
+        return "\(kernels) idle with no notebook open, up to \(Fmt.duration(longest))"
+    }
+
+    private func confirmation(_ idle: [JupyterKernels.Idle]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Variables held in \(idle.count == 1 ? "that kernel" : "those kernels") are lost; the notebook files stay.")
+                .font(Theme.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                QuietButton(title: "Nah") { confirming = false }
+                PrimaryButton(title: "Shut down \(idle.count)", tint: Theme.critical) {
+                    confirming = false
+                    Task { await shutDown(idle) }
+                }
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.critical.opacity(0.08)))
+    }
+
+    private func shutDown(_ targets: [JupyterKernels.Idle]) async {
+        busy = true
+        var done = 0
+        for target in targets where await JupyterKernels.shutDown(target) { done += 1 }
+        busy = false
+        let left = await JupyterKernels.findIdle(home: NSHomeDirectory())
+        result = done == 0 ? "Jupyter didn't shut any down." : "Shut down \(done == 1 ? "1 kernel" : "\(done) kernels")."
+        idle = left
+    }
+}
+

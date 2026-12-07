@@ -191,6 +191,24 @@ public class ToolWindowsTests
         Assert.Equal("Language server", lines[1].Detail);
         Assert.Equal("1 session, idle for 45m", lines[2].Detail);
         Assert.Equal("VS Code · shop", ToolLines.Title(shop));
+        // Two folders open: Ballast can't tell which project to change.
+        Assert.All(lines, l => Assert.Null(l.TurnOffIn));
+    }
+
+    [Fact]
+    public void PylanceCanBeTurnedOffOnlyInAOneFolderWindowThatDoesntNeedIt()
+    {
+        var shop = TwoWindows().Single(w => w.HostProcess == 110);
+        var single = shop with { Roots = [shop.Roots[0]] };
+        var pylance = single.Tools.Single(t => t.Label == "Pylance");
+        var tsserver = single.Tools.Single(t => t.Label == "tsserver");
+        var gaps = new[] { new LanguageGap(pylance, single), new LanguageGap(tsserver, single) };
+        var lines = ToolLines.For(single, gaps, _ => null, TimeSpan.FromMinutes(20));
+        Assert.Equal(shop.Roots[0], lines.Single(l => l.Name == "Pylance").TurnOffIn);
+        Assert.Null(lines.Single(l => l.Name == "tsserver").TurnOffIn);
+
+        var needed = ToolLines.For(single, [], _ => null, TimeSpan.FromMinutes(20));
+        Assert.All(needed, l => Assert.Null(l.TurnOffIn));
     }
 
     [Fact]

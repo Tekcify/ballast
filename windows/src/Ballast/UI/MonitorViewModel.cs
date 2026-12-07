@@ -319,7 +319,8 @@ public sealed class MonitorViewModel : Observable
             .Select(e => new ToolWindowEntry(
                 e.Title,
                 e.Window.MemoryBytes,
-                e.Lines.Select(l => new ToolLineItem(l.Name, l.Detail, Fmt.Bytes(l.MemoryBytes), l.IsWarning)).ToArray()))
+                e.Lines.Select(l => new ToolLineItem(l.Name, l.Detail, Fmt.Bytes(l.MemoryBytes), l.IsWarning,
+                    l.TurnOffIn is { } root ? Heavy.PylanceFor(root) : null)).ToArray()))
             .ToArray();
         _spikeTools = shown
             .SelectMany(e => e.Lines.Select(l => new SpikeSnapshot.Tool(e.Title, l.Name, l.Detail, l.MemoryBytes)))
@@ -1024,5 +1025,6 @@ public sealed class MonitorViewModel : Observable
     };
 }
 
-public sealed record ToolLineItem(string Name, string Detail, string MemoryText, bool IsWarning);
+/// <summary>A tool line; <see cref="TurnOff"/> is set when Ballast can turn it off for the window's project.</summary>
+public sealed record ToolLineItem(string Name, string Detail, string MemoryText, bool IsWarning, PylanceOff? TurnOff = null);
 
