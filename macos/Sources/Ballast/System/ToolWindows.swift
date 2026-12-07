@@ -4,6 +4,8 @@ import Foundation
 nonisolated struct OpenWorkspace: Sendable, Equatable {
     var name: String
     var roots: [String]
+    /// The .code-workspace file, for a window opened from one.
+    var file: String? = nil
 }
 
 /// One editor window, or one terminal app, with the tools running in it.
@@ -14,6 +16,8 @@ nonisolated struct ToolWindow: Sendable, Identifiable {
     var title: String?
     var roots: [String]
     var tools: [ToolCopy]
+    /// The .code-workspace file the window was opened from, if any.
+    var workspaceFile: String? = nil
 
     var id: String { "\(host)|\(hostProcess ?? 0)" }
     var memoryBytes: UInt64 { tools.reduce(0) { $0 + $1.memoryBytes } }
@@ -63,7 +67,7 @@ nonisolated enum ToolWindows {
                 result.append(OpenWorkspace(name: leaf(folder), roots: [folder]))
             } else if let file = workspaceFile(window), let text = readText(file) {
                 let name = (leaf(file) as NSString).deletingPathExtension
-                result.append(OpenWorkspace(name: name, roots: workspaceRoots(file: file, text: text)))
+                result.append(OpenWorkspace(name: name, roots: workspaceRoots(file: file, text: text), file: file))
             }
         }
         var seen: Set<String> = []
@@ -115,7 +119,8 @@ nonisolated enum ToolWindows {
                 hostProcess: tools[0].hostProcess,
                 title: workspace?.name ?? roots.first.map(leaf),
                 roots: roots,
-                tools: tools.sorted { $0.memoryBytes > $1.memoryBytes }
+                tools: tools.sorted { $0.memoryBytes > $1.memoryBytes },
+                workspaceFile: workspace?.file
             )
         }
         return windows.sorted { $0.memoryBytes > $1.memoryBytes }
@@ -279,10 +284,18 @@ nonisolated struct ToolLine: Sendable, Identifiable {
     var detail: String
     var memoryBytes: UInt64
     var isWarning: Bool
-    /// The one project folder where Ballast can turn this language server off,
-    /// when that is possible: Pylance, in a window with a single folder open.
-    var turnOffIn: String? = nil
+    /// Where Ballast can turn this language server off, when it can: Pylance.
+    var turnOff: PylanceSwitch? = nil
     var id: String { name + "|" + detail }
+}
+
+/// Where Pylance can be switched off for one window: a project folder, whose
+/// .vscode/settings.json gets the line, or a .code-workspace file, whose
+/// "settings" get it.
+nonisolated struct PylanceSwitch: Sendable, Equatable {
+    var path: String
+    var isWorkspaceFile: Bool
+    var name: String
 }
 
 /// Plain-words lines for the tools view. Mirrors `ToolSummary` and `ToolLines` in the Windows core.
@@ -331,21 +344,56 @@ nonisolated enum ToolLines {
                 isWarning: servers.count > 1
             ))
         }
+        // Copies of one server, such as the two tsserver processes VS Code runs per
+        // window, are one line, as MCP servers are.
+        var others: [(key: String, tools: [ToolCopy])] = []
         for tool in window.tools where tool.kind != ToolKind.agent && tool.kind != ToolKind.mcp {
-            let gap = gaps.contains { $0.server.root == tool.root }
-            let plain = switch tool.kind {
+            let key = tool.kind + "|" + tool.label
+            if let index = others.firstIndex(where: { $0.key == key }) { others[index].tools.append(tool) }
+            else { others.append((key, [tool])) }
+        }
+        for (_, copies) in others {
+            let tool = copies[0]
+            let gap = copies.contains { copy in gaps.contains { $0.server.root == copy.root } }
+            var plain = switch tool.kind {
             case ToolKind.languageServer: "Language server"
             case ToolKind.devServer: "Dev server"
             default: "Helper"
             }
+            if copies.count > 1 { plain += ", \(copies.count) copies" }
             let detail = gap
                 ? "Nothing in \(window.title ?? "this window") needs it. Turn its extension off for this workspace."
                 : plain
-            // Pylance has a documented off switch in the project's settings; others don't.
-            let root = gap && tool.label == "Pylance" && window.roots.count == 1 ? window.roots.first : nil
-            lines.append(ToolLine(name: tool.label, detail: detail, memoryBytes: tool.memoryBytes, isWarning: gap, turnOffIn: root))
+            // Pylance has a documented off switch in the window's settings; others don't.
+            let off = gap && tool.label == "Pylance" ? pylanceSwitch(window) : nil
+            lines.append(ToolLine(name: tool.label, detail: detail, memoryBytes: copies.reduce(0) { $0 + $1.memoryBytes },
+                                  isWarning: gap, turnOff: off))
         }
         return lines.sorted { $0.memoryBytes > $1.memoryBytes }
+    }
+
+    /// Where a window's settings live. A window opened from a .code-workspace file
+    /// reads its settings from that file, and VS Code ignores this kind of setting
+    /// in the folders' own settings there. Any other window reads its folder's
+    /// .vscode/settings.json.
+    static func pylanceSwitch(_ window: ToolWindow) -> PylanceSwitch? {
+        if let file = window.workspaceFile {
+            let name = window.title ?? ((file as NSString).lastPathComponent as NSString).deletingPathExtension
+            return PylanceSwitch(path: file, isWorkspaceFile: true, name: name)
+        }
+        return projectRoot(window.roots).map {
+            PylanceSwitch(path: $0, isWorkspaceFile: false, name: ($0 as NSString).lastPathComponent)
+        }
+    }
+
+    /// The one project folder a window shows: its only folder, or the folder that
+    /// holds all the others (tools often run in a project's subfolders). Nil for a
+    /// window with unrelated folders, where one settings file can't cover them all.
+    static func projectRoot(_ roots: [String]) -> String? {
+        let cleaned = roots.map { $0.hasSuffix("/") && $0.count > 1 ? String($0.dropLast()) : $0 }
+        return cleaned.first { candidate in
+            cleaned.allSatisfy { $0 == candidate || $0.hasPrefix(candidate + "/") }
+        }
     }
 
     /// "VS Code · shop", or the host alone when the project is unknown.

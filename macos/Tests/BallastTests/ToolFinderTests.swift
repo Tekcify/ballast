@@ -112,7 +112,7 @@ struct ToolFinderTests {
     }
 
     private func prefs() -> Preferences {
-        Preferences(defaults: UserDefaults(suiteName: "ballast.tests.tools.\(UUID().uuidString)")!)
+        Preferences(defaults: ScratchDefaults.make("tools"))
     }
 
     private func input(_ processes: [Probes.RawProcess]) -> AdvisorInput {

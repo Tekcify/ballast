@@ -162,9 +162,7 @@ struct TimelineTests {
     }
 
     @Test @MainActor func ledgerRoundTrips() {
-        let suite = "ballast.tests.ledger.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = ScratchDefaults.make("ledger")
         let ledger = Ledger(defaults: defaults)
         var journal = PressureJournal()
         journal.observe(.critical, usedFraction: 0.97, culprits: [chrome], at: at(0))

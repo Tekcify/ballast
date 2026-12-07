@@ -320,7 +320,7 @@ public sealed class MonitorViewModel : Observable
                 e.Title,
                 e.Window.MemoryBytes,
                 e.Lines.Select(l => new ToolLineItem(l.Name, l.Detail, Fmt.Bytes(l.MemoryBytes), l.IsWarning,
-                    l.TurnOffIn is { } root ? Heavy.PylanceFor(root) : null)).ToArray()))
+                    l.TurnOff is { } target ? Heavy.PylanceFor(target) : null)).ToArray()))
             .ToArray();
         _spikeTools = shown
             .SelectMany(e => e.Lines.Select(l => new SpikeSnapshot.Tool(e.Title, l.Name, l.Detail, l.MemoryBytes)))

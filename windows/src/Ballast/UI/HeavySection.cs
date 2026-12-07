@@ -38,12 +38,12 @@ public sealed class HeavySection : Observable
     private readonly Dictionary<string, PylanceOff> _pylance = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The Pylance switch for a project, kept across samples so a confirm or an Undo
-    /// survives the lines being rebuilt.
+    /// The Pylance switch for a project folder or .code-workspace file, kept across
+    /// samples so a confirm or an Undo survives the lines being rebuilt.
     /// </summary>
-    public PylanceOff PylanceFor(string projectRoot)
+    public PylanceOff PylanceFor(PylanceSwitch target)
     {
-        if (!_pylance.TryGetValue(projectRoot, out var control)) _pylance[projectRoot] = control = new PylanceOff(projectRoot);
+        if (!_pylance.TryGetValue(target.Path, out var control)) _pylance[target.Path] = control = new PylanceOff(target);
         control.Recheck();
         return control;
     }
@@ -367,8 +367,9 @@ public sealed class IdleKernelsLine : Observable
 }
 
 /// <summary>
-/// One click, confirmed, to stop Pylance in a project with no Python in it: adds one
-/// line to the project's .vscode\settings.json, with Undo. Mirrors the Mac's PylanceOffControl.
+/// One click, confirmed, to stop Pylance in a window with no Python in it: adds one
+/// line to the window's settings (the project's .vscode\settings.json, or the
+/// .code-workspace file it was opened from), with Undo. Mirrors the Mac's PylanceOffControl.
 /// </summary>
 public sealed class PylanceOff : Observable
 {
@@ -380,17 +381,17 @@ public sealed class PylanceOff : Observable
     private bool _isOff;
     private DateTime _checkedAt = DateTime.MinValue;
 
-    public PylanceOff(string projectRoot)
+    public PylanceOff(PylanceSwitch target)
     {
-        ProjectRoot = projectRoot;
-        Project = Path.GetFileName(projectRoot.TrimEnd('\\', '/')) is { Length: > 0 } leaf ? leaf : projectRoot;
+        Target = target;
+        Project = target.Name is { Length: > 0 } name ? name : target.Path;
         Ask = new Command(() => { _confirming = true; Raise(string.Empty); });
         Cancel = new Command(() => { _confirming = false; Raise(string.Empty); });
         Confirm = new Command(TurnOff);
         Undo = new Command(UndoChange);
     }
 
-    public string ProjectRoot { get; }
+    public PylanceSwitch Target { get; }
     public string Project { get; }
     public Command Ask { get; }
     public Command Cancel { get; }
@@ -401,9 +402,18 @@ public sealed class PylanceOff : Observable
     public bool Confirming => _change is null && _confirming;
     public bool ShowsAsk => _change is null && !_confirming && !_isOff;
     public string AskText => $"Turn off for {Project}";
-    public string ConfirmText => $"Adds \"python.languageServer\": \"None\" to .vscode/settings.json in {Project}. Nothing else in the file changes, and Undo takes it out.";
+    public string ConfirmText => $"Adds \"python.languageServer\": \"None\" to {Place}. Nothing else in the file changes, and Undo takes it out.";
     public string DoneText => $"Off for {Project}. Reload the VS Code window to free its memory.";
     public string? Note => _note;
+
+    /// <summary>The file the line goes in, as the confirmation names it.</summary>
+    private string Place => Target.IsWorkspaceFile
+        ? $"the settings in {Path.GetFileName(Target.Path)}"
+        : $".vscode/settings.json in {Project}";
+
+    private bool ReadIsOff() => Target.IsWorkspaceFile
+        ? WorkspaceSettings.IsOffInFile(Target.Path)
+        : WorkspaceSettings.IsOff(Target.Path);
 
     /// <summary>Reads whether the project already has Pylance off, at most every half minute.</summary>
     public void Recheck()
@@ -411,7 +421,7 @@ public sealed class PylanceOff : Observable
         var now = DateTime.UtcNow;
         if (now - _checkedAt < RecheckAfter) return;
         _checkedAt = now;
-        var off = WorkspaceSettings.IsOff(ProjectRoot);
+        var off = ReadIsOff();
         if (off == _isOff) return;
         _isOff = off;
         Raise(string.Empty);
@@ -422,7 +432,9 @@ public sealed class PylanceOff : Observable
         _confirming = false;
         try
         {
-            _change = WorkspaceSettings.TurnPylanceOff(ProjectRoot);
+            _change = Target.IsWorkspaceFile
+                ? WorkspaceSettings.TurnPylanceOffInWorkspaceFile(Target.Path)
+                : WorkspaceSettings.TurnPylanceOff(Target.Path);
             _note = null;
         }
         catch (WorkspaceSettings.RefusedException ex) when (ex.Failure == WorkspaceSettings.Failure.AlreadySet)
@@ -433,7 +445,7 @@ public sealed class PylanceOff : Observable
         {
             _note = $"Couldn't change {Project}'s settings: {ex.Message}";
         }
-        _isOff = WorkspaceSettings.IsOff(ProjectRoot);
+        _isOff = ReadIsOff();
         _checkedAt = DateTime.UtcNow;
         Raise(string.Empty);
     }
@@ -451,7 +463,7 @@ public sealed class PylanceOff : Observable
         {
             _note = $"Couldn't undo: {ex.Message}";
         }
-        _isOff = WorkspaceSettings.IsOff(ProjectRoot);
+        _isOff = ReadIsOff();
         _checkedAt = DateTime.UtcNow;
         Raise(string.Empty);
     }

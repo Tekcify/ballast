@@ -138,4 +138,82 @@ public class WorkspaceSettingsTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public void AWorkspaceFileGetsTheLineFirstInItsSettings()
+    {
+        const string text = """
+            {
+              // "settings": { "not": "this" }
+              "folders": [{ "path": "frontend" }, { "name": "settings", "path": "api" }],
+              "settings": {
+                "editor.tabSize": 2,
+              },
+            }
+
+            """;
+        var edit = WorkspaceSettings.InsertingIntoWorkspace(text);
+        Assert.Null(edit.Failure);
+        Assert.Equal("\n" + WorkspaceSettings.WorkspaceLine, edit.Inserted);
+        Assert.Equal(text.Replace("\"settings\": {\n", "\"settings\": {\n" + WorkspaceSettings.WorkspaceLine + "\n"), edit.Text);
+        Assert.Equal(text, WorkspaceSettings.Removing(edit.Inserted!, edit.Text!));
+    }
+
+    [Fact]
+    public void AWorkspaceFileWithoutSettingsGetsAnEntryHoldingJustTheLine()
+    {
+        const string text = "{\n  \"folders\": [{ \"path\": \"a\" }]\n}\n";
+        var edit = WorkspaceSettings.InsertingIntoWorkspace(text);
+        Assert.Equal("{\n" + WorkspaceSettings.WorkspaceEntry + "\n  \"folders\": [{ \"path\": \"a\" }]\n}\n", edit.Text);
+        Assert.Equal(text, WorkspaceSettings.Removing(edit.Inserted!, edit.Text!));
+    }
+
+    [Fact]
+    public void AWorkspaceFileWithWindowsLineEndingsKeepsThem()
+    {
+        const string text = "{\r\n  \"folders\": [],\r\n  \"settings\": {\r\n    \"editor.tabSize\": 4\r\n  }\r\n}\r\n";
+        var edit = WorkspaceSettings.InsertingIntoWorkspace(text);
+        Assert.Equal("\r\n" + WorkspaceSettings.WorkspaceLine, edit.Inserted);
+        Assert.DoesNotContain("\n", edit.Text!.Replace("\r\n", ""));
+        Assert.Equal(text, WorkspaceSettings.Removing(edit.Inserted!, edit.Text));
+    }
+
+    [Fact]
+    public void AWorkspaceFileBallastCantReadSafelyIsLeftAlone()
+    {
+        Assert.Equal(WorkspaceSettings.Failure.AlreadySet, WorkspaceSettings.InsertingIntoWorkspace("""{ "settings": { "python.languageServer": "Jedi" } }""").Failure);
+        Assert.Equal(WorkspaceSettings.Failure.Unreadable, WorkspaceSettings.InsertingIntoWorkspace("""{ "settings": null }""").Failure);
+        Assert.Equal(WorkspaceSettings.Failure.Unreadable, WorkspaceSettings.InsertingIntoWorkspace("""{ "settings": "x" }""").Failure);
+        Assert.Equal(WorkspaceSettings.Failure.Unreadable, WorkspaceSettings.InsertingIntoWorkspace("""{ "folders": [ """).Failure);
+        Assert.Equal(WorkspaceSettings.Failure.Unreadable, WorkspaceSettings.InsertingIntoWorkspace("[]").Failure);
+    }
+
+    [Fact]
+    public void TurningOffInAWorkspaceFileAndUndoingLeavesItAsItWas()
+    {
+        var folder = Directory.CreateTempSubdirectory("ballast-workspace-").FullName;
+        try
+        {
+            var file = Path.Combine(folder, "shop.code-workspace");
+            const string original = "{\n  \"folders\": [],\n  \"settings\": {}\n}\n";
+            File.WriteAllText(file, original);
+
+            var change = WorkspaceSettings.TurnPylanceOffInWorkspaceFile(file);
+            Assert.False(change.CreatedFile || change.CreatedFolder);
+            Assert.True(WorkspaceSettings.IsOffInFile(file));
+            var refused = Assert.Throws<WorkspaceSettings.RefusedException>(() => WorkspaceSettings.TurnPylanceOffInWorkspaceFile(file));
+            Assert.Equal(WorkspaceSettings.Failure.AlreadySet, refused.Failure);
+            WorkspaceSettings.Undo(change);
+            Assert.Equal(original, File.ReadAllText(file));
+            Assert.False(WorkspaceSettings.IsOffInFile(file));
+
+            var gone = Assert.Throws<WorkspaceSettings.RefusedException>(() => WorkspaceSettings.TurnPylanceOffInWorkspaceFile(file + ".gone"));
+            Assert.Equal(WorkspaceSettings.Failure.Unreadable, gone.Failure);
+            Assert.Single(Directory.GetFiles(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

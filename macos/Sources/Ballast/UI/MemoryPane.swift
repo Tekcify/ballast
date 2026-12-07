@@ -1022,21 +1022,32 @@ private struct ToolLinesDetail: View {
                     Text(Fmt.bytes(line.memoryBytes)).font(Theme.caption).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
-                if let root = line.turnOffIn { PylanceOffControl(projectRoot: root) }
+                if let target = line.turnOff { PylanceOffControl(target: target) }
             }
         }
     }
 }
 
-/// One click, confirmed, to stop Pylance in a project with no Python in it: adds
-/// one line to the project's .vscode/settings.json, with Undo.
+/// One click, confirmed, to stop Pylance in a window with no Python in it: adds
+/// one line to the window's settings, with Undo.
 private struct PylanceOffControl: View {
-    var projectRoot: String
+    var target: PylanceSwitch
     @State private var confirming = false
     @State private var change: WorkspaceSettings.Change?
     @State private var note: String?
 
-    private var project: String { (projectRoot as NSString).lastPathComponent }
+    private var project: String { target.name }
+    /// The file the line goes in, as the confirmation names it.
+    private var place: String {
+        target.isWorkspaceFile
+            ? "the settings in \((target.path as NSString).lastPathComponent)"
+            : ".vscode/settings.json in \(project)"
+    }
+    private var isOff: Bool {
+        target.isWorkspaceFile
+            ? WorkspaceSettings.isOff(file: target.path)
+            : WorkspaceSettings.isOff(projectRoot: target.path)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -1058,7 +1069,7 @@ private struct PylanceOffControl: View {
                 }
             } else if confirming {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Adds \"python.languageServer\": \"None\" to .vscode/settings.json in \(project). Nothing else in the file changes, and Undo takes it out.")
+                    Text("Adds \"python.languageServer\": \"None\" to \(place). Nothing else in the file changes, and Undo takes it out.")
                         .font(Theme.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
@@ -1067,7 +1078,9 @@ private struct PylanceOffControl: View {
                         PrimaryButton(title: "Turn it off") {
                             confirming = false
                             do {
-                                change = try WorkspaceSettings.turnPylanceOff(projectRoot: projectRoot)
+                                change = target.isWorkspaceFile
+                                    ? try WorkspaceSettings.turnPylanceOff(workspaceFile: target.path)
+                                    : try WorkspaceSettings.turnPylanceOff(projectRoot: target.path)
                             } catch WorkspaceSettings.Failure.alreadySet {
                                 note = "\(project) already picks a Python language server, so Ballast left its settings alone."
                             } catch {
@@ -1078,7 +1091,7 @@ private struct PylanceOffControl: View {
                 }
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.appMemory.opacity(0.08)))
-            } else if !WorkspaceSettings.isOff(projectRoot: projectRoot) {
+            } else if !isOff {
                 QuietButton(title: "Turn off for \(project)") { confirming = true }
             }
             if let note {
