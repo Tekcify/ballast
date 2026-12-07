@@ -15,7 +15,7 @@ Windows changes:
 
 Mac changes:
 
-- [ ] `swift build -c release` passes with no new warnings
+- [ ] `swift build -c release` passes in `macos/` with no new warnings
 - [ ] `BALLAST_DIAGNOSTIC=layout` passes (UI changes)
 - [ ] `BALLAST_DIAGNOSTIC=scan` output reviewed (storage changes)
 - [ ] Memory figures compared with Activity Monitor or `vm_stat` (memory changes)

@@ -28,6 +28,12 @@ public sealed record MemorySample
     public ulong CompressedBytes { get; init; }
     public bool LowMemorySignaled { get; init; }
 
+    /// <summary>Memory apps can have: everything but the kernel's nonpaged pool, which never leaves RAM.</summary>
+    public ulong HeadroomBytes => TotalBytes > KernelBytes ? TotalBytes - KernelBytes : 0;
+
+    /// <summary>"Apps have 15.2 GB of it; Windows holds 0.8 GB."</summary>
+    public string HeadroomLine => $"Apps have {Fmt.Bytes(HeadroomBytes)} of it; Windows holds {Fmt.Bytes(KernelBytes)}.";
+
     public ulong UsedBytes => TotalBytes > AvailableBytes ? TotalBytes - AvailableBytes : 0;
 
     public ulong AppBytes

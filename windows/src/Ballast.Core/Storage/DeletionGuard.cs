@@ -26,7 +26,7 @@ public sealed class DeletionGuard
         Suffix,
     }
 
-    private sealed record Rule(string Base, Kind Kind, int Depth = 0, string? Leaf = null, string Suffix = "")
+    private sealed record Rule(string Base, Kind Kind, int Depth = 0, string? Leaf = null, string Suffix = "", CleanupTarget? Search = null)
     {
         public bool IsExplicit => Kind != Kind.Suffix;
 
@@ -34,8 +34,9 @@ public sealed class DeletionGuard
         {
             switch (Kind)
             {
+                // One folder or file: that path, nothing inside or beside it.
                 case Kind.Exact:
-                    return WinPath.SameAs(path, Base) || WinPath.SameAs(WinPath.Parent(path), Base);
+                    return WinPath.SameAs(path, Base);
                 case Kind.Children:
                     return WinPath.IsInside(path, Base) && WinPath.SameAs(WinPath.Parent(path), Base);
                 case Kind.Nested:
@@ -43,8 +44,10 @@ public sealed class DeletionGuard
                     var parts = WinPath.RelativeComponents(path, Base);
                     if (parts.Length != Depth) return false;
                     return Leaf is null || parts[^1].Equals(Leaf, StringComparison.OrdinalIgnoreCase);
+                // A search's match by name, never inside a folder the search leaves out.
                 default:
-                    return WinPath.IsInside(path, Base) && path.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase);
+                    return WinPath.IsInside(path, Base) && path.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase)
+                        && Search?.Excludes(path) != true;
             }
         }
     }
@@ -64,9 +67,14 @@ public sealed class DeletionGuard
             switch (target.Shape)
             {
                 case ShapeKind.Directory:
-                case ShapeKind.Contents:
                 case ShapeKind.File:
                     _rules.Add(new Rule(basePath, Kind.Exact));
+                    break;
+                // Emptied entry by entry, and each entry is checked here, so the
+                // folder's direct children are allowed as well as the folder.
+                case ShapeKind.Contents:
+                    _rules.Add(new Rule(basePath, Kind.Exact));
+                    _rules.Add(new Rule(basePath, Kind.Children));
                     break;
                 case ShapeKind.Children:
                     _rules.Add(new Rule(basePath, Kind.Children));
@@ -77,7 +85,7 @@ public sealed class DeletionGuard
                 case ShapeKind.Search:
                     foreach (var name in target.SearchNames)
                     {
-                        _rules.Add(new Rule(basePath, Kind.Suffix, Suffix: "\\" + WinPath.Normalize(name).Trim('\\')));
+                        _rules.Add(new Rule(basePath, Kind.Suffix, Suffix: "\\" + WinPath.Normalize(name).Trim('\\'), Search: target));
                     }
                     break;
                 case ShapeKind.Inventory when target.Inventory == InventoryKind.AndroidVirtualDevices:

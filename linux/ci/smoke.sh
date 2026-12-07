@@ -36,6 +36,12 @@ chmod +x "$ballast"
 grep -q "Memory" "$work/status" && grep -q "Disk" "$work/status" || fail "status"
 ok "status"
 
+"$ballast" tune | tee "$work/tune"
+grep -q "Flag an app at" "$work/tune" && grep -q "usable" "$work/tune" || fail "tune"
+"$ballast" tune --mode max | grep -q "Mode     max" || fail "tune max"
+if "$ballast" tune --mode turbo; then fail "unknown mode accepted"; fi
+ok "tune"
+
 mkdir -p "$HOME/.cache/pip" "$HOME/code/site/.next" "$HOME/code/site/src" "$HOME/Documents/app/.next" "$HOME/outside"
 for folder in .cache/pip code/site/.next code/site/src Documents/app/.next outside; do
   head -c 3000000 /dev/zero > "$HOME/$folder/blob"
@@ -72,4 +78,13 @@ ok "leaves shells alone"
 if "$ballast" nonsense; then fail "unknown command accepted"; fi
 if "$ballast" clean --yse; then fail "unknown option accepted"; fi
 ok "rejects typos"
+export BALLAST_GATE_DIR="$work/gate"
+"$ballast" gate status > /dev/null || fail "gate status"
+code=0
+"$ballast" gate --jobs 1 --load 100000 --free 0 -- sh -c 'exit 7' || code=$?
+[ "$code" = 7 ] || fail "gate lost the exit code ($code)"
+echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | "$ballast" gate hook > "$work/hook.out" || fail "gate hook"
+[ ! -s "$work/hook.out" ] || fail "hook held a light command"
+if "$ballast" gate --jobs 0 -- true; then fail "gate accepted --jobs 0"; fi
+ok "gate"
 echo "all Linux checks passed"

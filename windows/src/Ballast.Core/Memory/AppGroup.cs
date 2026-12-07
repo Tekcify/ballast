@@ -6,6 +6,11 @@ public sealed record RawProcess
     public int ParentPid { get; init; }
     public required string ImageName { get; init; }
     public string? ExecutablePath { get; init; }
+    /// <summary>
+    /// What a runtime is running, such as chrome-devtools-mcp for node.exe, from
+    /// <see cref="ProcessNamer"/>. Null when the executable's own name is best.
+    /// </summary>
+    public string? Label { get; init; }
     public ulong MemoryBytes { get; init; }
     public bool MemoryIsApproximate { get; init; }
     public double CpuPercent { get; init; }
@@ -97,10 +102,12 @@ public static class Grouping
         foreach (var process in processes)
         {
             if (process.MemoryBytes == 0) continue;
-            var key = process.ExecutablePath ?? process.ImageName;
+            // A labelled runtime is grouped by what it runs, so three MCP servers
+            // under node.exe are one group and a dev server is another.
+            var key = process.Label is { } label ? $"label:{label}" : process.ExecutablePath ?? process.ImageName;
             if (!buckets.TryGetValue(key, out var bucket))
             {
-                bucket = new Bucket(StemOf(process.ImageName), process.ExecutablePath);
+                bucket = new Bucket(StemOf(process.ImageName), process.ExecutablePath, process.Label);
                 buckets[key] = bucket;
             }
 
@@ -125,7 +132,7 @@ public static class Grouping
             .Select(pair =>
             {
                 var b = pair.Value;
-                var described = b.Path is null ? null : describe(b.Path);
+                var described = b.Label ?? (b.Path is null ? null : describe(b.Path));
                 return new AppGroup
                 {
                     Id = pair.Key.ToLowerInvariant(),
@@ -148,10 +155,11 @@ public static class Grouping
             .ToArray();
     }
 
-    private sealed class Bucket(string stem, string? path)
+    private sealed class Bucket(string stem, string? path, string? label)
     {
         public string Stem { get; } = stem;
         public string? Path { get; } = path;
+        public string? Label { get; } = label;
         public List<int> Pids { get; } = [];
         public List<ProcessRef> Processes { get; } = [];
         public ulong Memory;

@@ -9,6 +9,25 @@ public class StorageGuardScopeTests
         new(Home, CleanupTarget.All(Folders, includeDependencies: true), _ => false);
 
     [Fact]
+    public void AntigravityConversationFilesAreAllowedButNothingElseInGemini()
+    {
+        var guard = Guard();
+        Assert.Null(guard.Rejection(Home + @"\.gemini\antigravity\brain\07455120-dec0"));
+        Assert.NotNull(guard.Rejection(Home + @"\.gemini\antigravity\brain"));
+        Assert.NotNull(guard.Rejection(Home + @"\.gemini\antigravity\conversations\x"));
+        Assert.NotNull(guard.Rejection(Home + @"\.gemini\oauth_creds.json"));
+    }
+
+    [Fact]
+    public void ClaudeCodeSessionsAreOnlyMeasured()
+    {
+        var guard = Guard();
+        Assert.Equal("inside .claude, which Ballast never deletes from", guard.Rejection(Home + @"\.claude\projects"));
+        Assert.Equal("inside .claude, which Ballast never deletes from", guard.Rejection(Home + @"\.claude\projects\C--code"));
+        Assert.Equal(Risk.ReportOnly, CleanupTarget.All(Folders, includeDependencies: true).Single(t => t.Title == "Session history").Risk);
+    }
+
+    [Fact]
     public void CodexScratchIsAllowedButItsHistoryIsNot()
     {
         var guard = Guard();
@@ -624,13 +643,119 @@ public class CleanerFlowTests
         Assert.Empty(report.Failures);
     }
 
+    /// Crash dumps are offered as one folder. A single file inside it is not a
+    /// path any target produces, so the guard refuses it and nothing is removed.
     [Fact]
-    public void FilesAreDeletedAsFiles()
+    public void AFileInsideAFolderTargetIsRefused()
     {
         var dump = Home + @"\AppData\Local\CrashDumps\app.exe.1234.dmp";
-        var (_, ops) = Run(_ => { }, Item(dump, isFile: true));
+        var (report, ops) = Run(_ => { }, Item(dump, isFile: true));
 
-        Assert.Equal([dump], ops.DeletedFiles);
+        Assert.Empty(ops.DeletedFiles);
         Assert.Empty(ops.Deleted);
+        Assert.Equal(dump, Assert.Single(report.Failures).Path);
+    }
+}
+
+public class HeavyAppRulesTests
+{
+    private const string Home = @"C:\Users\pro";
+    private static readonly KnownFolders Folders = KnownFolders.ForHome(Home);
+    private const string Roaming = Home + @"\AppData\Roaming";
+    private const string Local = Home + @"\AppData\Local";
+
+    private static IReadOnlyList<CleanupTarget> Targets() => CleanupTarget.All(Folders, includeDependencies: true);
+
+    private static DeletionGuard Guard() => new(Home, Targets(), _ => false);
+
+    public static TheoryData<string, string, string, string> Rules => new()
+    {
+        { "Media cache files", "Adobe video apps", Roaming + @"\Adobe\Common\Media Cache Files", @"C:\Program Files\Adobe\Adobe Premiere Pro 2026\Adobe Premiere Pro.exe" },
+        { "Media cache database", "Adobe video apps", Roaming + @"\Adobe\Common\Media Cache", @"C:\Program Files\Adobe\Adobe After Effects 2026\Support Files\AfterFX.exe" },
+        { "Camera Raw cache", "Adobe photo apps", Local + @"\Adobe\CameraRaw\Cache2", @"C:\Program Files\Adobe\Adobe Lightroom Classic\Lightroom.exe" },
+        { "Decoding cache", "Ableton Live", Roaming + @"\Ableton\Cache\Cache\Decoding", @"C:\ProgramData\Ableton\Live 12 Suite\Program\Ableton Live 12 Suite.exe" },
+        { "Package cache", "Unity", Local + @"\Unity\cache\upm", @"C:\Program Files\Unity\Hub\Editor\6000.0.30f1\Editor\Unity.exe" },
+        { "Teams cache", "Microsoft Teams", Local + @"\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams", @"C:\Program Files\WindowsApps\MSTeams_25290.205.4069.4894_x64__8wekyb3d8bbwe\ms-teams.exe" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Rules))]
+    public void HeavyAppCachesAreReviewedAndHeldWhileTheAppRuns(string title, string category, string path, string app)
+    {
+        var target = Targets().Single(t => t.Title == title);
+        Assert.Equal(category, target.Category);
+        Assert.Equal(ShapeKind.Directory, target.Shape);
+        Assert.Equal(path, target.Path);
+        Assert.Equal(Risk.Review, target.Risk);
+        Assert.Equal(StorageGroup.Caches, target.Group);
+
+        var running = new RunningProcesses([new(app), new(@"C:\Windows\System32\notepad.exe")]);
+        Assert.Equal(RunningProcesses.AppName(app), running.Holder(target.HeldWhileRunning));
+        Assert.Null(new RunningProcesses([new(@"C:\Windows\System32\notepad.exe")]).Holder(target.HeldWhileRunning));
+
+        var guard = Guard();
+        Assert.Null(guard.Rejection(path));
+        Assert.NotNull(guard.Rejection(path + @"\x"));
+        Assert.NotNull(guard.Rejection(WinPath.Parent(path)));
+    }
+
+    [Fact]
+    public void EveryAdobeVideoAppHoldsTheMediaCache()
+    {
+        var holds = Targets().Single(t => t.Title == "Media cache files").HeldWhileRunning;
+        foreach (var app in new[]
+        {
+            @"C:\Program Files\Adobe\Adobe Premiere Pro 2026\Adobe Premiere Pro.exe",
+            @"C:\Program Files\Adobe\Adobe After Effects 2026\Support Files\AfterFX.exe",
+            @"C:\Program Files\Adobe\Adobe Media Encoder 2026\Adobe Media Encoder.exe",
+            @"C:\Program Files\Adobe\Adobe Audition 2026\Adobe Audition.exe",
+        })
+        {
+            Assert.NotNull(new RunningProcesses([new(app)]).Holder(holds));
+        }
+        var cameraRaw = Targets().Single(t => t.Title == "Camera Raw cache").HeldWhileRunning;
+        Assert.Equal("Photoshop", new RunningProcesses([new(@"C:\Program Files\Adobe\Adobe Photoshop 2026\Photoshop.exe")]).Holder(cameraRaw));
+        Assert.Equal("Bridge", new RunningProcesses([new(@"C:\Program Files\Adobe\Adobe Bridge 2026\Bridge.exe")]).Holder(cameraRaw));
+        Assert.Equal("Unity Hub", new RunningProcesses([new(@"C:\Program Files\Unity Hub\Unity Hub.exe")])
+            .Holder(Targets().Single(t => t.Title == "Package cache").HeldWhileRunning));
+    }
+
+    [Fact]
+    public void AppWebCachesLeaveAbletonsCacheToItsOwnRule()
+    {
+        // Roaming\Ableton\Cache is two levels down and named Cache, so the web cache
+        // search would offer all of it as safe, unheld (Live is not Ableton.exe), and
+        // swallow the Decoding cache rule beneath it.
+        var web = Targets().Single(t => t.Title == "App web caches");
+        Assert.True(web.Excludes(Roaming + @"\Ableton\Cache"));
+        Assert.True(web.Excludes(Roaming + @"\Ableton\Cache\Cache"));
+        Assert.False(web.Excludes(Roaming + @"\Code\Cache"));
+
+        var guard = Guard();
+        Assert.Equal("inside AppData, which Ballast never deletes from", guard.Rejection(Roaming + @"\Ableton\Cache"));
+        Assert.Equal("inside AppData, which Ballast never deletes from", guard.Rejection(Roaming + @"\Ableton\Cache\Cache"));
+        Assert.Null(guard.Rejection(Roaming + @"\Ableton\Cache\Cache\Decoding"));
+        Assert.Null(guard.Rejection(Roaming + @"\Code\Cache"));
+    }
+
+    [Fact]
+    public void InDesignCachesAreNeverOfferedBecauseTheyHoldRecoveryFiles()
+    {
+        var guard = Guard();
+        var caches = Local + @"\Adobe\InDesign\Version 20.0\en_US\Caches";
+        foreach (var path in new[]
+        {
+            caches,
+            caches + @"\InDesign Recovery",
+            caches + @"\InDesign ClipboardScrap1.pdf",
+            Local + @"\Adobe\InDesign\Version 20.0\en_US",
+            Local + @"\Adobe\InDesign",
+            Roaming + @"\Adobe\InDesign\Version 20.0\en_US\Caches",
+        })
+        {
+            Assert.NotNull(guard.Rejection(path));
+        }
+        Assert.DoesNotContain(Targets(), t => WinPath.IsSameOrInside(t.Path, Local + @"\Adobe\InDesign")
+            || WinPath.IsSameOrInside(t.Path, Roaming + @"\Adobe\InDesign"));
     }
 }

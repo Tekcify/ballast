@@ -16,6 +16,15 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
+  <!-- The builds bundled with the apps (Ballast.app on a Mac, build.ps1 on Windows):
+       compiled ahead of time, so they are small and need no .NET. -->
+  <PropertyGroup Condition="'$(BallastMac)' == 'true' or '$(BallastNative)' == 'true'">
+    <PublishAot>true</PublishAot>
+    <PublishSingleFile>false</PublishSingleFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OptimizationPreference>Size</OptimizationPreference>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\..\windows\src\Ballast.Core\Ballast.Core.csproj" />
     <InternalsVisibleTo Include="Ballast.Cli.Tests" />

@@ -9,6 +9,10 @@ public sealed record AdvisorInput
     public IReadOnlyDictionary<string, DateTime> LastActive { get; init; } = new Dictionary<string, DateTime>();
     public ulong? ReclaimableStorage { get; init; }
     public DiskForecast? DiskForecast { get; init; }
+    /// <summary>Named tools found in the same process list as <see cref="Groups"/>.</summary>
+    public ToolReport Tools { get; init; } = ToolReport.Empty;
+    /// <summary>Compression and hard-fault rates over the last minute, once there is a minute to read.</summary>
+    public ChurnRate? Churn { get; init; }
 }
 
 public static class Advisor
@@ -21,12 +25,36 @@ public static class Advisor
         var advice = new List<Advice>();
         advice.AddRange(SystemAdvice(input, settings));
         advice.AddRange(ProcessAdvice(input, settings, now));
+        advice.AddRange(ToolAdvice(input, settings));
 
         return advice
             .OrderByDescending(a => a.Severity)
             .ThenByDescending(a => a.IsSystemWide)
             .ThenByDescending(a => a.ReclaimBytes)
             .ToArray();
+    }
+
+    /// <summary>
+    /// The pressure level can read normal while Windows spends its time squeezing
+    /// and unpacking memory or reading pages back from disk. Only said when the
+    /// pressure card is not.
+    /// </summary>
+    internal static Advice? ChurnAdvice(AdvisorInput input)
+    {
+        if (input.Memory.Pressure != Pressure.Normal || input.Churn is not { IsThrashing: true } churn) return null;
+        var parts = new List<string>();
+        if (churn.CompressionCpuShare >= ChurnRate.CompressionLimit)
+            parts.Add($"spending {Fmt.Percent(churn.CompressionCpuShare)} of a CPU squeezing and unpacking memory");
+        if (churn.HardFaultBytesPerSecond >= ChurnRate.HardFaultLimit)
+            parts.Add($"reading {Fmt.Rate(churn.HardFaultBytesPerSecond)} back from disk");
+        return new Advice
+        {
+            Id = "churn",
+            Headline = "Your PC is slow from compression, even though pressure looks fine",
+            Detail = $"Windows is {string.Join(" and ", parts)}. Apps wait while it does. Quitting the biggest app gives it room.",
+            Severity = Severity.Warning,
+            IsSystemWide = true,
+        };
     }
 
     private static IEnumerable<Advice> SystemAdvice(AdvisorInput input, Settings settings)
@@ -46,6 +74,8 @@ public static class Advisor
                 IsSystemWide = true,
             };
         }
+
+        if (ChurnAdvice(input) is { } churn) yield return churn;
 
         if (input.Disk is { } disk && disk.AvailableBytes <= settings.LowDiskBytes)
         {
@@ -93,6 +123,8 @@ public static class Advisor
             if (Grouping.IsEssential(group)) continue;
             if (settings.IsIgnored(group.Name)) continue;
             if (group.MemoryBytes <= 512 * Megabyte) continue;
+            // The duplicates card already covers it, and quits only the extra copies.
+            if (input.Tools.Duplicates.Any(d => d.Label == group.Name && d.ExtraBytes >= DuplicateFloor)) continue;
 
             var growth = input.Growth.GrowthRate(group.Id);
             var isLeak = (growth ?? 0) >= settings.GrowthBytesPerSecond;
@@ -173,7 +205,8 @@ public static class Advisor
                 {
                     Id = "quit:" + c.Group.Id,
                     Headline = c.IsLeak ? $"{c.Group.Name} keeps growing, kinda sus" : $"{c.Group.Name} is hogging RAM",
-                    Detail = Sentence(c.Clauses) + (c.IsLeak ? ". Restart it and you get that memory back." : "."),
+                    Detail = Sentence(c.Clauses) + (c.IsLeak ? ". Restart it and you get that memory back." : ".")
+                        + (c.IsLeak && ToolKind.RuleFor(c.Group.Name)?.Tip is { } tip ? " " + tip : ""),
                     Severity = c.IsLeak || pressure > Pressure.Normal ? Severity.Warning : Severity.Info,
                     Kind = !c.Group.CanQuit ? AdviceKind.None : canRestart ? AdviceKind.Restart : AdviceKind.Quit,
                     QuitName = c.Group.Name,
@@ -184,6 +217,54 @@ public static class Advisor
                 };
             })
             .ToArray();
+    }
+
+    /// <summary>Below these a duplicate or orphan is not worth a card.</summary>
+    internal const ulong DuplicateFloor = 100 * Megabyte;
+    internal const ulong OrphanFloor = 50 * Megabyte;
+
+    private static IEnumerable<Advice> ToolAdvice(AdvisorInput input, Settings settings)
+    {
+        var severity = input.Memory.Pressure > Pressure.Normal ? Severity.Warning : Severity.Info;
+
+        foreach (var set in input.Tools.Duplicates)
+        {
+            if (set.ExtraBytes < DuplicateFloor || settings.IsIgnored(set.Label)) continue;
+            var extra = set.Extra;
+            var total = set.Copies.Aggregate(0UL, (sum, c) => sum + c.MemoryBytes);
+            yield return new Advice
+            {
+                Id = "duplicates:" + set.Label,
+                Headline = $"{set.Copies.Count} copies of {set.Label} are running",
+                Detail = $"{Fmt.Bytes(total)} across {Fmt.Plural(set.Copies.Count, "copy", "copies")}, because each session started its own. "
+                    + $"Keep the newest and quit the rest to get {Fmt.Bytes(set.ExtraBytes)} back. "
+                    + "A session that used one of them starts it again when it needs it.",
+                Severity = severity,
+                Kind = AdviceKind.Quit,
+                QuitName = $"{extra.Count} extra {set.Label} {(extra.Count == 1 ? "copy" : "copies")}",
+                QuitProcesses = extra.SelectMany(c => c.Processes).ToArray(),
+                ReclaimBytes = set.ExtraBytes,
+            };
+        }
+
+        foreach (var orphan in input.Tools.Orphans)
+        {
+            if (orphan.MemoryBytes < OrphanFloor || settings.IsIgnored(orphan.Label)) continue;
+            var purpose = orphan.Kind == ToolKind.Agent
+                ? "Nothing can type to it any more. Quit it unless you left it working on purpose."
+                : "Nothing is left to use it, so quitting it loses nothing.";
+            yield return new Advice
+            {
+                Id = $"orphan:{orphan.Label}:{orphan.Root.Pid}",
+                Headline = $"{orphan.Label} kept running after its app closed",
+                Detail = $"It holds {Fmt.Bytes(orphan.MemoryBytes)}. {purpose}",
+                Severity = severity,
+                Kind = AdviceKind.Quit,
+                QuitName = orphan.Label,
+                QuitProcesses = orphan.Processes,
+                ReclaimBytes = orphan.MemoryBytes,
+            };
+        }
     }
 
     private static string Sentence(IReadOnlyList<string> clauses) =>

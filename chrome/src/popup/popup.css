@@ -89,7 +89,7 @@ html, body {
 body { width: 428px; padding: 12px; }
 body.page { width: auto; min-height: 100vh; padding: 40px 16px; }
 body.page .panel { max-width: 560px; margin: 0 auto; }
-body.page .content { max-height: none; }
+body.page .panel { max-height: none; }
 
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
 button:not(:disabled) { cursor: pointer; }
@@ -107,25 +107,30 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 
 /* The floating panel: Ballast's card, 12 pt corners and a 1 pt hairline stroke. */
 .panel {
-  display: flex; flex-direction: column; overflow: hidden;
+  display: flex; flex-direction: column; overflow: hidden; max-height: 576px;
   background: var(--panel); border: 1px solid var(--hairline); border-radius: 12px;
   box-shadow: var(--float-shadow);
 }
-.content { max-height: 528px; overflow-y: auto; padding: 14px 16px 12px; }
+/* The pinned summary sits above the scrolling pane; Chrome caps a popup at 600 px,
+   so the pane takes what is left, and gives way while a toast shows. */
+.pinned { flex: none; padding: 14px 16px 10px; }
+.content { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 16px 12px; }
+.pinned:not([hidden]) + .content { padding-top: 2px; }
+
 /* A slim overlay-style thumb with no arrows, kept clear of the rounded corners. */
 .content::-webkit-scrollbar { width: 10px; }
 .content::-webkit-scrollbar-button { display: none; height: 0; }
 .content::-webkit-scrollbar-track { background: transparent; margin: 12px 0; }
 .content::-webkit-scrollbar-thumb { background: var(--track); border: 3px solid transparent; border-radius: 10px; background-clip: padding-box; }
 .content::-webkit-scrollbar-thumb:hover { background-color: var(--secondary); }
-/* Chrome caps a popup at 600 px, so the pane gives way while a toast shows. */
-.panel:has(.toast:not([hidden])) .content { max-height: 478px; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
 .gap { margin-top: 20px; }
 
 /* SectionHeader: uppercase 11/580, tracking 0.6, secondary, with a trailing view. */
 .section-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
 .section-header h2 { margin: 0; font-size: 11px; font-weight: 580; letter-spacing: 0.6px; text-transform: uppercase; color: var(--secondary); }
+/* A section's header sticks while you scroll through that section, then the next pushes it off. */
+.section-header.sticky { position: sticky; top: 0; z-index: 3; margin: -6px -16px 0; padding: 6px 16px; background: var(--panel); }
 
 .status { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 480; color: var(--secondary); }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--positive); flex: none; display: inline-block; }
@@ -152,20 +157,32 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .legend-item .label { color: var(--secondary); }
 
 /* StatCard row. */
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.stat { padding: 9px 10px; min-width: 0; }
+/* StatCard(wide:): 112 pt of content, value and note on one line, in a row wider
+   than the panel. Resting the pointer near an edge glides the row that way, on the
+   Mac's curve; the fade sits on the side that has more. */
+.stats-row { position: relative; overflow: hidden; }
+.stats-row.more-end { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); }
+.stats-row.more-start { -webkit-mask-image: linear-gradient(to right, transparent, #000 18px); mask-image: linear-gradient(to right, transparent, #000 18px); }
+.stats { display: flex; gap: 8px; width: max-content; transition: transform 700ms cubic-bezier(0.45, 0, 0.15, 1); }
+.stats-row .edge { position: absolute; top: 0; bottom: 0; width: 40px; display: none; }
+.stats-row .edge.start { left: 0; }
+.stats-row .edge.end { right: 0; }
+.stats-row.more-end .edge.end, .stats-row.more-start .edge.start { display: block; }
+.stat { flex: none; width: 132px; padding: 7px 10px; min-width: 0; }
 .stat-label { font-size: 9.5px; font-weight: 580; letter-spacing: 0.5px; text-transform: uppercase; color: var(--secondary); }
-.stat-value { margin-top: 3px; font-size: 19px; font-weight: 600; font-feature-settings: "tnum"; line-height: 1.15; white-space: nowrap; }
-.stat-note { margin-top: 3px; font-size: 10.5px; font-weight: 480; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-line { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; min-width: 0; }
+.stat-value { flex: none; font-size: 16px; font-weight: 600; font-feature-settings: "tnum"; line-height: 1.2; white-space: nowrap; }
+.stat-note { min-width: 0; font-size: 10.5px; font-weight: 480; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat.warn .stat-value, .stat.warn .stat-note { color: var(--warning); }
 
 /* card(): a rounded surface that rows sit in, separated by hairlines. */
 .card { background: var(--fill); border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--hairline); overflow: hidden; }
 
 /* QuietButton: never a filled pill. Neutral uses the fill, tinted uses 22%. */
+/* QuietButton and PrimaryButton share one height (24 pt) and corner (6 pt), as on the Mac. */
 .quiet {
-  display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap;
-  padding: 3.5px 8px; border-radius: 5px; font-size: 10.5px; font-weight: 560; font-feature-settings: "tnum";
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; white-space: nowrap;
+  height: 24px; padding: 0 8px; border-radius: 6px; font-size: 10.5px; font-weight: 560; font-feature-settings: "tnum";
   color: var(--secondary); background: var(--fill); transition: background 120ms ease, color 120ms ease;
 }
 .quiet:hover:not(:disabled) { color: var(--primary); background: var(--fill-hover); }
@@ -177,13 +194,15 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .quiet.tint-orange { color: var(--label-orange); background: color-mix(in srgb, var(--warning) 22%, transparent); }
 .quiet.tint-orange:hover:not(:disabled) { background: color-mix(in srgb, var(--warning) 32%, transparent); }
 .quiet.armed { color: #fff; background: var(--critical); }
+/* A confirm that isn't destructive: the second click of a one-click fix. */
+.quiet.armed-blue, .quiet.armed-blue:hover:not(:disabled) { color: #fff; background: var(--app-memory); }
 .quiet.busy { pointer-events: none; opacity: 0.75; }
 .cta-meta:empty { display: none; }
 .cta-meta::before { content: "· "; }
 .more { align-self: flex-start; }
 
 /* PrimaryButton: the one filled control, 11.5/560 on the tint. */
-.primary { padding: 5.5px 12px; border-radius: 6px; font-size: 11.5px; font-weight: 560; color: #fff; background: color-mix(in srgb, var(--app-memory) 90%, transparent); transition: background 120ms ease; }
+.primary { display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 12px; border-radius: 6px; font-size: 11.5px; font-weight: 560; color: #fff; background: color-mix(in srgb, var(--app-memory) 90%, transparent); transition: background 120ms ease; }
 .primary:hover:not(:disabled) { background: var(--app-memory); }
 
 /* Make room confirmation, as in the Mac app. */
@@ -335,6 +354,53 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .menu button.danger { color: var(--critical); }
 .menu button.danger:hover { color: #fff; background: var(--critical); }
 .menu hr { height: 1px; margin: 4px 6px; border: 0; background: var(--hairline); }
+
+/* The chart's place, held while the first readings come in. */
+.chart-wait { margin: 0; height: 40px; display: grid; place-items: center; border-radius: 6px; background: var(--fill); font-size: 9.5px; font-weight: 460; color: var(--tertiary); }
+
+/* Last 24 hours: a line about the day, then the episodes when opened. */
+.day-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; }
+.day-toggle .chevron { color: var(--tertiary); transition: transform 180ms ease-out; }
+.day-toggle .chevron svg.i { width: 10px; height: 10px; }
+.day-toggle[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+#day-line { margin: 0; }
+.link { align-self: flex-start; font-size: 10.5px; font-weight: 500; color: var(--label-blue); }
+.link:hover { text-decoration: underline; }
+.episodes { display: flex; flex-direction: column; gap: 2px; }
+.episode { display: grid; grid-template-columns: 6px 58px 34px 1fr auto; align-items: center; gap: 8px; padding: 3px 6px; font-size: 10.5px; }
+.episode .dot { background: var(--warning); }
+.episode.critical .dot { background: var(--critical); }
+.episode .when { font-size: 11px; font-weight: 520; font-feature-settings: "tnum"; }
+.episode .long, .episode .who { color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.episode .now { color: var(--warning); }
+
+/* Heavy apps: one row per app; resting on it reveals what helps from the top edge,
+   one row open at a time, on the Mac's unfold curve. */
+.heavy { padding: 4px; }
+.heavy-row + .heavy-row { box-shadow: inset 0 0.5px 0 var(--hairline); }
+.heavy-head { display: grid; grid-template-columns: 10px 18px 1fr auto; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 6px; text-align: left; }
+.heavy-row:not(.open) .heavy-head:hover { background: var(--fill); }
+.heavy-head .chevron { color: var(--tertiary); transform: rotate(-90deg); transition: transform 360ms cubic-bezier(0.3, 0, 0.1, 1); }
+.heavy-head .chevron svg.i { width: 9px; height: 9px; }
+.heavy-row.open .heavy-head .chevron { transform: rotate(0deg); }
+.heavy-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.heavy-title strong { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.heavy-title span { font-size: 10.5px; font-weight: 480; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unfold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 360ms cubic-bezier(0.3, 0, 0.1, 1), opacity 360ms cubic-bezier(0.3, 0, 0.1, 1); }
+.heavy-row.open .unfold { grid-template-rows: 1fr; opacity: 1; }
+.unfold > div { overflow: hidden; min-height: 0; }
+.heavy-detail { display: flex; flex-direction: column; gap: 10px; padding: 0 10px 10px 36px; }
+.tip { display: flex; flex-direction: column; gap: 2px; }
+.tip strong { font-size: 12px; font-weight: 500; }
+.tip span { font-size: 10.5px; font-weight: 480; color: var(--secondary); user-select: text; }
+.tip .warning { color: var(--warning); }
+.heavy-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Freed so far, as on the Mac's About page. */
+.wins { display: flex; gap: 24px; padding: 10px 12px; }
+.win { display: flex; flex-direction: column; gap: 2px; }
+.win strong { font-size: 20px; font-weight: 620; font-feature-settings: "tnum"; line-height: 1.1; }
+.win span { font-size: 10.5px; font-weight: 480; color: var(--secondary); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

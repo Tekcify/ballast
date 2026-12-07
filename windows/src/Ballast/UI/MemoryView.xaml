@@ -17,6 +17,8 @@
                 <TextBlock Text="{Binding UsedText}" Style="{StaticResource T.Display}" />
                 <TextBlock Text="{Binding OfText}" Style="{StaticResource T.Body}" VerticalAlignment="Bottom" Margin="8,0,0,8" />
             </StackPanel>
+            <TextBlock Text="{Binding HeadroomText}" Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                       Visibility="{Binding HeadroomText, Converter={StaticResource Visible}}" />
 
             <StackPanel Visibility="{Binding IsChartable, Converter={StaticResource Visible}}" Margin="0,8,0,0">
                 <ui:HistoryChart Height="40" Points="{Binding ChartPoints}" />
@@ -63,6 +65,10 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <Button HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource B.Quiet}" Content="{Binding SpikeText}"
+                    Command="{Binding OpenSpikes}" ToolTip="Saved when memory, the processor or compression spiked. Names and figures only."
+                    Visibility="{Binding SpikeText, Converter={StaticResource Visible}}" />
         </StackPanel>
 
         <TextBlock Text="Checking the vibes…" Style="{StaticResource T.Body}" Margin="0,8,0,0"
@@ -263,5 +269,169 @@
 
         <Button HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource B.Quiet}" Content="{Binding ShowAllText}"
                 Command="{Binding ToggleShowAll}" Visibility="{Binding ShowAllVisible, Converter={StaticResource Visible}}" />
+
+        <StackPanel Visibility="{Binding Heavy.HasEntries, Converter={StaticResource Visible}}">
+            <Border Style="{StaticResource Gap}" />
+            <TextBlock Text="HEAVY APPS" Style="{StaticResource T.Section}" Margin="0,0,0,8" />
+            <Border Style="{StaticResource Card}" Padding="4" MouseLeave="OnHeavyLeave">
+                <ItemsControl ItemsSource="{Binding Heavy.Entries}" Focusable="False">
+                    <ItemsControl.Resources>
+                        <!-- An editor window's agents, MCP servers and language servers. -->
+                        <DataTemplate DataType="{x:Type ui:ToolWindowEntry}">
+                            <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding MemoryText}" Style="{StaticResource T.Caption}" Margin="10,0,0,0" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                                                <TextBlock x:Name="Detail" Text="{Binding Detail}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                                                <Setter TargetName="Detail" Property="Foreground" Value="{x:Static ui:Palette.Warning}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DataTemplate>
+
+                        <!-- A heavy app: caches to clear, Checkup lines, then where its settings live. -->
+                        <DataTemplate DataType="{x:Type ui:HeavyAppEntry}">
+                            <StackPanel>
+                                <StackPanel Visibility="{Binding HasStorage, Converter={StaticResource Visible}}" Margin="0,0,0,10">
+                                    <ItemsControl ItemsSource="{Binding Caches}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,0,0,3">
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" Style="{StaticResource T.Caption}" Margin="10,0,0,0" />
+                                                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource B.Link}" Content="Open Storage" Margin="10,0,0,0" VerticalAlignment="Top"
+                                                Command="{Binding DataContext.Heavy.OpenStorage, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                Visibility="{Binding ShowsOpenStorage, Converter={StaticResource Visible}}" />
+                                        <TextBlock Text="{Binding StorageNote}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                </StackPanel>
+
+                                <ItemsControl ItemsSource="{Binding Checks}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,0,0,10">
+                                                <TextBlock x:Name="Mark" DockPanel.Dock="Left" Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="10" Margin="0,3,6,0" Foreground="{x:Static ui:Palette.Positive}" />
+                                                <Button x:Name="Fix" DockPanel.Dock="Right" Style="{StaticResource B.Link}" Content="Fix in Checkup" Margin="10,0,0,0"
+                                                        VerticalAlignment="Top" Visibility="Collapsed"
+                                                        Command="{Binding DataContext.Heavy.OpenCheckup, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" />
+                                                    <TextBlock x:Name="Why" Text="{Binding Detail}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding Passed}" Value="False">
+                                                    <Setter TargetName="Mark" Property="Text" Value="&#xE7BA;" />
+                                                    <Setter TargetName="Mark" Property="Foreground" Value="{x:Static ui:Palette.Warning}" />
+                                                    <Setter TargetName="Fix" Property="Visibility" Value="Visible" />
+                                                    <Setter TargetName="Why" Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <ItemsControl ItemsSource="{Binding Tips}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,0,10">
+                                                <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"
+                                                           Visibility="{Binding IsSetting, Converter={StaticResource Visible}}" />
+                                                <TextBlock Text="{Binding Body}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Warning}" Style="{StaticResource T.Caption}" TextWrapping="Wrap"
+                                                           Foreground="{x:Static ui:Palette.Warning}"
+                                                           Visibility="{Binding HasWarning, Converter={StaticResource Visible}}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.Resources>
+
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="Row" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0">
+                                <StackPanel>
+                                    <!-- Resting on a row slides its detail down; a click or Enter opens or closes it. -->
+                                    <Button x:Name="Head" Click="OnHeavyToggle" MouseEnter="OnHeavyEnter" Cursor="Hand" Background="Transparent"
+                                            FocusVisualStyle="{StaticResource FocusRing}"
+                                            AutomationProperties.Name="{Binding Title}"
+                                            AutomationProperties.HelpText="Shows what helps">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Fill" Background="{TemplateBinding Background}" CornerRadius="6" Padding="10,8">
+                                                    <ContentPresenter />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="8"
+                                                       Foreground="{DynamicResource Ink3}" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                       RenderTransformOrigin="0.5,0.5">
+                                                <TextBlock.RenderTransform>
+                                                    <RotateTransform Angle="{Binding Progress, ElementName=Detail, Converter={StaticResource Times}, ConverterParameter=90}" />
+                                                </TextBlock.RenderTransform>
+                                            </TextBlock>
+                                            <Image Grid.Column="1" Source="{Binding Icon}" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" Visibility="{Binding HasIcon, Converter={StaticResource Visible}}" />
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock TextTrimming="CharacterEllipsis" Style="{StaticResource T.Caption}">
+                                                    <Run Text="{Binding Glance, Mode=OneWay}" /><Run x:Name="Warn" Text="{Binding GlanceWarning, Mode=OneWay}" Foreground="{x:Static ui:Palette.Warning}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="3" Text="{Binding MemoryText}" Style="{StaticResource T.Number}" FontSize="12"
+                                                       VerticalAlignment="Center" Margin="8,0,0,0" />
+                                        </Grid>
+                                    </Button>
+                                    <ui:Unfold x:Name="Detail" IsOpen="{Binding IsOpen}">
+                                        <ContentPresenter Content="{Binding}" Margin="36,0,10,2" />
+                                    </ui:Unfold>
+                                </StackPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                                    <Setter TargetName="Row" Property="BorderThickness" Value="0" />
+                                </DataTrigger>
+                                <!-- The amber count points a closed row at its detail; open, the detail says it. -->
+                                <DataTrigger Binding="{Binding ShowsGlanceWarning}" Value="False">
+                                    <Setter TargetName="Warn" Property="Text" Value="" />
+                                </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsMouseOver, ElementName=Head}" Value="True" />
+                                        <Condition Binding="{Binding IsOpen}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="Head" Property="Background" Value="{DynamicResource Fill}" />
+                                </MultiDataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+        </StackPanel>
     </StackPanel>
 </UserControl>

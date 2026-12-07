@@ -376,8 +376,13 @@ try {
   check('badge follows the setting', /^\d+%$/.test(systemBadge), systemBadge);
   await evaluate(panel, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
 
-  const history = await evaluate(panel, `chrome.storage.session.get('history').then(({ history }) => history?.length ?? 0)`);
+  // The graph lives in storage.local so it is still there after Chrome restarts.
+  const history = await evaluate(panel, `chrome.storage.local.get('history').then(({ history }) => history?.length ?? 0)`);
   check('the service worker records history for the graph', history >= 2, `${history} points`);
+  const cpuPoints = await evaluate(panel, `chrome.storage.local.get('history').then(({ history }) => (history ?? []).filter((p) => p.cpu != null).length)`);
+  check('history carries system CPU from chrome.system.cpu', cpuPoints >= 1, `${cpuPoints} points`);
+  const heavyRows = await evaluate(panel, `document.querySelectorAll('#heavy .heavy-row').length`);
+  check('Heavy apps lists no app when no heavy site is open', heavyRows === 0, `${heavyRows} rows`);
 } catch (error) {
   check('run completed', false, error.stack);
 } finally {

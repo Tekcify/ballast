@@ -3,17 +3,25 @@
 // memory is polled every two seconds. Growth and idle history come from the
 // service worker, which keeps sampling when the panel is closed.
 //
-// The layout follows Ballast's Memory tab: a summary with a history chart, a
-// meter, a legend and stat cards; "The move"; then "Who's eating RAM".
+// The layout follows Ballast's Memory tab: a pinned summary (number, meter and
+// a gliding row of stat cards); then the chart and legend, "The move", "Last 24
+// hours", "Who's eating RAM" and "Heavy apps", each header sticking while you
+// scroll through its section.
 
 import { advise } from '../core/advisor.js';
 import { bytes, duration, percent, plural, rate } from '../core/fmt.js';
 import { GrowthTracker } from '../core/growth.js';
 import { categoryOf, discardableTabs, typeName } from '../core/model.js';
 import { Pressure, pressureClass, pressureLabel } from '../core/pressure.js';
+import { auditLine, everySiteExtensions } from '../core/extensions.js';
+import { derive, loadSpec } from '../core/tuning.js';
+import { cpuBetween } from '../core/cpu.js';
+import { PressureJournal, dayLine, duration as episodeLength, isCritical } from '../core/journal.js';
+import { glance, heavySites, sleepable, webTips } from '../core/heavy.js';
+import { isEmpty as noWins, withDefaults as winsOf } from '../core/wins.js';
 import {
-  GRACE_MS, buildSnapshot, closeTabs, discardTabs, endProcess, faviconUrl, focusTab, freeUp,
-  hasProcessesApi, measure, readMemory, readPrefs, readTabs, reclaimed, savePrefs,
+  GRACE_MS, buildSnapshot, clearCache, closeTabs, discardTabs, endProcess, faviconUrl, focusTab, freeUp,
+  hasProcessesApi, loadHeavySheet, measure, readCpu, readMemory, readPrefs, readTabs, reclaimed, recordWin, savePrefs, winOf,
 } from '../chrome.js';
 import { icon, typeIcon } from './icons.js';
 
@@ -27,6 +35,15 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const isMac = /Mac/i.test(navigator.userAgentData?.platform ?? navigator.platform);
 const isPage = new URLSearchParams(location.search).has('page');
 const reopenKeys = isMac ? '⌘⇧T' : 'Ctrl+Shift+T';
+const DAY_MS = 86_400_000;
+// The chart breaks its line where readings stop for longer than this, such as
+// while Chrome was closed, instead of drawing a slope across the gap.
+const GAP_MS = 90_000;
+// Heavy apps: rest this long on a row to open it, and leave the section this
+// long before the open row closes, so sweeping across rows doesn't flicker.
+const OPEN_AFTER_MS = 350;
+const CLOSE_AFTER_MS = 400;
+const LOCAL_KEYS = ['history', 'journal', 'spikes', 'wins'];
 
 const COLORS = {
   appMemory: 'var(--app-memory)',
@@ -44,6 +61,14 @@ const state = {
   memory: null,
   prefs: null,
   session: {},
+  /** Kept across Chrome restarts: the chart, the pressure log, spike snapshots and wins. */
+  local: {},
+  cpuTotals: null,
+  cpu: null,
+  heavySheet: null,
+  heavyOpen: null,
+  showDay: false,
+  statsAtEnd: false,
   pane: 'memory',
   filter: 'all',
   query: '',
@@ -192,7 +217,11 @@ function queueTabs() {
 }
 
 async function loadMemory() {
-  state.memory = await readMemory();
+  const [memory, totals] = await Promise.all([readMemory(), readCpu()]);
+  state.memory = memory;
+  const cpu = cpuBetween(state.cpuTotals, totals);
+  if (cpu != null) state.cpu = cpu;
+  if (totals) state.cpuTotals = totals;
   schedule();
 }
 
@@ -221,7 +250,9 @@ function render() {
   renderSummary(snapshot, waiting);
   $('mode-notice').hidden = waiting || snapshot.mode !== 'tabs' || !!state.prefs.noticeHidden;
   renderMoves(advice, waiting);
+  renderDay();
   renderList(snapshot, growth, waiting);
+  renderHeavy(snapshot);
   setText($('foot'), waiting ? 'Connecting' : state.stale ? 'Last sample' : state.updatedAt ? clock(state.updatedAt) : '');
 }
 
@@ -251,14 +282,17 @@ function renderSummary(s, waiting) {
       [COLORS.track, 'Free', bytes(available)],
       [COLORS.track, 'Total', bytes(total)],
     ];
-    // Chrome reports each process as a share of one core; the card shows the
-    // share of the whole machine, as Ballast's CPU card does.
+    // Chrome reports each process as a share of one core; the note shows
+    // Chrome's share of the whole machine next to the system figure.
     const cores = navigator.hardwareConcurrency || 1;
-    const cpu = Math.min(s.units.reduce((sum, u) => sum + (u.cpu ?? 0), 0) / cores, 100);
+    const chromeCpu = Math.min(s.units.reduce((sum, u) => sum + (u.cpu ?? 0), 0) / cores, 100);
+    const extensions = s.units.filter((u) => u.type === 'extension').length;
     stats = [
-      { label: 'System', value: total ? percent(used / total) : '—', note: total ? `of ${bytes(total)}` : '', warn: s.pressure > Pressure.Normal },
-      { label: 'CPU', value: `${Math.round(cpu)}%`, note: `across ${cores} cores`, warn: cpu >= 85 },
-      { label: 'Tabs', value: String(openTabs), note: s.discardedCount ? `${s.discardedCount} asleep` : 'none asleep' },
+      systemCard(s, used, total),
+      cpuCard(`Chrome ${Math.round(chromeCpu)}%`),
+      tabsCard(s, openTabs),
+      idleCard(s),
+      { label: 'Processes', value: String(s.units.length), note: extensions ? plural(extensions, 'extension') : 'no extensions' },
     ];
   } else {
     setText($('summary-title'), 'Memory');
@@ -269,14 +303,7 @@ function renderSummary(s, waiting) {
       [COLORS.appMemory, 'In use', bytes(used)],
       [COLORS.track, 'Free', bytes(available)],
     ];
-    const idleMs = state.prefs.idleMinutes * 60_000;
-    const now = Date.now();
-    const idle = s.tabs.filter((t) => !t.discarded && !t.active && t.lastTouched != null && now - t.lastTouched >= idleMs).length;
-    stats = [
-      { label: 'System', value: total ? percent(used / total) : '—', note: total ? `of ${bytes(total)}` : '', warn: s.pressure > Pressure.Normal },
-      { label: 'Tabs', value: String(openTabs), note: s.discardedCount ? `${s.discardedCount} asleep` : 'none asleep' },
-      { label: 'Idle', value: String(idle), note: `over ${state.prefs.idleMinutes} min` },
-    ];
+    stats = [systemCard(s, used, total), cpuCard(`on ${navigator.hardwareConcurrency || 1} cores`), tabsCard(s, openTabs), idleCard(s)];
   }
 
   patch($('meter'), segments.map(([c, v]) => `${c}${Math.round(v / MB)}`).join('|') + total, () =>
@@ -286,12 +313,51 @@ function renderSummary(s, waiting) {
     el('span', { class: 'legend-item' }, el('i', { class: 'dot', style: `background:${color}` }), el('span', { class: 'label', text: label }), el('span', { text: value }))));
 
   patch($('stats'), JSON.stringify(stats), () => stats.map((st) =>
-    el('div', { class: `card stat${st.warn ? ' warn' : ''}` },
+    el('div', { class: `card stat${st.warn ? ' warn' : ''}`, title: `${st.label}: ${st.value} ${st.note}` },
       el('div', { class: 'stat-label', text: st.label }),
-      el('div', { class: 'stat-value', text: st.value }),
-      el('div', { class: 'stat-note', text: st.note }))));
+      el('div', { class: 'stat-line' },
+        el('span', { class: 'stat-value', text: st.value }),
+        el('span', { class: 'stat-note', text: st.note })))));
+  placeStats();
 
   renderChart(s);
+}
+
+function systemCard(s, used, total) {
+  return { label: 'System', value: total ? percent(used / total) : '—', note: total ? `of ${bytes(total)}` : '', warn: s.pressure > Pressure.Normal };
+}
+
+/** The whole machine's processor, from chrome.system.cpu, on every channel. */
+function cpuCard(note) {
+  const cpu = state.cpu ?? state.local.history?.at(-1)?.cpu ?? null;
+  return { label: 'CPU', value: cpu == null ? '—' : percent(cpu), note: cpu == null ? 'measuring' : note, warn: (cpu ?? 0) >= 0.85 };
+}
+
+function tabsCard(s, openTabs) {
+  return { label: 'Tabs', value: String(openTabs), note: s.discardedCount ? `${s.discardedCount} asleep` : 'none asleep' };
+}
+
+function idleCard(s) {
+  const idleMs = state.prefs.idleMinutes * 60_000;
+  const now = Date.now();
+  const idle = s.tabs.filter((t) => !t.discarded && !t.active && t.lastTouched != null && now - t.lastTouched >= idleMs).length;
+  return { label: 'Idle', value: String(idle), note: `over ${state.prefs.idleMinutes} min` };
+}
+
+/** Moves the stat row to its start or its far end; the fade marks the side with more. */
+function placeStats() {
+  const row = $('stats-row');
+  const overflow = Math.max($('stats').scrollWidth - row.clientWidth, 0);
+  if (!overflow) state.statsAtEnd = false;
+  $('stats').style.transform = state.statsAtEnd ? `translateX(${-overflow}px)` : '';
+  row.classList.toggle('more-end', overflow > 0 && !state.statsAtEnd);
+  row.classList.toggle('more-start', overflow > 0 && state.statsAtEnd);
+}
+
+function glideStats(toEnd) {
+  if (state.statsAtEnd === toEnd) return;
+  state.statsAtEnd = toEnd;
+  placeStats();
 }
 
 /** HistoryChart from the Mac app: each segment filled at 16% of its tint and
@@ -303,7 +369,7 @@ function renderChart(s) {
   const height = 40;
   const now = Date.now();
   const useChrome = s.chromeBytes != null;
-  const points = (state.session.history ?? []).filter((p) => p.t >= now - WINDOW_MS && p.total);
+  const points = (state.local.history ?? []).filter((p) => p.t >= now - WINDOW_MS && p.total);
   if (s.memory?.capacity) {
     points.push({ t: now, total: s.memory.capacity, available: s.memory.availableCapacity, chrome: s.chromeBytes, pressure: s.pressure });
   }
@@ -311,8 +377,12 @@ function renderChart(s) {
     .filter((p) => !useChrome || p.chrome != null)
     .map((p) => ({ t: p.t, f: (useChrome ? p.chrome : p.total - p.available) / p.total, bytes: useChrome ? p.chrome : p.total - p.available, pressure: p.pressure }));
 
-  $('chart').hidden = series.length < 2;
-  if (series.length < 2) return;
+  // As on the Mac: at least three readings over 20 seconds, or the placeholder
+  // holds the chart's place so nothing below jumps when it arrives.
+  const chartable = series.length >= 3 && series.at(-1).t - series[0].t >= 20_000;
+  $('chart').hidden = !chartable;
+  $('chart-wait').hidden = chartable;
+  if (!chartable) return;
 
   const first = series[0];
   const last = series[series.length - 1];
@@ -331,6 +401,7 @@ function renderChart(s) {
 
   let shapes = '';
   for (let i = 1; i < series.length; i++) {
+    if (series[i].t - series[i - 1].t > GAP_MS) continue;
     const [ax, ay] = pos(series[i - 1]);
     const [bx, by] = pos(series[i]);
     const color = tint(series[i].pressure);
@@ -450,6 +521,148 @@ function endButton(key, label = 'End process') {
   const busy = state.busy.has(key);
   const text = busy ? 'Ending…' : armed ? (unit?.essential ? 'End? Chrome restarts it' : 'End it?') : label;
   return el('button', { class: `quiet tint-red btn-danger${armed ? ' armed' : ''}${busy ? ' busy' : ''}`, type: 'button', onclick: () => doEnd(key) }, text);
+}
+
+// MARK: Last 24 hours
+
+function renderDay() {
+  const now = Date.now();
+  const journal = PressureJournal.fromJSON(state.local.journal);
+  const day = journal.summary(now - DAY_MS, now);
+  $('day-section').hidden = !day;
+  if (!day) return;
+  setText($('day-line'), dayLine(day, duration));
+
+  const spikes = state.local.spikes ?? [];
+  const save = $('spikes-save');
+  save.hidden = spikes.length === 0;
+  setText(save, `Save ${spikes.length} ${spikes.length === 1 ? 'snapshot' : 'snapshots'} of what was running`);
+
+  $('day-toggle').setAttribute('aria-expanded', String(state.showDay));
+  const list = $('episodes');
+  list.hidden = !state.showDay;
+  if (!state.showDay) return;
+  const recent = journal.recent(now).reverse().slice(0, 6);
+  // Re-drawn once a minute at most, so an open episode's length keeps up.
+  patch(list, `${JSON.stringify(recent)}|${Math.floor(now / 60_000)}`, () => recent.map((e) => {
+    const top = e.culprits[0];
+    return el('div', { class: `episode${isCritical(e) ? ' critical' : ''}` },
+      el('i', { class: 'dot' }),
+      el('span', { class: 'when', text: clock(e.start) }),
+      el('span', { class: 'long', text: duration(episodeLength(e, now)) }),
+      el('span', { class: 'who', text: top ? `${top.name} at ${bytes(top.bytes)}` : '' }),
+      e.end == null ? el('span', { class: 'now', text: 'now' }) : el('span'));
+  }));
+}
+
+/** Spike snapshots as one JSON file, the way the Mac app keeps them in a folder.
+ *  Names and figures only: sites by host, never a page title or address. */
+function saveSpikes() {
+  const blob = new Blob([JSON.stringify(state.local.spikes ?? [], null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = el('a', { href: url, download: `ballast-spikes-${new Date().toISOString().slice(0, 10)}.json` });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// MARK: Heavy apps
+
+let heavyTimer = 0;
+let heavyEntries = new Map();
+
+function renderHeavy(snapshot) {
+  const sites = state.heavySheet ? heavySites(snapshot.units, state.heavySheet) : [];
+  heavyEntries = new Map(sites.map((e) => [e.app.id, e]));
+  $('heavy-section').hidden = sites.length === 0;
+  if (state.heavyOpen && !heavyEntries.has(state.heavyOpen)) state.heavyOpen = null;
+  reconcile($('heavy'), sites, (e) => e.app.id, createHeavy, updateHeavy);
+}
+
+function createHeavy() {
+  const row = el('div', { class: 'heavy-row' },
+    el('button', { class: 'heavy-head', type: 'button', 'aria-expanded': 'false' },
+      el('span', { class: 'chevron' }, icon('chevron')),
+      el('span', { class: 'heavy-icon' }),
+      el('span', { class: 'heavy-title' }, el('strong'), el('span')),
+      el('span', { class: 'number' })),
+    el('div', { class: 'unfold' }, el('div', {}, el('div', { class: 'heavy-detail' }))));
+  const head = row.firstChild;
+  head.addEventListener('pointerenter', () => settleHeavy(row.dataset.key, OPEN_AFTER_MS));
+  head.addEventListener('click', () => {
+    clearTimeout(heavyTimer);
+    setHeavyOpen(state.heavyOpen === row.dataset.key ? null : row.dataset.key);
+  });
+  return row;
+}
+
+function updateHeavy(node, entry) {
+  const id = entry.app.id;
+  const open = state.heavyOpen === id;
+  node.classList.toggle('open', open);
+  const [head, unfold] = node.children;
+  head.setAttribute('aria-expanded', String(open));
+  head.setAttribute('aria-label', `${entry.app.name}, ${glance(entry)}. ${open ? 'Hides' : 'Shows'} what helps.`);
+  const [, iconSlot, title, number] = head.children;
+  const url = entry.tabs[0]?.url ?? '';
+  patch(iconSlot, url ? new URL(url).host : '', () => (url ? faviconIcon(url) : el('span', { class: 'app-icon glyph' }, icon('globe'))));
+  setText(title.children[0], entry.app.name);
+  setText(title.children[1], glance(entry));
+  setText(number, entry.memoryBytes != null ? bytes(entry.memoryBytes) : '');
+
+  const tips = webTips(entry.app);
+  const asleepable = sleepable(entry).length;
+  const armed = state.armed.has(`sleep:${id}`);
+  const detail = unfold.querySelector('.heavy-detail');
+  patch(detail, JSON.stringify([tips, asleepable, armed, state.busy.has(`sleep:${id}`)]), () => [
+    ...tips.map((tip) => el('div', { class: 'tip' },
+      tip.kind === 'show' ? el('strong', { text: tip.title }) : null,
+      el('span', { text: tip.body }),
+      tip.warning ? el('span', { class: 'warning', text: tip.warning }) : null)),
+    el('div', { class: 'heavy-actions' },
+      asleepable ? el('button', {
+        class: `quiet tint-blue${armed ? ' armed-blue' : ''}`, type: 'button',
+        onclick: () => sleepApp(id),
+      }, armed ? `Sleep ${plural(asleepable, 'tab')}? They reload when clicked` : `Put ${plural(asleepable, 'tab')} to sleep`) : null,
+      entry.tabs[0] ? el('button', { class: 'quiet', type: 'button', onclick: () => focusTab(entry.tabs[0]) }, entry.tabs.length > 1 ? 'Go to first tab' : 'Go to tab') : null),
+  ]);
+}
+
+function settleHeavy(key, wait) {
+  clearTimeout(heavyTimer);
+  if (key === state.heavyOpen) return;
+  heavyTimer = setTimeout(() => setHeavyOpen(key), wait);
+}
+
+function setHeavyOpen(key) {
+  state.heavyOpen = key;
+  for (const row of $('heavy').children) {
+    const open = row.dataset.key === key;
+    row.classList.toggle('open', open);
+    row.firstChild.setAttribute('aria-expanded', String(open));
+  }
+}
+
+/** One click arms it, the second puts the app's other tabs to sleep: the confirm
+ *  every one-click fix in Heavy apps asks for. */
+async function sleepApp(id) {
+  const armKey = `sleep:${id}`;
+  if (!state.armed.has(armKey)) return arm(armKey);
+  disarm(armKey);
+  const entry = heavyEntries.get(id);
+  if (!entry) return;
+  setBusy(armKey, true);
+  try {
+    const result = await discardTabs(sleepable(entry).map((t) => t.id));
+    const count = result.discarded.length;
+    await recordWin({ tabs: count });
+    if (count) toast(`Put ${plural(count, 'tab')} of ${entry.app.name} to sleep. They reload when you click them.`);
+    else toast(`Chrome wouldn't put ${entry.app.name}'s tabs to sleep right now.`, { kind: 'alert' });
+  } finally {
+    setBusy(armKey, false);
+    refreshSoon();
+  }
 }
 
 // MARK: Who's eating RAM
@@ -767,6 +980,7 @@ async function doDiscardUnit(key) {
   setBusy(key, true);
   try {
     const [outcome] = await freeUp([unit], { grace: SINGLE_GRACE_MS });
+    await recordWin(winOf([outcome]));
     const [message, kind] = discardMessage(outcome);
     toast(message, { kind });
   } finally {
@@ -777,6 +991,7 @@ async function doDiscardUnit(key) {
 
 async function doDiscardTab(tab) {
   const result = await discardTabs([tab.id]);
+  await recordWin({ tabs: result.discarded.length });
   if (result.discarded.length) toast(`Discarded ${tab.title}.`);
   else toast("Chrome won't discard the tab you're on.", { kind: 'info' });
   refreshSoon();
@@ -808,6 +1023,7 @@ async function doEnd(key) {
   setBusy(key, true);
   try {
     const result = await endProcess(unit);
+    if (result.ok) await recordWin({ ends: 1, memoryBytes: unit.memoryBytes ?? 0 });
     if (result.ok) toast(`${unit.name} got force quit.`);
     else if (result.reason === 'changed') toast('That process changed since you looked, so nothing was ended.', { kind: 'alert' });
     else if (result.reason === 'gone') toast(`${unit.name} already left.`, { kind: 'info' });
@@ -860,6 +1076,7 @@ async function makeRoom() {
     const before = await measure();
     const units = targets.map((a) => currentUnit(a.unitKey)).filter(Boolean);
     const outcomes = await freeUp(units, { grace: GRACE_MS });
+    await recordWin(winOf(outcomes));
     const discarded = outcomes.reduce((n, o) => n + o.discarded, 0);
     await sleep(1000);
     const back = reclaimed(before, await measure());
@@ -884,6 +1101,7 @@ function setPane(pane) {
   state.pane = pane;
   $('pane-memory').hidden = pane !== 'memory';
   $('settings').hidden = pane !== 'settings';
+  $('pinned').hidden = pane !== 'memory';
   $('tab-memory').setAttribute('aria-selected', String(pane === 'memory'));
   $('open-settings').setAttribute('aria-selected', String(pane === 'settings'));
   if (pane === 'settings') fillSettings();
@@ -909,9 +1127,107 @@ function fillSettings() {
   $('pref-headsup').setAttribute('aria-checked', String(p.headsUp));
   renderBadgeChoice();
   renderIgnored();
+  renderFitted();
+  renderExtensions();
+  renderWins();
   setText($('settings-note'), state.live
     ? 'This Chrome exposes chrome.processes, so Ballast reads every process directly.'
     : 'chrome.processes only exists on Chrome Dev and Canary, so on this channel Ballast works tab by tab and cannot measure each tab.');
+}
+
+/** Freed so far: what Ballast's actions handed back, kept across restarts. */
+function renderWins() {
+  const w = winsOf(state.local.wins);
+  $('wins-section').hidden = noWins(w);
+  if (noWins(w)) return;
+  const how = [plural(w.tabs, 'tab') + ' put to sleep', w.ends ? `${w.ends} ended` : null].filter(Boolean).join(' and ');
+  $('wins').replaceChildren(
+    el('div', { class: 'win' }, el('strong', { text: bytes(w.memoryBytes) }), el('span', { text: `of memory from ${how}` })),
+    el('div', { class: 'win' }, el('strong', { text: String(w.cacheClears) }), el('span', { text: w.cacheClears === 1 ? 'cache clear' : 'cache clears' })));
+  const since = w.since ? new Date(w.since).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  setText($('wins-note'), `${since ? `Since ${since}. ` : ''}Memory counts what a process held when it left; a tab that slept while its process kept running adds none.`);
+}
+
+let cacheArmed = 0;
+
+/** Asks for the browsingData permission on the first click (Chrome only prompts
+ *  inside a click), then needs a second click to clear. */
+async function onClearCache(event) {
+  const button = event.currentTarget;
+  if (!cacheArmed) {
+    const granted = await chrome.permissions.request({ permissions: ['browsingData'] }).catch(() => false);
+    if (!granted) {
+      toast("Ballast needs Chrome's OK to clear its cache.", { kind: 'info' });
+      return;
+    }
+    button.classList.add('armed-blue');
+    setText(button, 'Clear it?');
+    cacheArmed = setTimeout(() => {
+      cacheArmed = 0;
+      button.classList.remove('armed-blue');
+      setText(button, 'Clear');
+    }, CONFIRM_MS);
+    return;
+  }
+  clearTimeout(cacheArmed);
+  cacheArmed = 0;
+  button.classList.remove('armed-blue');
+  setText(button, 'Clearing…');
+  button.disabled = true;
+  try {
+    await clearCache();
+    await recordWin({ cacheClears: 1 });
+    toast("Cleared Chrome's cache. Sign-ins and history stay.");
+  } catch (error) {
+    toast(`Chrome wouldn't clear its cache: ${error?.message ?? error}.`, { kind: 'alert' });
+  } finally {
+    button.disabled = false;
+    setText(button, 'Clear');
+  }
+}
+
+/** The extension audit. Needs the optional "management" permission, asked for on a click. */
+async function renderExtensions() {
+  const granted = await chrome.permissions.contains({ permissions: ['management'] }).catch(() => false);
+  $('extensions-check').hidden = granted;
+  const list = $('extensions-list');
+  if (!granted) {
+    list.hidden = true;
+    return;
+  }
+  const all = await chrome.management.getAll();
+  const others = all.filter((e) => e.enabled && e.type === 'extension' && e.id !== chrome.runtime.id);
+  const found = everySiteExtensions(all, chrome.runtime.id);
+  setText($('extensions-line'), auditLine(found, others.length));
+  list.hidden = found.length === 0;
+  list.replaceChildren(...found.map(({ name, settingsUrl }) =>
+    el('div', { class: 'setting' },
+      el('span', { class: 'setting-label', text: name }),
+      el('button', { class: 'quiet tint-blue', type: 'button', text: 'Site access', 'aria-label': `Site access for ${name}`, 'data-url': settingsUrl }))));
+}
+
+async function renderFitted() {
+  const list = $('fitted');
+  const note = $('fitted-note');
+  const capacity = state.memory?.capacity;
+  if (!capacity) {
+    list.replaceChildren();
+    setText(note, 'Chrome did not report this computer\'s memory, so there is nothing to fit yet.');
+    return;
+  }
+  let values;
+  try {
+    values = derive(await loadSpec(), capacity);
+  } catch {
+    list.replaceChildren();
+    setText(note, 'The tuning sheet could not be read.');
+    return;
+  }
+  list.replaceChildren(...Object.values(values).map(({ label, why, display }) =>
+    el('div', { class: 'setting' },
+      el('span', { class: 'setting-label' }, label, el('small', { class: 'caption secondary', text: why })),
+      el('span', { class: 'number', text: display }))));
+  setText(note, `Balanced for ${bytes(capacity)} of memory. A preview: your settings above stay in charge until tuning is switched on.`);
 }
 
 function renderBadgeChoice() {
@@ -962,12 +1278,18 @@ async function start() {
   }
   mountIcons();
 
-  const [prefs, session] = await Promise.all([
+  const [prefs, session, local] = await Promise.all([
     readPrefs(),
-    chrome.storage.session.get(['growth', 'lastActive', 'history', 'processes', 'processesAt']),
+    chrome.storage.session.get(['growth', 'lastActive', 'processes', 'processesAt']),
+    chrome.storage.local.get(LOCAL_KEYS),
   ]);
   state.prefs = prefs;
   state.session = session;
+  state.local = local;
+  loadHeavySheet().then((sheet) => {
+    state.heavySheet = sheet;
+    schedule();
+  }).catch((error) => console.error('Ballast: heavy apps sheet', error));
   // Chrome takes a few seconds to measure every process on demand, so start
   // from the service worker's last sample (at most about 30 s old) and let
   // the first live update replace it. Actions re-check the process first.
@@ -1016,6 +1338,11 @@ async function start() {
       state.prefs = { ...state.prefs, ...changes.prefs.newValue };
       schedule();
     }
+    if (area === 'local' && LOCAL_KEYS.some((key) => key in changes)) {
+      for (const key of LOCAL_KEYS) if (key in changes) state.local[key] = changes[key].newValue;
+      if (changes.wins && state.pane === 'settings') renderWins();
+      schedule();
+    }
   });
 
   const list = $('list');
@@ -1041,6 +1368,16 @@ async function start() {
     render();
   });
   $('room-go').addEventListener('click', makeRoom);
+  $('stats-end').addEventListener('pointerenter', () => glideStats(true));
+  $('stats-start').addEventListener('pointerenter', () => glideStats(false));
+  $('day-toggle').addEventListener('click', () => {
+    state.showDay = !state.showDay;
+    renderDay();
+  });
+  $('spikes-save').addEventListener('click', saveSpikes);
+  $('heavy-section').addEventListener('pointerleave', () => settleHeavy(null, CLOSE_AFTER_MS));
+  $('open-performance').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://settings/performance' }));
+  $('clear-cache').addEventListener('click', onClearCache);
   $('more-moves').addEventListener('click', () => {
     state.showAllMoves = !state.showAllMoves;
     render();
@@ -1055,6 +1392,15 @@ async function start() {
     render();
   });
 
+  $('extensions-check').addEventListener('click', async () => {
+    // Must run inside the click: Chrome only shows the prompt for a user gesture.
+    const granted = await chrome.permissions.request({ permissions: ['management'] }).catch(() => false);
+    if (granted) renderExtensions();
+  });
+  $('extensions-list').addEventListener('click', (event) => {
+    const url = event.target.closest('[data-url]')?.dataset.url;
+    if (url) chrome.tabs.create({ url });
+  });
   $('tab-memory').addEventListener('click', () => setPane('memory'));
   $('open-settings').addEventListener('click', () => setPane('settings'));
   for (const [id, key, min, max, step] of NUMBER_PREFS) {

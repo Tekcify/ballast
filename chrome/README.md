@@ -64,7 +64,16 @@ Two clicks. Before ending, Ballast re-reads the process and refuses if the OS pi
 
 ## Interface
 
-The panel is Ballast's own Memory tab, ported: the same 404 pt panel and 16 pt gutter, Aspekta type, the fixed data colours, the quiet tinted buttons and the bottom tab bar. It shows Chrome's memory with the history chart (tinted where memory got cooked), the meter, legend and stat cards; **The move**, where Make room asks before it discards; and **Who's eating RAM**, where right-clicking a row discards it, ends it, copies its process ID or stops Ballast suggesting it. Light and dark follow the system. `Ctrl/⌘+1` and `+2` switch panes, `Ctrl/⌘+F` or `/` filters, and `Alt+Shift+B` (suggested) opens the panel.
+The panel is Ballast's own Memory tab, ported: the same 404 pt panel and 16 pt gutter, Aspekta type, the fixed data colours, the quiet tinted buttons (24 pt high, 6 pt corners) and the bottom tab bar.
+
+- **The summary is pinned**: Chrome's memory, the meter and a row of wide, short stat cards (System, CPU, Tabs, Idle, and Processes on Dev and Canary). The row is wider than the panel; resting the pointer near an edge glides it that way. CPU is the whole machine's, from `chrome.system.cpu`, so it works on every channel.
+- Below it, each section's header sticks while you scroll through that section:
+  - the history chart (tinted where memory got cooked, with a placeholder while the first readings come in) and legend. The chart is kept across Chrome restarts, for 30 minutes, as the Mac app keeps it across relaunches;
+  - **The move**, where Make room asks before it discards;
+  - **Last 24 hours**: how often memory got cooked, for how long, and the usual suspect, with the episodes and a file of spike snapshots;
+  - **Who's eating RAM**, where right-clicking a row discards it, ends it, copies its process ID or stops Ballast suggesting it;
+  - **Heavy apps**: sites from the shared [heavy-apps sheet](../shared/heavy-apps/heavy-apps.json), such as Figma, Google Docs, Slack or a local Jupyter, with their memory, what helps in the browser, and a one-click (confirmed) "put its other tabs to sleep". Resting on a row reveals its detail, one row at a time.
+- Settings add a **Checkup** line for Chrome's Memory Saver, **Storage** to clear Chrome's cache, and **Freed so far**. Light and dark follow the system. `Ctrl/⌘+1` and `+2` switch panes, `Ctrl/⌘+F` or `/` filters, and `Alt+Shift+B` (suggested) opens the panel.
 
 Type is [Aspekta](https://github.com/ivodolenc/aspekta), the typeface the Mac app bundles, and icons are [Lucide](https://lucide.dev) 1.86.0. Both are bundled so the panel works offline and under the extension's default content security policy. Licences are in [`licenses/`](licenses/).
 
@@ -78,9 +87,12 @@ Type is [Aspekta](https://github.com/ivodolenc/aspekta), the typeface the Mac ap
 | `storage` | Settings, and growth and idle history between service worker wake-ups |
 | `alarms` | Sampling every 30 seconds while the panel is closed |
 | `notifications` | The heads-up when memory runs low |
+| `system.cpu` | The CPU card and spike snapshots: the whole machine's processor use |
+| `browsingData` (optional, asked for on the first Clear) | Clearing Chrome's cache from Settings › Storage |
+| `management` (optional, asked for on Check my extensions) | Listing extensions that run on every site |
 | `favicon` | Tab icons from Chrome's cache, without fetching them from the web |
 
-Nothing leaves your machine.
+Nothing leaves your machine. Spike snapshots name sites by host only, never a page title or address, and are saved only when you click Save.
 
 ## Tests
 
@@ -94,6 +106,8 @@ The end-to-end run loads the extension unpacked into Chromium or Chrome for Test
 ## Known limits
 
 - Per-process memory exists only where Chrome exposes `chrome.processes`. On Stable no extension API reports a tab's memory, so Ballast does not show one.
+- Extensions can't read Chrome's own settings, so the Memory Saver line links to Chrome's Performance settings rather than saying whether it is on.
+- Chrome doesn't report the cache's size to extensions, so Clear doesn't say how much it freed, and Freed so far counts cache clears rather than bytes.
 - Memory pressure uses available memory only (below 12% warning, below 5% critical), the same thresholds as Windows Ballast. Chrome does not expose commit charge.
 - Chrome's toolbar renderer is recognised by its English task title (`Tool: …`). Other UI languages may show it as a plain renderer.
 - The automated end-to-end run uses Chrome for Testing 158, headless, on Linux.

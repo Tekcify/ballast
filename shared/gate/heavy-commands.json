@@ -1,0 +1,22 @@
+{
+  "about": "Commands that load the whole machine: type checks, test runs, builds, headless browsers and container builds. ballast gate counts any running process whose command line contains one of these as a heavy job, even if it was started without the gate. A pattern matches as a whole word. Excludes are editor helpers and idle daemons that would otherwise look like jobs forever. The Claude Code hook reads a shell command the way the shell would: quoted text and the arguments of textTools (grep, echo, git and the like) are only text, so searching for a job is never mistaken for running one. A matched process that has run for 10 minutes using under 1% of a core is idle and not counted.",
+  "version": 1,
+  "patterns": [
+    "tsc --noEmit", "tsc -b", "tsc --build", "vue-tsc",
+    "vitest", "jest", "pytest", "playwright", "puppeteer", "--headless",
+    "next build", "vite build", "webpack", "turbo run", "nx run", "eslint",
+    "cargo build", "cargo test", "swift build", "swift test", "xcodebuild",
+    "gradle", "mvn", "dotnet build", "dotnet test", "go build", "go test", "bazel",
+    "Blender --background", "docker compose up", "docker compose build", "docker-compose up", "docker-compose build", "docker build"
+  ],
+  "excludes": [
+    "Code Helper", ".vscode/extensions", ".cursor/extensions", "eslintServer", "copilot", "@playwright/mcp",
+    "GradleDaemon", "VBCSCompiler", "MSBuild.dll /nodemode", "ballast gate"
+  ],
+  "textTools": [
+    "grep", "egrep", "fgrep", "rg", "ag", "pgrep", "pkill", "ps", "echo", "printf", "cat", "head", "tail", "less",
+    "sed", "awk", "cut", "sort", "uniq", "wc", "tr", "man", "which", "type", "command", "git", "gh", "cd", "test", "[",
+    "ls", "find", "du", "df", "stat", "file", "readlink", "realpath", "dirname", "basename", "tree", "mdfind", "open", "xattr"
+  ],
+  "shells": ["sh", "bash", "zsh", "dash", "fish"]
+}

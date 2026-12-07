@@ -123,6 +123,22 @@ public class DeletionGuardTests
         Assert.Null(guard.Rejection(@"C:\Users\me\work\web\.turbo"));
     }
 
+    /// A target naming one folder or file allows exactly that path, not what
+    /// sits inside it. Temp is emptied entry by entry, so its direct children
+    /// stay allowed, and only those.
+    [Fact]
+    public void SinglePathTargetsAllowOnlyThemselves()
+    {
+        var guard = Guard();
+        Assert.Null(guard.Rejection(@"C:\Users\me\.gradle\caches"));
+        Assert.Equal("not a path Ballast knows how to clean", guard.Rejection(@"C:\Users\me\.gradle\caches\modules-2"));
+        Assert.NotNull(guard.Rejection(@"C:\Users\me\AppData\Local\npm-cache\_cacache\index-v5"));
+
+        Assert.Null(guard.Rejection(@"C:\Users\me\AppData\Local\Temp"));
+        Assert.Null(guard.Rejection(@"C:\Users\me\AppData\Local\Temp\installer-123"));
+        Assert.NotNull(guard.Rejection(@"C:\Users\me\AppData\Local\Temp\installer-123\payload"));
+    }
+
     [Fact]
     public void ReportOnlyTargetsAreNeverAllowed()
     {
@@ -380,6 +396,35 @@ public class ScannerTests
             Assert.Equal("code/shop · android\\app\\build", android.Title);
             Assert.True(android.ProjectActive == false);
             Assert.Equal(StorageGroup.Builds, android.Group);
+        }
+        finally
+        {
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AbletonsDecodingCacheIsItsOwnHeldItem()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var home = Path.Combine(Path.GetTempPath(), "ballast-home-" + Guid.NewGuid());
+        var folders = KnownFolders.ForHome(home);
+        var decoding = Path.Combine(folders.RoamingAppData, "Ableton", "Cache", "Cache", "Decoding");
+        Directory.CreateDirectory(decoding);
+        await File.WriteAllBytesAsync(Path.Combine(decoding, "blob"), new byte[2_000_000]);
+        try
+        {
+            var found = new List<CleanupItem>();
+            var running = new RunningProcesses([new(@"C:\ProgramData\Ableton\Live 12 Suite\Program\Ableton Live 12 Suite.exe")]);
+            await new StorageScanner(folders, new BusyProbe(running))
+                .ScanAsync(false, _ => { }, items => { lock (found) found.AddRange(items); }, CancellationToken.None);
+
+            var item = Assert.Single(found);
+            Assert.Equal("Decoding cache", item.Title);
+            Assert.True(WinPath.SameAs(decoding, item.Path));
+            Assert.Equal(Risk.Review, item.Risk);
+            Assert.Equal("Ableton Live 12 Suite", item.HeldBy);
         }
         finally
         {

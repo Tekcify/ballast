@@ -13,16 +13,22 @@ public sealed record LinuxProcess
     public string? Executable { get; init; }
     public string? WorkingDirectory { get; init; }
     public string CommandLine { get; init; } = "";
+    /// <summary>The command line as the kernel keeps it, one entry per argument.</summary>
+    public IReadOnlyList<string> Arguments { get; init; } = [];
     public uint UserId { get; init; }
     public ulong MemoryBytes { get; init; }
     public ulong StartTicks { get; init; }
+    /// <summary>User plus system time, in clock ticks.</summary>
+    public ulong CpuTicks { get; init; }
 }
 
 public sealed class Procfs(string root = "/proc")
 {
+    public Dictionary<string, ulong> MemInfo() => ParseMemInfo(File.ReadAllText(Path.Combine(root, "meminfo")));
+
     public LinuxMemory Memory()
     {
-        var info = ParseMemInfo(File.ReadAllText(Path.Combine(root, "meminfo")));
+        var info = MemInfo();
         var stall = ParseStall(TryRead(Path.Combine(root, "pressure", "memory")));
         return ToMemory(info, stall);
     }
@@ -80,6 +86,25 @@ public sealed class Procfs(string root = "/proc")
         return (text[(open + 1)..close], parent, start);
     }
 
+    /// <summary>User plus system time from a stat line, in clock ticks.</summary>
+    public static ulong ParseCpuTicks(string text)
+    {
+        var close = text.LastIndexOf(')');
+        if (close < 0) return 0;
+        var rest = text[(close + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (rest.Length < 13) return 0;
+        return (ulong.TryParse(rest[11], CultureInfo.InvariantCulture, out var user) ? user : 0)
+            + (ulong.TryParse(rest[12], CultureInfo.InvariantCulture, out var system) ? system : 0);
+    }
+
+    /// <summary>Seconds since boot, or null when /proc/uptime cannot be read.</summary>
+    public double? UptimeSeconds()
+    {
+        var text = TryRead(Path.Combine(root, "uptime"));
+        var first = text?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return first is not null && double.TryParse(first, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
     public ulong? StartTicks(int pid)
     {
         var stat = TryRead(Path.Combine(root, pid.ToString(CultureInfo.InvariantCulture), "stat"));
@@ -99,6 +124,7 @@ public sealed class Procfs(string root = "/proc")
             var fields = ParseStatus(status);
             if (fields.ResidentBytes == 0) continue;
             var rollup = TryRead(Path.Combine(directory, "smaps_rollup"));
+            var cmdline = TryRead(Path.Combine(directory, "cmdline")) ?? "";
             var proportional = rollup is null ? 0 : ParseMemInfo(rollup).GetValueOrDefault("Pss");
             result.Add(new LinuxProcess
             {
@@ -106,11 +132,13 @@ public sealed class Procfs(string root = "/proc")
                 ParentPid = parsed.ParentPid,
                 Command = parsed.Command,
                 StartTicks = parsed.StartTicks,
+                CpuTicks = ParseCpuTicks(stat),
                 UserId = fields.UserId,
                 MemoryBytes = proportional > 0 ? proportional : fields.ResidentBytes,
                 Executable = Executable(LinkTarget(Path.Combine(directory, "exe"))),
                 WorkingDirectory = LinkTarget(Path.Combine(directory, "cwd")),
-                CommandLine = (TryRead(Path.Combine(directory, "cmdline")) ?? "").Replace('\0', ' ').Trim(),
+                CommandLine = cmdline.Replace('\0', ' ').Trim(),
+                Arguments = cmdline.Split('\0', StringSplitOptions.RemoveEmptyEntries),
             });
         }
         return result;

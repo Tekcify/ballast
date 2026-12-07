@@ -28,10 +28,15 @@
     "processes",
     "tabs",
     "system.memory",
+    "system.cpu",
     "storage",
     "alarms",
     "notifications",
     "favicon"
+  ],
+  "optional_permissions": [
+    "management",
+    "browsingData"
   ],
   "commands": {
     "_execute_action": {

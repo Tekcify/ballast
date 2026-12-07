@@ -259,7 +259,8 @@ internal sealed class StorageSystem : IStorageProbe, ICleanupFileOps
         return new RunningProcesses(running);
     }
 
-    private static unsafe string? CommandLine(int pid)
+    /// <summary>A process's command line, read from its own memory. Only same-session processes are readable.</summary>
+    internal static unsafe string? CommandLine(int pid)
     {
         var handle = Native.OpenProcess(Native.ProcessQueryInformation | Native.ProcessVmRead, false, pid);
         if (handle == 0) return null;

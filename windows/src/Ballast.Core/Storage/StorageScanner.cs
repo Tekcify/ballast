@@ -281,6 +281,7 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
             foreach (var match in list)
             {
                 if (WinPath.Components(match).Length - rootDepth > target.MaxDepth) continue;
+                if (target.Excludes(match)) continue;
                 if (target.RequiredSibling is { } sibling && !File.Exists(WinPath.Join(WinPath.Parent(match), sibling))) continue;
 
                 var candidate = new Candidate(match, target);

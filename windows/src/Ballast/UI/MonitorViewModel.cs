@@ -221,6 +221,11 @@ public sealed class MonitorViewModel : Observable
 
     private readonly ProcessSampler _sampler = new();
     private readonly GrowthTracker _growth = new();
+    private readonly VitalsTracker _vitalsTracker = new();
+    private readonly SpikeRecorder _spikeRecorder = new();
+    private ChurnRate? _churn;
+    private LoadReading? _load;
+    private IReadOnlyList<SpikeSnapshot.Tool> _spikeTools = [];
     private readonly Dictionary<string, DateTime> _lastActive = [];
     private readonly HeadsUpPolicy _policy = new();
     private readonly DispatcherTimer _timer;
@@ -236,6 +241,90 @@ public sealed class MonitorViewModel : Observable
     private MemorySample? _memory;
     private DiskSample? _disk;
     private IReadOnlyList<AppGroup> _groups = [];
+
+    /// <summary>Named tools from the last sample: agents, MCP servers, language servers.</summary>
+    public ToolReport Tools { get; private set; } = ToolReport.Empty;
+
+    private readonly ToolActivity _toolActivity = new();
+    private readonly Dictionary<string, (DateTime At, bool? Found)> _fileChecks = [];
+    private (DateTime At, IReadOnlyList<OpenWorkspace> Workspaces) _editorState = (DateTime.MinValue, []);
+    private static readonly string RoamingFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+    /// <summary>Running heavy apps and editor windows with their tools, biggest first.</summary>
+    public HeavySection Heavy { get; }
+
+    private IReadOnlyList<ToolWindowEntry> _toolEntries = [];
+    private IReadOnlyList<RunningHeavyApp> _heavyApps = [];
+    private IReadOnlyList<CheckItem> _checks = [];
+    private DateTime _checksAt = DateTime.MinValue;
+
+    /// <summary>
+    /// Runs on the sampling thread. Checkup lines are read only while a running heavy
+    /// app refers to one, and at most once a minute; they read other apps' settings files.
+    /// </summary>
+    private IReadOnlyList<CheckItem> ChecksFor(IReadOnlyList<RunningHeavyApp> running, DateTime now)
+    {
+        if (!running.Any(r => r.App.Checkup.Count > 0)) return _checks;
+        if (now - _checksAt < TimeSpan.FromMinutes(1)) return _checks;
+        _checksAt = now;
+        try { return SettingsViewModel.GatherChecks().ToArray(); }
+        catch (Exception ex) { CrashLog.Write("heavy checkup", ex); return _checks; }
+    }
+
+    private void RebuildHeavy()
+    {
+        var scanned = Storage.Items;
+        Heavy.Update([
+            .. _toolEntries,
+            .. _heavyApps.Select(r => new HeavyAppEntry(r, scanned, _checks)),
+        ]);
+    }
+
+    /// <summary>Runs on the sampling thread: reads working folders, editor state and project files.</summary>
+    private (IReadOnlyList<ToolWindow> Windows, IReadOnlyList<LanguageGap> Gaps) BuildToolWindows(ToolReport tools, DateTime now)
+    {
+        if (tools.Copies.Count == 0) return ([], []);
+        var folders = new Dictionary<int, string>();
+        foreach (var copy in tools.Copies)
+        {
+            if (Probes.WorkingDirectoryOf(copy.Root.Pid) is { } cwd) folders[copy.Root.Pid] = cwd;
+        }
+        if (now - _editorState.At > TimeSpan.FromSeconds(30)) _editorState = (now, EditorState.Read(RoamingFolder));
+        var windows = ToolWindows.Build(tools, folders, _editorState.Workspaces);
+        var gaps = ToolWindows.LanguageGaps(windows, (root, patterns) =>
+        {
+            // A project's files change slowly, and the walk is not free.
+            var key = root + "|" + string.Join(',', patterns);
+            lock (_fileChecks)
+            {
+                if (_fileChecks.TryGetValue(key, out var known) && now - known.At < TimeSpan.FromMinutes(10)) return known.Found;
+            }
+            var found = ToolWindows.HasFiles(root, patterns);
+            lock (_fileChecks) _fileChecks[key] = (now, found);
+            return found;
+        });
+        return (windows, gaps);
+    }
+
+    private void ApplyToolWindows(IReadOnlyList<ToolWindow> windows, IReadOnlyList<LanguageGap> gaps, DateTime now)
+    {
+        _toolActivity.Record(Tools.Copies.Select(c => (c.Root, c.CpuPercent >= 1.0)), now);
+        var idleAfter = TimeSpan.FromMinutes(Settings.IdleMinutes);
+        var shown = windows
+            .Where(w => w.Tools.Any(t => t.Kind is ToolKind.Agent or ToolKind.LanguageServer or ToolKind.Mcp))
+            .Select(w => (Title: ToolLines.Title(w), Window: w,
+                Lines: ToolLines.For(w, gaps, root => _toolActivity.IdleFor(root, now), idleAfter)))
+            .ToArray();
+        _toolEntries = shown
+            .Select(e => new ToolWindowEntry(
+                e.Title,
+                e.Window.MemoryBytes,
+                e.Lines.Select(l => new ToolLineItem(l.Name, l.Detail, Fmt.Bytes(l.MemoryBytes), l.IsWarning)).ToArray()))
+            .ToArray();
+        _spikeTools = shown
+            .SelectMany(e => e.Lines.Select(l => new SpikeSnapshot.Tool(e.Title, l.Name, l.Detail, l.MemoryBytes)))
+            .ToArray();
+    }
     private IReadOnlyList<MeterSegment> _segments = [];
     private IReadOnlyList<LegendItem> _legend = [];
     private IReadOnlyList<Vital> _vitals = [];
@@ -262,10 +351,18 @@ public sealed class MonitorViewModel : Observable
         _diskHistory = _ledger.DiskHistory();
         _wins = _ledger.Wins();
         Storage = new StorageViewModel(this);
+        Storage.Changed += RebuildHeavy;
         Apps = new AppsViewModel(this);
         Analyze = new AnalyzeViewModel(this);
         Battery = new BatteryViewModel();
         Preferences = new SettingsViewModel(this);
+        Heavy = new HeavySection(
+            openStorage: () => RequestPane(Pane.Storage),
+            openCheckup: () =>
+            {
+                RequestPane(Pane.Settings);
+                Preferences.RequestChecks();
+            });
         Updates = new UpdateViewModel(this);
         _policy.Cooldown = TimeSpan.FromMinutes(settings.CooldownMinutes);
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Max(settings.RefreshSeconds, 1)) };
@@ -284,6 +381,11 @@ public sealed class MonitorViewModel : Observable
             SyncGroups();
         });
         Refresh = new Command(() => _ = SampleAsync());
+        OpenSpikes = new Command(() =>
+        {
+            Directory.CreateDirectory(Probes.SpikeFolder);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Probes.SpikeFolder}\"") { UseShellExecute = true });
+        });
     }
 
     public Settings Settings { get; }
@@ -308,6 +410,7 @@ public sealed class MonitorViewModel : Observable
     public Command ToggleLog { get; }
     public Command ToggleShowAll { get; }
     public Command Refresh { get; }
+    public Command OpenSpikes { get; }
 
     public event Action<Pane>? OpenPaneRequested;
     public event Action<HeadsUpDecision>? HeadsUpRequested;
@@ -330,6 +433,7 @@ public sealed class MonitorViewModel : Observable
     public bool HasMemory => _memory is not null;
     public string UsedText => _memory is null ? "" : Fmt.Bytes(_memory.UsedBytes);
     public string OfText => _memory is null ? "" : $"of {Fmt.Bytes(_memory.TotalBytes)} in use";
+    public string HeadroomText => _memory is null || _memory.KernelBytes == 0 ? "" : _memory.HeadroomLine;
     public IReadOnlyList<MeterSegment> Segments => _segments;
     public IReadOnlyList<LegendItem> Legend => _legend;
     public IReadOnlyList<Vital> Vitals => _vitals;
@@ -516,8 +620,21 @@ public sealed class MonitorViewModel : Observable
                 var processes = _sampler.Sample();
                 var windows = Probes.Windows(out var foreground);
                 var groups = Grouping.Build(processes, windows, foreground, _sampler.Describe, now);
-                return (Memory: Probes.Memory(_sampler.CompressedBytes), Disk: Probes.Disk(), Groups: groups, At: now);
+                var tools = ToolFinder.Find(processes);
+                var windowsOfTools = BuildToolWindows(tools, now);
+                var heavy = HeavyApps.Running(groups);
+                return (Memory: Probes.Memory(_sampler.CompressedBytes), Disk: Probes.Disk(), Groups: groups, Tools: tools,
+                    ToolWindows: windowsOfTools, Heavy: heavy, Checks: ChecksFor(heavy, now),
+                    Counters: Probes.Counters(now, _sampler.CompressionCpuTime), At: now);
             });
+            Tools = snapshot.Tools;
+            if (snapshot.Counters is { } counters) _vitalsTracker.Record(counters);
+            _churn = _vitalsTracker.Churn;
+            _load = _vitalsTracker.Load(Environment.ProcessorCount);
+            ApplyToolWindows(snapshot.ToolWindows.Windows, snapshot.ToolWindows.Gaps, snapshot.At);
+            _heavyApps = snapshot.Heavy;
+            _checks = snapshot.Checks;
+            RebuildHeavy();
             Apply(snapshot.Memory, snapshot.Disk, snapshot.Groups, snapshot.At);
         }
         catch (Exception ex)
@@ -561,6 +678,7 @@ public sealed class MonitorViewModel : Observable
             ];
             _vitals = BuildVitals(memory, disk, groups);
             RebuildAdvice(now);
+            RecordSpike(memory, now);
         }
 
         SyncGroups();
@@ -601,12 +719,62 @@ public sealed class MonitorViewModel : Observable
         if (disk is not null && _diskHistory.Record(disk.AvailableBytes, now)) _ledger.Save(_diskHistory);
     }
 
+    /// <summary>Processor busy share over the last minute, once there is a minute to read.</summary>
+    public LoadReading? Load => _load;
+
+    /// <summary>Compression and hard-fault rates over the last minute.</summary>
+    public ChurnRate? Churn => _churn;
+
+    public int SpikeCount { get; private set; } = SpikeRecorder.Count(Probes.SpikeFolder);
+
+    public string SpikeText => SpikeCount == 0 ? "" : $"{Fmt.Plural(SpikeCount, "saved snapshot")} of what was running";
+
+    /// <summary>Saves a snapshot when pressure, load or churn spike, at most every 15 minutes.</summary>
+    private void RecordSpike(MemorySample memory, DateTime now)
+    {
+        var reasons = SpikeRecorder.Reasons(memory.Pressure, _load, _churn);   // measured, never the forced test pressure
+        if (!_spikeRecorder.ShouldSave(reasons, now)) return;
+        var snapshot = new SpikeSnapshot
+        {
+            At = now,
+            Reasons = reasons,
+            Pressure = memory.Pressure.ToString().ToLowerInvariant(),
+            BusyPercent = _load is { } load ? Math.Round(load.BusyFraction * 100, 1) : null,
+            Cores = _load?.Cores,
+            UsedBytes = memory.UsedBytes,
+            TotalBytes = memory.TotalBytes,
+            KernelBytes = memory.KernelBytes,
+            CompressedBytes = memory.CompressedBytes,
+            CommitBytes = memory.CommitBytes,
+            CommitLimitBytes = memory.CommitLimitBytes,
+            CompressionCpuPercent = _churn is { } churn ? Math.Round(churn.CompressionCpuShare * 100, 1) : null,
+            HardFaultBytesPerSecond = _churn?.HardFaultBytesPerSecond,
+            Apps = _groups.Take(40).Select(g => new SpikeSnapshot.App(g.Name, g.MemoryBytes, g.CpuPercent, g.ProcessCount)).ToArray(),
+            Tools = _spikeTools,
+        };
+        _ = Task.Run(() =>
+        {
+            SpikeRecorder.Save(snapshot, Probes.SpikeFolder);
+            var count = SpikeRecorder.Count(Probes.SpikeFolder);
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                SpikeCount = count;
+                Raise(nameof(SpikeCount));
+                Raise(nameof(SpikeText));
+            });
+        });
+    }
+
     private IReadOnlyList<Vital> BuildVitals(MemorySample memory, DiskSample? disk, IReadOnlyList<AppGroup> groups)
     {
+        // Once a minute has been seen, the CPU card is the minute's busy share: the
+        // figure ballast gate calls load on Windows. Until then, this sample's.
         var cpu = Math.Min(groups.Sum(g => g.CpuPercent), 100);
+        var busy = _load is { } load ? load.Value : Fmt.Percent(cpu / 100);
+        var hot = _load?.IsOverloaded ?? cpu >= 90;
         var vitals = new List<Vital>
         {
-            new("CPU", Fmt.Percent(cpu / 100), cpu >= 90 ? Palette.Warning : Palette.Neutral),
+            new("CPU", busy, hot ? Palette.Warning : Palette.Neutral),
             new("Commit", Fmt.Percent(memory.CommitFraction),
                 memory.CommitFraction >= MemorySample.CriticalCommit ? Palette.Critical
                 : memory.CommitFraction >= MemorySample.WarningCommit ? Palette.Warning : Palette.Neutral),
@@ -635,6 +803,8 @@ public sealed class MonitorViewModel : Observable
             LastActive = _lastActive,
             ReclaimableStorage = Storage.Reclaimable,
             DiskForecast = DiskForecast,
+            Tools = Tools,
+            Churn = _churn,
         }, Settings, now);
 
         CollectionSync.Sync(Advice, _advice, a => a.Id, vm => vm.Id, a => new AdviceItem(a, this), (vm, a) => vm.Update(a));
@@ -853,3 +1023,6 @@ public sealed class MonitorViewModel : Observable
         _ => string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1],
     };
 }
+
+public sealed record ToolLineItem(string Name, string Detail, string MemoryText, bool IsWarning);
+

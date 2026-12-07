@@ -68,6 +68,22 @@ public class AdvisorExtrasTests
     }
 
     [Fact]
+    public void GrowingDevServersGetTheirTip()
+    {
+        var growth = new GrowthTracker();
+        for (var step = 0; step < 8; step++) growth.Record([Group("Next.js", 2 + step * 0.3, app: false)], Now.AddSeconds(step * 15));
+        var advice = Assert.Single(Advisor.Advise(Input([Group("Next.js", 4.1, app: false)], growth), new Settings(), Now));
+        Assert.Contains("NODE_OPTIONS=--max-old-space-size", advice.Detail);
+    }
+
+    [Fact]
+    public void DevServersThatOnlyRunBigGetNoTip()
+    {
+        var advice = Assert.Single(Advisor.Advise(Input([Group("Next.js", 8, app: false)]), new Settings(), Now));
+        Assert.DoesNotContain("NODE_OPTIONS", advice.Detail);
+    }
+
+    [Fact]
     public void LiveStateAppsAreFlaggedSoMakeRoomSkipsThem()
     {
         var advice = Assert.Single(Advisor.Advise(Input([Group("vmmem", 8, app: false)]), new Settings(), Now));

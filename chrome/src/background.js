@@ -1,7 +1,12 @@
 // Ballast's monitor loop for Chrome. Every 30 seconds (the shortest period
-// chrome.alarms allows) it samples memory, feeds the growth tracker, records
-// the graph, updates the toolbar badge and decides on a heads-up. The panel
+// chrome.alarms allows) it samples memory and CPU, feeds the growth tracker,
+// records the graph and the pressure log, saves a spike snapshot when things
+// go wrong, updates the toolbar badge and decides on a heads-up. The panel
 // samples live on its own while it is open and reads this state for history.
+//
+// The graph, the pressure log, spike snapshots and "Freed so far" live in
+// storage.local, so they are still there after Chrome restarts, as the Mac
+// app keeps its chart across relaunches. The rest is per-session.
 
 import { advise } from './core/advisor.js';
 import { bytes, badgeBytes, percent } from './core/fmt.js';
@@ -9,11 +14,17 @@ import { GrowthTracker } from './core/growth.js';
 import { Decision, HeadsUpPolicy } from './core/headsup.js';
 import { discardableTabs } from './core/model.js';
 import { Pressure, pressureLabel } from './core/pressure.js';
-import { buildSnapshot, freeUp, readMemory, readPrefs, readTabs, sampleProcesses } from './chrome.js';
+import { cpuBetween } from './core/cpu.js';
+import { PressureJournal } from './core/journal.js';
+import * as spikes from './core/spikes.js';
+import { buildSnapshot, freeUp, readCpu, readMemory, readPrefs, readTabs, recordWin, sampleProcesses, winOf } from './chrome.js';
 
 const ALARM = 'sample';
 const NOTE_ID = 'ballast-heads-up';
+// Readings older than this are dropped, so a long gap never stretches the
+// chart into one flat line. Matches the Mac's keepAcrossLaunch.
 const HISTORY_MS = 30 * 60_000;
+const CULPRITS = 3;
 // The panel and every action ask for an extra sample. Growth only counts
 // samples at least this far apart, so a burst of extra ticks cannot squeeze
 // the 16-sample window under the minute the leak check needs.
@@ -48,11 +59,13 @@ function ensureAlarm() {
 function tick() {
   return serial(async () => {
     const now = Date.now();
-    const s = await session(['growth', 'growthAt', 'headsUp', 'lastActive', 'history']);
+    const s = await session(['growth', 'growthAt', 'headsUp', 'lastActive', 'cpuTotals']);
+    const kept = await chrome.storage.local.get(['history', 'journal', 'spikesAt']);
     const prefs = await readPrefs();
     const lastActive = s.lastActive ?? {};
 
-    const [memory, processes, tabs] = await Promise.all([readMemory(), sampleProcesses(), readTabs(lastActive)]);
+    const [memory, processes, tabs, cpuTotals] = await Promise.all([readMemory(), sampleProcesses(), readTabs(lastActive), readCpu()]);
+    const cpu = cpuBetween(s.cpuTotals, cpuTotals);
 
     const openIds = new Set(tabs.map((t) => String(t.id)));
     for (const id of Object.keys(lastActive)) if (!openIds.has(id)) delete lastActive[id];
@@ -66,13 +79,35 @@ function tick() {
       growthAt = now;
     }
 
-    const history = (s.history ?? []).concat([{
+    const history = (kept.history ?? []).concat([{
       t: now,
       total: memory?.capacity ?? 0,
       available: memory?.availableCapacity ?? 0,
       chrome: snapshot.chromeBytes,
       pressure: snapshot.pressure,
+      cpu,
     }]).filter((p) => p.t >= now - HISTORY_MS);
+
+    // The pressure log names the heaviest processes from the worst moment.
+    // Tab mode has no figures, so its episodes carry no culprits.
+    const journal = PressureJournal.fromJSON(kept.journal);
+    const total = memory?.capacity ?? 0;
+    const usedFraction = total ? (total - (memory.availableCapacity ?? 0)) / total : 0;
+    const culprits = snapshot.units
+      .filter((u) => u.memoryBytes != null && u.type !== 'browser')
+      .sort((a, b) => b.memoryBytes - a.memoryBytes)
+      .slice(0, CULPRITS)
+      .map((u) => ({ name: u.ignoreKey || u.name, bytes: u.memoryBytes }));
+    journal.observe(snapshot.pressure, usedFraction, culprits, now);
+
+    const saved = { history, journal: journal.toJSON() };
+    const why = spikes.reasons({ pressure: snapshot.pressure, cpu });
+    if (spikes.due(why, kept.spikesAt, now)) {
+      const { spikes: list } = await chrome.storage.local.get('spikes');
+      saved.spikes = spikes.keep(list, spikes.snapshotOf({ now, why, pressure: pressureLabel(snapshot.pressure), memory, chromeBytes: snapshot.chromeBytes, cpu, units: snapshot.units }));
+      saved.spikesAt = now;
+    }
+    await chrome.storage.local.set(saved);
 
     const advice = advise({ ...snapshot, growth, prefs, now });
     await setBadge(snapshot, prefs);
@@ -90,7 +125,7 @@ function tick() {
       growthAt,
       headsUp: policy.toJSON(),
       lastActive,
-      history,
+      cpuTotals,
       mode: snapshot.mode,
       // The panel paints this at once, then replaces it with live data.
       processes: processes ?? null,
@@ -147,7 +182,15 @@ function openPanelPage() {
 // MARK: Listeners, registered synchronously so a cold start still gets them
 
 chrome.runtime.onInstalled.addListener(() => { ensureAlarm(); tick(); });
-chrome.runtime.onStartup.addListener(() => { ensureAlarm(); tick(); });
+chrome.runtime.onStartup.addListener(() => {
+  ensureAlarm();
+  // Chrome was closed: an episode still open ends where it was last seen.
+  serial(async () => {
+    const { journal } = await chrome.storage.local.get('journal');
+    const log = PressureJournal.fromJSON(journal);
+    if (log.closeDangling()) await chrome.storage.local.set({ journal: log.toJSON() });
+  }).then(tick);
+});
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === ALARM) tick(); });
 
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => serial(async () => {
@@ -173,7 +216,7 @@ chrome.notifications.onButtonClicked.addListener((id, index) => {
     const action = notified?.buttons?.[index];
     // The same discard-then-look-again as the panel; the stored unit's OS pid
     // stops it ending a process that has since been reused.
-    if (action === 'discard' && notified.unit) await freeUp([notified.unit]);
+    if (action === 'discard' && notified.unit) await recordWin(winOf(await freeUp([notified.unit])));
     if (action === 'snooze') {
       const policy = new HeadsUpPolicy(headsUp);
       policy.snooze(SNOOZE_MS, Date.now());
@@ -192,7 +235,8 @@ chrome.notifications.onClicked.addListener((id) => {
 chrome.notifications.onClosed.addListener((id, byUser) => {
   if (id !== NOTE_ID || !byUser) return;
   serial(async () => {
-    const { headsUp, history = [] } = await session(['headsUp', 'history']);
+    const { headsUp } = await session('headsUp');
+    const { history = [] } = await chrome.storage.local.get('history');
     const policy = new HeadsUpPolicy(headsUp);
     policy.dismissed(history.at(-1)?.pressure ?? Pressure.Warning, Date.now());
     await chrome.storage.session.set({ headsUp: policy.toJSON() });

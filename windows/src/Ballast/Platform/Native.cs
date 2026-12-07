@@ -6,6 +6,9 @@ internal static unsafe class Native
 {
     public const int StatusInfoLengthMismatch = unchecked((int)0xC0000004);
     public const int SystemProcessInformation = 5;
+    public const int SystemPerformanceInformation = 2;
+    /// <summary>PageReadCount in SYSTEM_PERFORMANCE_INFORMATION: pages read from disk for hard faults.</summary>
+    public const int PageReadCountOffset = 80;
     public const uint ProcessQueryLimitedInformation = 0x1000;
     public const uint ProcessQueryInformation = 0x0400;
     public const uint ProcessVmRead = 0x0010;
@@ -159,6 +162,9 @@ internal static unsafe class Native
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool QueryMemoryResourceNotification(nint handle, out int state);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
 
     [DllImport("ntdll.dll")]
     public static extern int NtQuerySystemInformation(int infoClass, void* buffer, int length, out int returnLength);
