@@ -142,7 +142,7 @@ struct MemoryPane: View {
 
     /// The app's one-click caches as the last storage scan found them.
     private func storageFor(_ app: HeavyApp) -> [(title: String, bytes: UInt64)] {
-        app.storage.compactMap { title in
+        app.macStorage.compactMap { title in
             let items = monitor.storageItems.filter { $0.title == title }
             guard !items.isEmpty else { return nil }
             return (title, items.reduce(0) { $0 + $1.sizeBytes })
@@ -1113,7 +1113,7 @@ private struct HeavyAppDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !running.app.storage.isEmpty { clearable }
+            if !running.app.macStorage.isEmpty { clearable }
             if running.app.id == "jupyter" { IdleKernelsLine() }
             ForEach(checks) { check in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

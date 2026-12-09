@@ -1,273 +1,353 @@
 {
-  "about": "Heavy apps any professional might live in, and what helps each one. Every Ballast app reads this file. match: substrings of the running app's path or name (Mac) or executable path or name (Windows), case-insensitive; web: substrings of a tab's host and path, for the Chrome extension. tips: show = a setting the user changes, with the menu path; know = why it is heavy. A tip shows in the browser only when it has a web field: the path there (show) or the note as it holds there (know). storage: titles of Storage rules that clear this app's caches in one click, after a confirm, with the app quit. checkup: ids of Checkup lines about this app (docker, chrome, node), shown with their live status and fix instead of repeating them as tips. Add apps here; README.md beside this file records the sources.",
-  "version": 1,
+  "about": "Heavy apps any professional might live in, and what helps each one. Every Ballast app reads this file. match: substrings of the running app's path or name (Mac) or executable path or name (Windows), case-insensitive; web: substrings of a tab's host and path, for the Chrome extension. tips: show = a setting the user changes, with the menu path; know = why it is heavy. A tip shows in the browser only when it has a web field: the path there (show) or the note as it holds there (know). storage: titles of Storage rules that clear this app's caches in one click, after a confirm, with the app quit. checkup: ids of Checkup lines about this app (docker, chrome, node), shown with their live status and fix instead of repeating them as tips. Add apps here; README.md beside this file records the sources. since: the release an app first appeared in. checked: what has been confirmed for each platform (mac, windows, web), each with the release it arrived in and its source; an app's own checked covers its identifiers. A tip or a storage rule shows on a platform only once it is checked there, so support grows release by release (see README, Phases).",
+  "version": 2,
   "apps": [
     {
       "id": "premiere",
       "name": "Premiere",
       "field": "video",
+      "since": "1.5",
       "match": { "mac": ["/Adobe Premiere"], "windows": ["\\Adobe Premiere"] },
-      "storage": ["Media cache files", "Media cache database"],
+      "checked": {},
+      "storage": [
+        { "title": "Media cache files", "checked": { "mac": { "since": "1.5", "source": "README F1" }, "windows": { "since": "1.5", "source": "README F1" } } },
+        { "title": "Media cache database", "checked": { "mac": { "since": "1.5", "source": "README F1" }, "windows": { "since": "1.5", "source": "README F1" } } }
+      ],
       "tips": [
-        { "kind": "show", "title": "Clear old cache on its own", "mac": "Premiere > Settings > Media Cache > Automatically delete cache files older than", "windows": "Edit > Preferences > Media Cache > Automatically delete cache files older than" },
-        { "kind": "show", "title": "Free a sequence's render files", "mac": "Sequence > Delete Render Files", "windows": "Sequence > Delete Render Files", "warning": "Renders can take hours to make again." }
+        { "kind": "show", "title": "Clear old cache on its own", "mac": "Premiere > Settings > Media Cache > Automatically delete cache files older than", "windows": "Edit > Preferences > Media Cache > Automatically delete cache files older than", "checked": {} },
+        { "kind": "show", "title": "Free a sequence's render files", "mac": "Sequence > Delete Render Files", "windows": "Sequence > Delete Render Files", "warning": "Renders can take hours to make again.", "checked": {} }
       ]
     },
     {
       "id": "after-effects",
       "name": "After Effects",
       "field": "video",
+      "since": "1.5",
       "match": { "mac": ["/Adobe After Effects"], "windows": ["\\AfterFX.exe"] },
-      "storage": ["Media cache files", "Media cache database"],
+      "checked": {},
+      "storage": [
+        { "title": "Media cache files", "checked": { "mac": { "since": "1.5", "source": "README F1" }, "windows": { "since": "1.5", "source": "README F1" } } },
+        { "title": "Media cache database", "checked": { "mac": { "since": "1.5", "source": "README F1" }, "windows": { "since": "1.5", "source": "README F1" } } }
+      ],
       "tips": [
-        { "kind": "show", "title": "Free memory now", "mac": "Edit > Purge > All Memory & Disk Cache", "windows": "Edit > Purge > All Memory & Disk Cache", "warning": "Cached preview frames render again." },
-        { "kind": "show", "title": "Empty the disk cache", "mac": "After Effects > Settings > Media & Disk Cache > Empty Disk Cache", "windows": "Edit > Preferences > Media & Disk Cache > Empty Disk Cache" }
+        { "kind": "show", "title": "Free memory now", "mac": "Edit > Purge > All Memory & Disk Cache", "windows": "Edit > Purge > All Memory & Disk Cache", "warning": "Cached preview frames render again.", "checked": {} },
+        { "kind": "show", "title": "Empty the disk cache", "mac": "After Effects > Settings > Media & Disk Cache > Empty Disk Cache", "windows": "Edit > Preferences > Media & Disk Cache > Empty Disk Cache", "checked": {} }
       ]
     },
     {
       "id": "media-encoder",
       "name": "Media Encoder",
       "field": "video",
+      "since": "1.5",
       "match": { "mac": ["/Adobe Media Encoder"], "windows": ["\\Adobe Media Encoder"] },
-      "storage": ["Media cache files", "Media cache database"],
+      "checked": {},
+      "storage": [
+        { "title": "Media cache files", "checked": { "mac": { "since": "1.5", "source": "README F1" }, "windows": { "since": "1.5", "source": "README F1" } } },
+        { "title": "Media cache database", "checked": { "mac": { "since": "1.5", "source": "README F1" }, "windows": { "since": "1.5", "source": "README F1" } } }
+      ],
       "tips": []
     },
     {
       "id": "audition",
       "name": "Audition",
       "field": "audio",
+      "since": "1.5",
       "match": { "mac": ["/Adobe Audition"], "windows": ["\\Adobe Audition"] },
-      "storage": ["Media cache files", "Media cache database"],
+      "checked": {},
+      "storage": [
+        { "title": "Media cache files", "checked": { "mac": { "since": "1.5", "source": "README F1" }, "windows": { "since": "1.5", "source": "README F1" } } },
+        { "title": "Media cache database", "checked": { "mac": { "since": "1.5", "source": "README F1" }, "windows": { "since": "1.5", "source": "README F1" } } }
+      ],
       "tips": []
     },
     {
       "id": "photoshop",
       "name": "Photoshop",
       "field": "design",
+      "since": "1.5",
       "match": { "mac": ["/Adobe Photoshop"], "windows": ["\\Photoshop.exe"], "web": ["photoshop.adobe.com/"] },
-      "storage": ["Camera Raw cache"],
+      "checked": {},
+      "storage": [
+        { "title": "Camera Raw cache", "checked": { "mac": { "since": "1.5", "source": "README F2" } } }
+      ],
       "tips": [
-        { "kind": "show", "title": "Free memory now", "mac": "Edit > Purge > All", "windows": "Edit > Purge > All", "warning": "Clears undo history, and it can't be undone." },
-        { "kind": "show", "title": "Keep fewer undo steps", "mac": "Photoshop > Settings > Performance > History States (20 to 30)", "windows": "Edit > Preferences > Performance > History States (20 to 30)" },
-        { "kind": "know", "text": "Photoshop takes 70% of memory by default. Lower Memory Usage in the same Performance settings if other apps need room." }
+        { "kind": "show", "title": "Free memory now", "mac": "Edit > Purge > All", "windows": "Edit > Purge > All", "warning": "Clears undo history, and it can't be undone.", "checked": {} },
+        { "kind": "show", "title": "Keep fewer undo steps", "mac": "Photoshop > Settings > Performance > History States (20 to 30)", "windows": "Edit > Preferences > Performance > History States (20 to 30)", "checked": {} },
+        { "kind": "know", "text": "Photoshop takes 70% of memory by default. Lower Memory Usage in the same Performance settings if other apps need room.", "checked": {} }
       ]
     },
     {
       "id": "lightroom-classic",
       "name": "Lightroom Classic",
       "field": "photo",
+      "since": "1.5",
       "match": { "mac": ["/Adobe Lightroom Classic"], "windows": ["\\Lightroom.exe"] },
-      "storage": ["Camera Raw cache", "Catalog previews"],
+      "checked": {},
+      "storage": [
+        { "title": "Camera Raw cache", "checked": { "mac": { "since": "1.5", "source": "README F2" } } },
+        { "title": "Catalog previews", "checked": { "mac": { "since": "1.6", "source": "README F3" }, "windows": { "since": "1.6", "source": "README F3" } } }
+      ],
       "tips": [
-        { "kind": "show", "title": "Discard full-size previews", "mac": "Library > Previews > Discard 1:1 Previews", "windows": "Library > Previews > Discard 1:1 Previews" },
-        { "kind": "show", "title": "Discard them on a schedule", "mac": "Lightroom Classic > Catalog Settings > File Handling > Automatically Discard 1:1 Previews", "windows": "Edit > Catalog Settings > File Handling > Automatically Discard 1:1 Previews" }
+        { "kind": "show", "title": "Discard full-size previews", "mac": "Library > Previews > Discard 1:1 Previews", "windows": "Library > Previews > Discard 1:1 Previews", "checked": {} },
+        { "kind": "show", "title": "Discard them on a schedule", "mac": "Lightroom Classic > Catalog Settings > File Handling > Automatically Discard 1:1 Previews", "windows": "Edit > Catalog Settings > File Handling > Automatically Discard 1:1 Previews", "checked": {} }
       ]
     },
     {
       "id": "lightroom",
       "name": "Lightroom",
       "field": "photo",
+      "since": "1.5",
       "match": { "mac": ["/Adobe Lightroom.app"], "windows": [], "web": ["lightroom.adobe.com/"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Cap the local cache", "mac": "Adobe Lightroom > Settings > Cache", "windows": "Edit > Preferences > Cache" },
-        { "kind": "know", "text": "Originals stay in the cloud, so a smaller cache only means photos download again when opened." }
+        { "kind": "show", "title": "Cap the local cache", "mac": "Adobe Lightroom > Settings > Cache", "windows": "Edit > Preferences > Cache", "checked": {} },
+        { "kind": "know", "text": "Originals stay in the cloud, so a smaller cache only means photos download again when opened.", "checked": {} }
       ]
     },
     {
       "id": "illustrator",
       "name": "Illustrator",
       "field": "design",
+      "since": "1.5",
       "match": { "mac": ["/Adobe Illustrator"], "windows": ["\\Illustrator.exe"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Give it a scratch disk with room", "mac": "Illustrator > Settings > Plug-ins & Scratch Disk", "windows": "Edit > Preferences > Plug-ins & Scratch Disk" }
+        { "kind": "show", "title": "Give it a scratch disk with room", "mac": "Illustrator > Settings > Plug-ins & Scratch Disk", "windows": "Edit > Preferences > Plug-ins & Scratch Disk", "checked": {} }
       ]
     },
     {
       "id": "indesign",
       "name": "InDesign",
       "field": "design",
+      "since": "1.5",
       "match": { "mac": ["/Adobe InDesign"], "windows": ["\\InDesign.exe"] },
-      "storage": ["Cache, keeping Recovery"],
+      "checked": {},
+      "storage": [
+        { "title": "Cache, keeping Recovery", "checked": { "mac": { "since": "1.6", "source": "README F4" } } }
+      ],
       "tips": [
-        { "kind": "show", "title": "Lighter image display", "mac": "InDesign > Settings > Display Performance > Typical", "windows": "Edit > Preferences > Display Performance > Typical" },
-        { "kind": "know", "text": "Its cache folder also holds InDesign Recovery, which keeps unsaved work, so Ballast clears everything else and leaves Recovery alone." }
+        { "kind": "show", "title": "Lighter image display", "mac": "InDesign > Settings > Display Performance > Typical", "windows": "Edit > Preferences > Display Performance > Typical", "checked": {} },
+        { "kind": "know", "text": "Its cache folder also holds InDesign Recovery, which keeps unsaved work, so Ballast clears everything else and leaves Recovery alone.", "checked": {} }
       ]
     },
     {
       "id": "figma",
       "name": "Figma",
       "field": "design",
-      "match": { "mac": ["/Figma.app"], "windows": ["\\Figma.exe"], "web": ["figma.com/design/", "figma.com/file/", "figma.com/board/", "figma.com/proto/", "figma.com/slides/"] },
+      "since": "1.5",
+      "match": { "mac": ["/Figma.app"], "windows": ["\\Figma.exe"], "web": ["figma.com/design/", "figma.com/file/", "figma.com/board/", "figma.com/proto/", "figma.com/slides/", "figma.com/deck/"] },
+      "checked": { "web": { "since": "1.6", "source": "https://developers.figma.com/docs/embeds/embed-figma-file/" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "See which file is heavy", "mac": "Main menu > View > Memory usage", "windows": "Main menu > View > Memory usage", "web": "Main menu > View > Memory usage" },
-        { "kind": "know", "text": "Each file has a 2 GB memory limit. Hidden layers, big component libraries and large images use most of it.", "web": "Each file has a 2 GB memory limit. Hidden layers, big component libraries and large images use most of it." }
+        { "kind": "show", "title": "See how much memory this file uses", "mac": "Main menu > View > Memory usage", "windows": "Main menu > View > Memory usage", "web": "Main menu > View > Memory usage", "checked": { "mac": { "since": "1.6", "source": "https://help.figma.com/hc/en-us/articles/360040528173-Reduce-memory-usage-in-files" }, "windows": { "since": "1.6", "source": "https://help.figma.com/hc/en-us/articles/360040528173-Reduce-memory-usage-in-files" }, "web": { "since": "1.6", "source": "https://help.figma.com/hc/en-us/articles/360040528173-Reduce-memory-usage-in-files" } } },
+        { "kind": "know", "text": "Figma has a memory limit of about 2 GB per tab. Hidden layers, big component libraries and large images use most of it.", "web": "Figma has a memory limit of about 2 GB per tab. Hidden layers, big component libraries and large images use most of it.", "checked": { "mac": { "since": "1.6", "source": "https://help.figma.com/hc/en-us/articles/360040528173-Reduce-memory-usage-in-files" }, "windows": { "since": "1.6", "source": "https://help.figma.com/hc/en-us/articles/360040528173-Reduce-memory-usage-in-files" }, "web": { "since": "1.6", "source": "https://help.figma.com/hc/en-us/articles/360040528173-Reduce-memory-usage-in-files" } } }
       ]
     },
     {
       "id": "affinity",
       "name": "Affinity",
       "field": "design",
+      "since": "1.5",
       "match": { "mac": ["/Affinity"], "windows": ["\\Affinity"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Cap its memory and undo", "mac": "Affinity > Settings > Performance", "windows": "Edit > Settings > Performance" }
+        { "kind": "show", "title": "Cap its memory and undo", "mac": "Affinity > Settings > Performance", "windows": "Edit > Settings > Performance", "checked": {} }
       ]
     },
     {
       "id": "davinci-resolve",
       "name": "DaVinci Resolve",
       "field": "video",
+      "since": "1.5",
       "match": { "mac": ["/DaVinci Resolve.app"], "windows": ["\\Resolve.exe"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Lower its memory limit", "mac": "DaVinci Resolve > Preferences > System > Memory and GPU", "windows": "DaVinci Resolve > Preferences > System > Memory and GPU" },
-        { "kind": "show", "title": "Delete unused render cache", "mac": "Playback > Delete Render Cache > Unused", "windows": "Playback > Delete Render Cache > Unused" },
-        { "kind": "know", "text": "Resolve may use up to 75% of memory by default. Optimized and proxy media take hours to make, so Ballast never clears them." }
+        { "kind": "show", "title": "Lower its memory limit", "mac": "DaVinci Resolve > Preferences > System > Memory and GPU", "windows": "DaVinci Resolve > Preferences > System > Memory and GPU", "checked": {} },
+        { "kind": "show", "title": "Delete unused render cache", "mac": "Playback > Delete Render Cache > Unused", "windows": "Playback > Delete Render Cache > Unused", "checked": {} },
+        { "kind": "know", "text": "Resolve may use up to 75% of memory by default. Optimized and proxy media take hours to make, so Ballast never clears them.", "checked": {} }
       ]
     },
     {
       "id": "final-cut-pro",
       "name": "Final Cut Pro",
       "field": "video",
+      "since": "1.5",
       "match": { "mac": ["/Final Cut Pro.app"], "windows": [] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Delete unused render files", "mac": "Select the library, then File > Delete Generated Library Files > Delete Render Files > Unused Only", "windows": "" },
-        { "kind": "know", "text": "Never change files inside a .fcpbundle library by hand: it can damage the library." }
+        { "kind": "show", "title": "Delete unused render files", "mac": "Select the library, then File > Delete Generated Library Files > Delete Render Files > Unused Only", "windows": "", "checked": {} },
+        { "kind": "know", "text": "Never change files inside a .fcpbundle library by hand: it can damage the library.", "checked": {} }
       ]
     },
     {
       "id": "logic-pro",
       "name": "Logic Pro",
       "field": "audio",
+      "since": "1.5",
       "match": { "mac": ["/Logic Pro"], "windows": [] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Remove sound packs you don't use", "mac": "Logic Pro > Sound Library > Manage Packs", "windows": "" },
-        { "kind": "know", "text": "The full Sound Library is about 72 GB. It can move to an external drive: Logic Pro > Settings > General > Sound Library." }
+        { "kind": "show", "title": "Remove sound packs you don't use", "mac": "Logic Pro > Sound Library > Manage Packs", "windows": "", "checked": {} },
+        { "kind": "know", "text": "The full Sound Library is about 72 GB. It can move to an external drive: Logic Pro > Settings > General > Sound Library.", "checked": {} }
       ]
     },
     {
       "id": "ableton-live",
       "name": "Ableton Live",
       "field": "audio",
+      "since": "1.5",
       "match": { "mac": ["/Ableton Live"], "windows": ["\\Ableton Live"] },
-      "storage": ["Decoding cache"],
+      "checked": {},
+      "storage": [
+        { "title": "Decoding cache", "checked": { "mac": { "since": "1.5", "source": "README F6" }, "windows": { "since": "1.5", "source": "README F6" } } }
+      ],
       "tips": [
-        { "kind": "show", "title": "Cap the decoding cache", "mac": "Live > Settings > File & Folder > Decoding Cache", "windows": "Options > Settings > File & Folder > Decoding Cache" }
+        { "kind": "show", "title": "Cap the decoding cache", "mac": "Live > Settings > File & Folder > Decoding Cache", "windows": "Options > Settings > File & Folder > Decoding Cache", "checked": {} }
       ]
     },
     {
       "id": "fl-studio",
       "name": "FL Studio",
       "field": "audio",
+      "since": "1.5",
       "match": { "mac": ["/FL Studio"], "windows": ["\\FL64.exe"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Let idle plug-ins sleep", "mac": "Tools > Macros > Switch smart disable for all plugins", "windows": "Tools > Macros > Switch smart disable for all plugins", "warning": "Long reverb or delay tails can cut off." }
+        { "kind": "show", "title": "Let idle plug-ins sleep", "mac": "Tools > Macros > Switch smart disable for all plugins", "windows": "Tools > Macros > Switch smart disable for all plugins", "warning": "Long reverb or delay tails can cut off.", "checked": {} }
       ]
     },
     {
       "id": "pro-tools",
       "name": "Pro Tools",
       "field": "audio",
+      "since": "1.5",
       "match": { "mac": ["/Pro Tools.app"], "windows": ["\\ProTools.exe"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Use a smaller disk cache", "mac": "Setup > Playback Engine > Disk Playback > Cache Size", "windows": "Setup > Playback Engine > Disk Playback > Cache Size" }
+        { "kind": "show", "title": "Use a smaller disk cache", "mac": "Setup > Playback Engine > Disk Playback > Cache Size", "windows": "Setup > Playback Engine > Disk Playback > Cache Size", "checked": {} }
       ]
     },
     {
       "id": "obs",
       "name": "OBS Studio",
       "field": "streaming",
+      "since": "1.5",
       "match": { "mac": ["/OBS.app"], "windows": ["\\obs64.exe"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Sleep hidden browser sources", "mac": "Browser source > Properties > Shutdown source when not visible", "windows": "Browser source > Properties > Shutdown source when not visible", "warning": "The page reloads when shown again." }
+        { "kind": "show", "title": "Sleep hidden browser sources", "mac": "Browser source > Properties > Shutdown source when not visible", "windows": "Browser source > Properties > Shutdown source when not visible", "warning": "The page reloads when shown again.", "checked": {} }
       ]
     },
     {
       "id": "blender",
       "name": "Blender",
       "field": "3d",
+      "since": "1.5",
       "match": { "mac": ["/Blender.app"], "windows": ["\\blender.exe"] },
+      "checked": { "mac": { "since": "1.6", "source": "https://docs.blender.org/manual/en/latest/getting_started/installing/macos.html" }, "windows": { "since": "1.6", "source": "https://docs.blender.org/manual/en/latest/advanced/command_line/launch/windows.html" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Cap undo memory", "mac": "Blender > Preferences > System > Memory & Limits", "windows": "Edit > Preferences > System > Memory & Limits" }
+        { "kind": "show", "title": "Cap undo memory", "mac": "Edit > Preferences > System > Memory & Limits", "windows": "Edit > Preferences > System > Memory & Limits", "checked": { "mac": { "since": "1.6", "source": "Blender source: scripts/startup/bl_ui/space_userpref.py (Memory & Limits) and space_topbar.py (Edit > Preferences)" }, "windows": { "since": "1.6", "source": "Blender source: scripts/startup/bl_ui/space_userpref.py (Memory & Limits) and space_topbar.py (Edit > Preferences)" } } }
       ]
     },
     {
       "id": "cinema-4d",
       "name": "Cinema 4D",
       "field": "3d",
+      "since": "1.5",
       "match": { "mac": ["/Cinema 4D"], "windows": ["\\Cinema 4D.exe"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Lower undo depth", "mac": "Cinema 4D > Preferences > Memory", "windows": "Edit > Preferences > Memory" },
-        { "kind": "know", "text": "Redshift's cache folder is never cleaned on its own. Its location is in Redshift Preferences > Cache." }
+        { "kind": "show", "title": "Lower undo depth", "mac": "Cinema 4D > Preferences > Memory", "windows": "Edit > Preferences > Memory", "checked": {} },
+        { "kind": "know", "text": "Redshift's cache folder is never cleaned on its own. Its location is in Redshift Preferences > Cache.", "checked": {} }
       ]
     },
     {
       "id": "unity",
       "name": "Unity",
       "field": "3d",
+      "since": "1.5",
       "match": { "mac": ["/Unity.app", "/Unity Hub.app"], "windows": ["\\Unity.exe", "\\Unity Hub.exe"] },
-      "storage": ["Package cache"],
+      "checked": {},
+      "storage": [
+        { "title": "Package cache", "checked": { "mac": { "since": "1.5", "source": "README F9" }, "windows": { "since": "1.5", "source": "README F9" } } }
+      ],
       "tips": [
-        { "kind": "show", "title": "Cap the lighting cache", "mac": "Unity > Settings > GI Cache > Maximum Cache Size", "windows": "Edit > Preferences > GI Cache > Maximum Cache Size" },
-        { "kind": "know", "text": "A project's Library folder is rebuilt by a full reimport that can take hours, so Ballast never clears it." }
+        { "kind": "show", "title": "Cap the lighting cache", "mac": "Unity > Settings > GI Cache > Maximum Cache Size", "windows": "Edit > Preferences > GI Cache > Maximum Cache Size", "checked": {} },
+        { "kind": "know", "text": "A project's Library folder is rebuilt by a full reimport that can take hours, so Ballast never clears it.", "checked": {} }
       ]
     },
     {
       "id": "unreal",
       "name": "Unreal Engine",
       "field": "3d",
+      "since": "1.5",
       "match": { "mac": ["/UnrealEditor"], "windows": ["\\UnrealEditor.exe"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "know", "text": "Its shader and asset cache rebuilds when a project opens, which can take a long time, so Ballast leaves it alone." }
+        { "kind": "know", "text": "Its shader and asset cache rebuilds when a project opens, which can take a long time, so Ballast leaves it alone.", "checked": {} }
       ]
     },
     {
       "id": "jetbrains",
       "name": "JetBrains IDE",
       "field": "code",
+      "since": "1.5",
       "match": { "mac": ["/IntelliJ IDEA", "/PyCharm", "/WebStorm", "/Rider", "/GoLand", "/CLion", "/PhpStorm", "/RubyMine", "/DataGrip"], "windows": ["\\idea64.exe", "\\pycharm64.exe", "\\webstorm64.exe", "\\rider64.exe", "\\goland64.exe", "\\clion64.exe", "\\phpstorm64.exe"] },
-      "storage": ["Old versions' caches"],
+      "checked": {},
+      "storage": [
+        { "title": "Old versions' caches", "checked": { "mac": { "since": "1.6", "source": "README F7" }, "windows": { "since": "1.6", "source": "README F7" } } }
+      ],
       "tips": [
-        { "kind": "show", "title": "Change its memory limit", "mac": "Help > Change Memory Settings", "windows": "Help > Change Memory Settings" },
-        { "kind": "show", "title": "Remove old versions' folders", "mac": "Help > Delete Leftover IDE Directories", "windows": "Help > Delete Leftover IDE Directories" }
+        { "kind": "show", "title": "Change its memory limit", "mac": "Help > Change Memory Settings", "windows": "Help > Change Memory Settings", "checked": {} },
+        { "kind": "show", "title": "Remove old versions' folders", "mac": "Help > Delete Leftover IDE Directories", "windows": "Help > Delete Leftover IDE Directories", "checked": {} }
       ]
     },
     {
       "id": "android-studio",
       "name": "Android Studio",
       "field": "code",
+      "since": "1.5",
       "match": { "mac": ["/Android Studio.app"], "windows": ["\\studio64.exe"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Change its memory limit", "mac": "Help > Change Memory Settings", "windows": "Help > Change Memory Settings" }
+        { "kind": "show", "title": "Change its memory limit", "mac": "Help > Change Memory Settings", "windows": "Help > Change Memory Settings", "checked": {} }
       ]
     },
     {
       "id": "xcode",
       "name": "Xcode",
       "field": "code",
+      "since": "1.5",
       "match": { "mac": ["/Xcode.app"], "windows": [] },
-      "storage": ["Derived data", "Xcode cache"],
+      "checked": {},
+      "storage": [
+        { "title": "Derived data", "checked": { "mac": { "since": "1.5", "source": "Ballast developer cache rule" } } },
+        { "title": "Xcode cache", "checked": { "mac": { "since": "1.5", "source": "Ballast developer cache rule" } } }
+      ],
       "tips": [
-        { "kind": "know", "text": "Simulators keep running after you stop an app. Quit the Simulator app when you're done testing." }
+        { "kind": "know", "text": "Simulators keep running after you stop an app. Quit the Simulator app when you're done testing.", "checked": {} }
       ]
     },
     {
       "id": "docker-desktop",
       "name": "Docker Desktop",
       "field": "code",
+      "since": "1.5",
       "match": { "mac": ["/Docker.app/"], "windows": ["\\Docker Desktop.exe"] },
+      "checked": {},
       "storage": [],
       "checkup": ["docker"],
       "tips": []
@@ -276,77 +356,95 @@
       "id": "jupyter",
       "name": "Jupyter",
       "field": "data",
+      "since": "1.5",
       "match": { "mac": ["jupyter"], "windows": ["jupyter"], "web": ["localhost:8888/", "127.0.0.1:8888/"] },
+      "checked": { "web": { "since": "1.6", "source": "https://github.com/jupyter-server/jupyter_server/blob/main/jupyter_server/__init__.py (default port 8888)" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Shut down kernels you're done with", "mac": "Running Terminals and Kernels panel > Shut Down", "windows": "Running Terminals and Kernels panel > Shut Down", "web": "Running Terminals and Kernels panel > Shut Down", "warning": "Variables held in that kernel are lost; the notebook file stays." }
+        { "kind": "show", "title": "Shut down kernels you're done with", "mac": "Running Terminals and Kernels panel > Shut Down", "windows": "Running Terminals and Kernels panel > Shut Down", "web": "Running Terminals and Kernels panel > Shut Down", "warning": "Variables held in that kernel are lost; the notebook file stays.", "checked": { "web": { "since": "1.6", "source": "https://jupyterlab.readthedocs.io/en/stable/user/running.html" } } }
       ]
     },
     {
       "id": "rstudio",
       "name": "RStudio",
       "field": "data",
+      "since": "1.5",
       "match": { "mac": ["/RStudio.app"], "windows": ["\\rstudio.exe"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Stop reloading old workspaces", "mac": "Tools > Global Options > General > Save workspace to .RData on exit: Never", "windows": "Tools > Global Options > General > Save workspace to .RData on exit: Never" }
+        { "kind": "show", "title": "Stop reloading old workspaces", "mac": "Tools > Global Options > General > Save workspace to .RData on exit: Never", "windows": "Tools > Global Options > General > Save workspace to .RData on exit: Never", "checked": {} }
       ]
     },
     {
       "id": "matlab",
       "name": "MATLAB",
       "field": "data",
+      "since": "1.5",
       "match": { "mac": ["/MATLAB_"], "windows": ["\\MATLAB.exe"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Check its Java heap", "mac": "Home > Settings > MATLAB > General > Java Heap Memory", "windows": "Home > Settings > MATLAB > General > Java Heap Memory" }
+        { "kind": "show", "title": "Check its Java heap", "mac": "Home > Settings > MATLAB > General > Java Heap Memory", "windows": "Home > Settings > MATLAB > General > Java Heap Memory", "checked": {} }
       ]
     },
     {
       "id": "teams",
       "name": "Microsoft Teams",
       "field": "office",
+      "since": "1.5",
       "match": { "mac": ["/Microsoft Teams.app"], "windows": ["\\ms-teams.exe"], "web": ["teams.microsoft.com/", "teams.live.com/", "teams.cloud.microsoft/"] },
-      "storage": ["Teams cache"],
+      "checked": { "web": { "since": "1.6", "source": "https://support.microsoft.com/en-us/teams/meetings/use-microsoft-teams-on-the-web" } },
+      "storage": [
+        { "title": "Teams cache", "checked": { "windows": { "since": "1.5", "source": "README F11" } } }
+      ],
       "tips": [
-        { "kind": "know", "text": "Quit Teams fully after calls; closing the window keeps it running." }
+        { "kind": "know", "text": "Quit Teams fully after calls; closing the window keeps it running.", "checked": {} }
       ]
     },
     {
       "id": "slack",
       "name": "Slack",
       "field": "office",
+      "since": "1.5",
       "match": { "mac": ["/Slack.app"], "windows": ["\\slack.exe"], "web": ["app.slack.com/"] },
+      "checked": { "web": { "since": "1.6", "source": "https://slack.com/help/articles/221769328-Locate-your-Slack-URL-or-ID" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Clear its cache, staying signed in", "mac": "Help > Troubleshooting > Clear Cache and Restart", "windows": "Menu > Help > Troubleshooting > Clear Cache and Restart" }
+        { "kind": "show", "title": "Clear its cache, staying signed in", "mac": "Help > Troubleshooting > Clear Cache and Restart", "windows": "Menu > Help > Troubleshooting > Clear Cache and Restart", "checked": {} }
       ]
     },
     {
       "id": "zoom",
       "name": "Zoom",
       "field": "office",
-      "match": { "mac": ["/zoom.us.app"], "windows": ["\\Zoom.exe"], "web": ["app.zoom.us/"] },
+      "since": "1.5",
+      "match": { "mac": ["/zoom.us.app"], "windows": ["\\Zoom.exe"], "web": ["app.zoom.us/", "zoom.us/wc/"] },
+      "checked": { "web": { "since": "1.6", "source": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0064261" } },
       "storage": [],
       "tips": [
-        { "kind": "know", "text": "Closing the window leaves Zoom's helpers running. Quit it after calls; virtual backgrounds also cost a lot of processor." }
+        { "kind": "know", "text": "Closing the window leaves Zoom's helpers running. Quit it after calls; virtual backgrounds also cost a lot of processor.", "checked": {} }
       ]
     },
     {
       "id": "excel",
       "name": "Excel",
       "field": "office",
+      "since": "1.5",
       "match": { "mac": ["/Microsoft Excel.app"], "windows": ["\\EXCEL.EXE"] },
+      "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "know", "text": "32-bit Excel can't use more than 2 GB however much memory you have. Check under File > Account > About Excel." }
+        { "kind": "know", "text": "32-bit Excel can't use more than 2 GB however much memory you have. Check under File > Account > About Excel.", "checked": {} }
       ]
     },
     {
       "id": "google-docs",
       "name": "Google Docs, Sheets and Slides",
       "field": "office",
+      "since": "1.5",
       "match": { "mac": [], "windows": [], "web": ["docs.google.com/"] },
+      "checked": { "web": { "since": "1.6", "source": "https://support.google.com/docs/answer/7068618" } },
       "storage": [],
       "tips": []
     },
@@ -354,7 +452,9 @@
       "id": "canva",
       "name": "Canva",
       "field": "design",
+      "since": "1.5",
       "match": { "mac": [], "windows": [], "web": ["canva.com/design/"] },
+      "checked": {},
       "storage": [],
       "tips": []
     },
@@ -362,7 +462,9 @@
       "id": "notion",
       "name": "Notion",
       "field": "office",
-      "match": { "mac": [], "windows": [], "web": ["notion.so/"] },
+      "since": "1.5",
+      "match": { "mac": [], "windows": [], "web": ["app.notion.com/", "notion.so/"] },
+      "checked": { "web": { "since": "1.6", "source": "https://developers.notion.com/page/changelog (2026-07-15: notion.so moves to app.notion.com)" } },
       "storage": [],
       "tips": []
     },
@@ -370,7 +472,9 @@
       "id": "miro",
       "name": "Miro",
       "field": "design",
+      "since": "1.5",
       "match": { "mac": [], "windows": [], "web": ["miro.com/app/"] },
+      "checked": { "web": { "since": "1.6", "source": "https://help.miro.com/hc/en-us/articles/360012524559-Collaboration-with-Visitors" } },
       "storage": [],
       "tips": []
     },
@@ -378,7 +482,9 @@
       "id": "chrome",
       "name": "Chrome",
       "field": "everyday",
+      "since": "1.5",
       "match": { "mac": ["/Google Chrome.app"], "windows": ["\\chrome.exe"] },
+      "checked": { "mac": { "since": "1.6", "source": "https://support.google.com/chrome/a/answer/6271282" }, "windows": { "since": "1.6", "source": "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md" } },
       "storage": [],
       "checkup": ["chrome"],
       "tips": []

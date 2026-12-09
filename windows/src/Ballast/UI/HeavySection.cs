@@ -370,7 +370,7 @@ public sealed class HeavyAppEntry : HeavyEntry
         Checks = checks.Where(c => app.Checkup.Contains(c.Id) && c.Passed is not null).ToList();
         var failing = Checks.Count(c => c.Passed == false);
         GlanceWarning = failing == 0 ? "" : $" · {failing} to fix";
-        HasStorage = app.Storage.Count > 0;
+        HasStorage = HeavyApps.WindowsStorage(app).Count > 0;
         Caches = caches.Select(c => new HeavyCacheLine(c.Title, Fmt.Bytes(c.Bytes))).ToList();
         StorageNote = HeavyApps.StorageNote(app, caches, scanned.Count > 0);
         ShowsOpenStorage = scanned.Count == 0 || caches.Count > 0;

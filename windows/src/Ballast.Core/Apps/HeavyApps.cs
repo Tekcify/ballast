@@ -18,12 +18,30 @@ public sealed class HeavyApp
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Field { get; set; } = "";
+    /// <summary>The release the app first appeared in.</summary>
+    public string Since { get; set; } = "";
     public HeavyAppMatch Match { get; set; } = new();
-    /// <summary>Titles of Storage rules that clear this app's caches.</summary>
-    public List<string> Storage { get; set; } = [];
+    /// <summary>Platforms (mac, windows, web) whose identifiers in Match have been confirmed.</summary>
+    public Dictionary<string, HeavyAppProof> Checked { get; set; } = [];
+    /// <summary>Storage rules that clear this app's caches, each confirmed per platform.</summary>
+    public List<HeavyAppStorage> Storage { get; set; } = [];
     /// <summary>Ids of Checkup lines about this app, such as docker or chrome.</summary>
     public List<string> Checkup { get; set; } = [];
     public List<HeavyAppTip> Tips { get; set; } = [];
+}
+
+/// <summary>That something was confirmed for a platform: the release it arrived in, and where it was confirmed.</summary>
+public sealed class HeavyAppProof
+{
+    public string Since { get; set; } = "";
+    public string Source { get; set; } = "";
+}
+
+/// <summary>A Storage rule, by its title, confirmed per platform.</summary>
+public sealed class HeavyAppStorage
+{
+    public string Title { get; set; } = "";
+    public Dictionary<string, HeavyAppProof> Checked { get; set; } = [];
 }
 
 public sealed class HeavyAppMatch
@@ -45,6 +63,8 @@ public sealed class HeavyAppTip
     public string? Warning { get; set; }
     /// <summary>How the tip reads in a browser; the Chrome extension shows only tips that have one.</summary>
     public string? Web { get; set; }
+    /// <summary>Platforms the tip has been confirmed on. It shows only there.</summary>
+    public Dictionary<string, HeavyAppProof> Checked { get; set; } = [];
 }
 
 public static class HeavyApps
@@ -119,15 +139,23 @@ public static class HeavyApps
         return found;
     }
 
-    /// <summary>Tips that apply on Windows: every note, and settings with a Windows menu path.</summary>
+    /// <summary>
+    /// Tips shown on Windows: confirmed there, and either a note or a setting with a
+    /// Windows menu path. Support grows by release: an unconfirmed tip stays hidden
+    /// rather than risk being wrong.
+    /// </summary>
     public static IReadOnlyList<HeavyAppTip> WindowsTips(HeavyApp app) =>
-        app.Tips.Where(t => t.Kind == "know" || !string.IsNullOrEmpty(t.Windows)).ToList();
+        app.Tips.Where(t => t.Checked.ContainsKey("windows") && (t.Kind == "know" || !string.IsNullOrEmpty(t.Windows))).ToList();
+
+    /// <summary>Titles of the Storage rules confirmed on Windows.</summary>
+    public static IReadOnlyList<string> WindowsStorage(HeavyApp app) =>
+        app.Storage.Where(s => s.Checked.ContainsKey("windows")).Select(s => s.Title).ToList();
 
     /// <summary>The app's one-click caches as the last storage scan found them, empty ones left out.</summary>
     public static IReadOnlyList<HeavyAppCache> Caches(HeavyApp app, IEnumerable<CleanupItem> scanned)
     {
         var items = scanned.ToList();
-        return app.Storage
+        return WindowsStorage(app)
             .Select(title => new HeavyAppCache(title, items.Where(i => i.Title == title).Aggregate(0UL, (sum, i) => sum + i.SizeBytes)))
             .Where(c => c.Bytes > 0)
             .ToList();

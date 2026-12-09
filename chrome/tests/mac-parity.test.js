@@ -217,3 +217,13 @@ test('only sites from 1 GB get a row, unless Chrome gives no figures', () => {
   assert.equal(heavyEnough({ memoryBytes: 1023 * MB }), false);
   assert.equal(heavyEnough({ memoryBytes: null }), true, 'tab mode keeps every site');
 });
+
+test('a tip shows in the browser only once it is confirmed there', () => {
+  const app = { tips: [
+    { kind: 'know', text: 'x', web: 'worded for the browser' },
+    { kind: 'know', text: 'y', web: 'worded for the browser', checked: { web: { since: '1.6', source: 'vendor page' } } },
+    { kind: 'know', text: 'z', web: 'worded for the browser', checked: { mac: { since: '1.6', source: 'vendor page' } } },
+  ] };
+  assert.equal(webTips(app).length, 1);
+  for (const sheetApp of webApps(sheet)) for (const tip of webTips(sheetApp)) assert.ok(sheetApp.tips.find((t) => t.web === tip.body)?.checked?.web);
+});

@@ -27,10 +27,13 @@ export function appForTab(tab, apps) {
   return apps.find((app) => app.match.web.some((p) => p && place.includes(p.toLowerCase()))) ?? null;
 }
 
-/** Tips that hold in a browser, worded for it. */
+/**
+ * Tips that hold in a browser, worded for it, and confirmed there. Support grows
+ * by release: an unconfirmed tip stays hidden rather than risk being wrong.
+ */
 export function webTips(app) {
   return (app.tips ?? [])
-    .filter((tip) => tip.web)
+    .filter((tip) => tip.web && tip.checked?.web)
     .map((tip) => ({ kind: tip.kind, title: tip.title ?? '', body: tip.web, warning: tip.warning ?? null }));
 }
 

@@ -37,14 +37,13 @@ struct HeavyAppsTests {
         }
     }
 
-    /// Every one-click fix is a Storage rule this Mac has, rebuildable, and locked while the app runs.
+    /// Every one-click fix confirmed for the Mac is a Storage rule this Mac has, rebuildable, and locked while the app runs.
     @Test func everyStorageLinkIsAMacRuleHeldByItsApp() throws {
         let sheet = try #require(HeavyApps.sheet)
         for app in sheet.apps where !app.match.mac.isEmpty {
-            for title in app.storage {
+            for title in app.macStorage {
                 guard let target = targets.first(where: { $0.title == title }) else {
-                    // Windows-only rules, such as the Teams cache, are linked from apps that also run on Windows.
-                    #expect(app.match.windows.isEmpty == false, "\(app.id) links \(title), which no Mac rule has")
+                    Issue.record("\(app.id) confirms \(title) for the Mac, which no Mac rule has")
                     continue
                 }
                 #expect(target.risk == .safe || target.risk == .review, "\(title) must rebuild")
@@ -54,6 +53,47 @@ struct HeavyAppsTests {
                 }
             }
         }
+    }
+
+    /// Support grows by release: everything confirmed says when it arrived and where it was confirmed.
+    @Test func everyConfirmationNamesItsReleaseAndSource() throws {
+        let sheet = try #require(HeavyApps.sheet)
+        let platforms: Set<String> = ["mac", "windows", "web"]
+        func release(_ text: String) -> Bool { text.wholeMatch(of: /\d+\.\d+/) != nil }
+        func valid(_ proofs: [String: HeavyApp.Proof], _ what: String) {
+            #expect(Set(proofs.keys).isSubset(of: platforms), "\(what) names an unknown platform")
+            for (platform, proof) in proofs {
+                #expect(release(proof.since), "\(what) on \(platform): since must be a release such as 1.6")
+                #expect(!proof.source.isEmpty, "\(what) on \(platform) needs a source")
+            }
+        }
+        for app in sheet.apps {
+            #expect(release(app.since), "\(app.id): since must be a release")
+            valid(app.checked, app.id)
+            for rule in app.storage { valid(rule.checked, "\(app.id) \(rule.title)") }
+            for tip in app.tips {
+                let what = "\(app.id) tip \(tip.title ?? tip.text ?? "")"
+                valid(tip.checked ?? [:], what)
+                // A setting can only be confirmed where it has a menu path; a note anywhere it applies.
+                for platform in (tip.checked ?? [:]).keys where tip.kind == .show {
+                    let path = platform == "mac" ? tip.mac : platform == "windows" ? tip.windows : tip.web
+                    #expect(!(path ?? "").isEmpty, "\(what) is confirmed on \(platform) without a path there")
+                }
+                if tip.checked?["web"] != nil { #expect(!(tip.web ?? "").isEmpty, "\(what) is confirmed for the web without web wording") }
+            }
+        }
+    }
+
+    @Test func unconfirmedTipsAndFixesStayHidden() throws {
+        let sheet = try #require(HeavyApps.sheet)
+        for app in sheet.apps {
+            #expect(app.macTips.allSatisfy { $0.checked?["mac"] != nil }, "\(app.id) shows an unconfirmed tip")
+            #expect(Set(app.macStorage).isSubset(of: Set(app.storage.filter { $0.checked["mac"] != nil }.map(\.title))))
+        }
+        // InDesign's Windows cache layout and Camera Raw's Windows folder are still to confirm.
+        let photoshop = try #require(sheet.apps.first { $0.id == "photoshop" })
+        #expect(photoshop.macStorage == ["Camera Raw cache"])
+        #expect(photoshop.storage.first?.checked["windows"] == nil)
     }
 
     @Test func runningAppsAreMatchedByPathOrName() throws {

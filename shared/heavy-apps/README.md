@@ -18,6 +18,26 @@ Never one-click: anything that costs hours to make again or holds user work
 (render files, proxies, optimized media, a Unity project's Library, Final Cut
 libraries, CapCut drafts). Those are `show` tips with a `warning`, at most.
 
+## Support grows release by release
+
+Every app keeps its row from the release it arrived in (`since`). What the row
+offers grows as each part is confirmed, separately for the Mac, Windows and the
+Chrome extension (`mac`, `windows`, `web`):
+
+| Part | Shows on a platform once | Recorded as |
+|---|---|---|
+| The app's row and its memory | the app is in the sheet | `since`, plus the app's own `checked` once its identifiers are confirmed |
+| A tip ("Show me where" or "Good to know") | the tip is confirmed there | the tip's `checked` |
+| A one-click fix | its Storage rule is confirmed there and tested | the storage entry's `checked` |
+
+A confirmation is `{ "since": "1.6", "source": "..." }`: the release it arrived
+in and where it was confirmed (a vendor page, the app's own source, a machine
+with the app installed, or a row of the table below such as `README F3`). Tests
+on the Mac, Windows and Chrome hide anything unconfirmed, and fail when a
+confirmation has no source or confirms a tip for a platform it has no wording for.
+
+`scripts/heavy-apps-notes.py 1.6` prints what a release brings, for its notes.
+
 ## Adding an app (progressive updates)
 
 1. Add an entry to `apps`: `id`, `name`, `field`, `match` (path or name pieces for
@@ -27,7 +47,9 @@ libraries, CapCut drafts). Those are `show` tips with a `warning`, at most.
    A tip reaches the browser only with a `web` field, worded for it there.
 2. A new one-click fix is a Storage rule on both Mac and Windows, with tests,
    never a new delete path. Link it by title here.
-3. Record the source below. Unverified paths stay out of `storage`.
+3. Record the source below. Unverified paths stay out of `storage`. Give the app
+   `"since"` the coming release, and add `checked` entries only for what is
+   confirmed; the rest waits, hidden, for a later release.
 4. Run `scripts/sync-shared.sh`, then the Mac, Windows and Chrome (`npm test`) tests.
 
 ## Phases
@@ -45,9 +67,18 @@ libraries, CapCut drafts). Those are `show` tips with a `warning`, at most.
   project by adding one line to its .vscode/settings.json, with Undo.
   Capture One stays out: its cache sits inside catalogs the user places, and the
   default location isn't verified.
-- Phase 3: confirm Adobe paths and app identifiers on machines with the apps installed,
-  including InDesign's Windows `Version <#>\<lang>\Caches` layout and Lightroom catalogs
-  outside Pictures\Lightroom; run the Windows scan tests on Windows.
+- Phase 3, release by release. Each update confirms a batch, so its tips and
+  fixes appear; everything else keeps its row and waits:
+
+  | Release | Batch | Confirmed through |
+  |---|---|---|
+  | 1.6 | Every app sorted onto what is confirmed; tips not yet confirmed are hidden. Blender and Chrome; the web apps (Figma, Google Docs, Canva, Notion, Miro, Slack, Teams, Zoom, Jupyter) | This Mac and vendor pages |
+  | 1.7 | Coding and data: JetBrains IDEs, Android Studio, Xcode, Docker Desktop, RStudio, MATLAB, Jupyter on the desktop | Vendor docs, plus one install per platform |
+  | 1.8 | Creative apps outside Adobe: DaVinci Resolve, Final Cut Pro, Logic Pro, Ableton Live, FL Studio, Pro Tools, OBS, Cinema 4D, Unity, Unreal, Affinity, Figma desktop | A machine with the apps, or a tester |
+  | 1.9 | Adobe: Premiere, After Effects, Media Encoder, Audition, Photoshop, Lightroom, Illustrator, InDesign, including InDesign's Windows `Version <#>\<lang>\Caches` layout, Camera Raw's Windows cache folder and Lightroom catalogs outside Pictures\Lightroom | A machine with Creative Cloud (Adobe's help site blocks automated reads) |
+  | Later | Apps users ask for, Capture One, and the "not one-click yet" list below | The same rules |
+
+  Run the Windows scan tests on Windows as part of each batch.
 
 ## Research (2026-12-06)
 
