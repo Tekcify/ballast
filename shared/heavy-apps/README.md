@@ -72,10 +72,9 @@ confirmation has no source or confirms a tip for a platform it has no wording fo
 
   | Release | Batch | Confirmed through |
   |---|---|---|
-  | 1.6 | Every app sorted onto what is confirmed; tips not yet confirmed are hidden. Blender and Chrome; the web apps (Figma, Google Docs, Canva, Notion, Miro, Slack, Teams, Zoom, Jupyter) | This Mac and vendor pages |
-  | 1.7 | Coding and data: JetBrains IDEs, Android Studio, Xcode, Docker Desktop, RStudio, MATLAB, Jupyter on the desktop | Vendor docs, plus one install per platform |
-  | 1.8 | Creative apps outside Adobe: DaVinci Resolve, Final Cut Pro, Logic Pro, Ableton Live, FL Studio, Pro Tools, OBS, Cinema 4D, Unity, Unreal, Affinity, Figma desktop | A machine with the apps, or a tester |
-  | 1.9 | Adobe: Premiere, After Effects, Media Encoder, Audition, Photoshop, Lightroom, Illustrator, InDesign, including InDesign's Windows `Version <#>\<lang>\Caches` layout, Camera Raw's Windows cache folder and Lightroom catalogs outside Pictures\Lightroom | A machine with Creative Cloud (Adobe's help site blocks automated reads) |
+  | 1.6 (done) | Every app sorted onto what is confirmed; tips not yet confirmed are hidden. Blender and Chrome; the web apps (Figma, Google Docs, Notion, Miro, Slack, Teams, Zoom, Jupyter); coding and data tools (JetBrains IDEs, Android Studio, Xcode, Docker Desktop, RStudio, MATLAB, Jupyter on the desktop) | This Mac, vendor pages and the apps' own source |
+  | 1.7 | Creative apps outside Adobe: DaVinci Resolve, Final Cut Pro, Logic Pro, Ableton Live, FL Studio, Pro Tools, OBS, Cinema 4D, Unity, Unreal, Affinity, Figma desktop. Also still open from 1.6: Android Studio's Mac app name, MATLAB's Windows executable, Canva and Photoshop and Lightroom on the web | A machine with the apps, or a tester |
+  | 1.8 | Adobe: Premiere, After Effects, Media Encoder, Audition, Photoshop, Lightroom, Illustrator, InDesign, including InDesign's Windows `Version <#>\<lang>\Caches` layout, Camera Raw's Windows cache folder and Lightroom catalogs outside Pictures\Lightroom | A machine with Creative Cloud (Adobe's help site blocks automated reads) |
   | Later | Apps users ask for, Capture One, and the "not one-click yet" list below | The same rules |
 
   Run the Windows scan tests on Windows as part of each batch.

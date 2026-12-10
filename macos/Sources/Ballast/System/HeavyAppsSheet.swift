@@ -308,14 +308,14 @@ nonisolated enum HeavyAppsSheet {
       "name": "JetBrains IDE",
       "field": "code",
       "since": "1.5",
-      "match": { "mac": ["/IntelliJ IDEA", "/PyCharm", "/WebStorm", "/Rider", "/GoLand", "/CLion", "/PhpStorm", "/RubyMine", "/DataGrip"], "windows": ["\\idea64.exe", "\\pycharm64.exe", "\\webstorm64.exe", "\\rider64.exe", "\\goland64.exe", "\\clion64.exe", "\\phpstorm64.exe"] },
-      "checked": {},
+      "match": { "mac": ["/IntelliJ IDEA", "/PyCharm", "/WebStorm", "/Rider", "/GoLand", "/CLion", "/PhpStorm", "/RubyMine", "/DataGrip"], "windows": ["\\idea64.exe", "\\pycharm64.exe", "\\webstorm64.exe", "\\rider64.exe", "\\goland64.exe", "\\clion64.exe", "\\phpstorm64.exe", "\\rubymine64.exe", "\\datagrip64.exe"] },
+      "checked": { "mac": { "since": "1.6", "source": "https://www.jetbrains.com/help/idea/tuning-the-ide.html (and each IDE's own tuning-the-ide page)" }, "windows": { "since": "1.6", "source": "https://www.jetbrains.com/help/idea/tuning-the-ide.html (and each IDE's own tuning-the-ide page)" } },
       "storage": [
         { "title": "Old versions' caches", "checked": { "mac": { "since": "1.6", "source": "README F7" }, "windows": { "since": "1.6", "source": "README F7" } } }
       ],
       "tips": [
-        { "kind": "show", "title": "Change its memory limit", "mac": "Help > Change Memory Settings", "windows": "Help > Change Memory Settings", "checked": {} },
-        { "kind": "show", "title": "Remove old versions' folders", "mac": "Help > Delete Leftover IDE Directories", "windows": "Help > Delete Leftover IDE Directories", "checked": {} }
+        { "kind": "show", "title": "Change its memory limit", "mac": "Help > Change Memory Settings", "windows": "Help > Change Memory Settings", "checked": { "mac": { "since": "1.6", "source": "https://www.jetbrains.com/help/idea/increasing-memory-heap.html" }, "windows": { "since": "1.6", "source": "https://www.jetbrains.com/help/idea/increasing-memory-heap.html" } } },
+        { "kind": "show", "title": "Remove old versions' folders", "mac": "Help > Delete Leftover IDE Directories", "windows": "Help > Delete Leftover IDE Directories", "checked": { "mac": { "since": "1.6", "source": "https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html" }, "windows": { "since": "1.6", "source": "https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html" } } }
       ]
     },
     {
@@ -324,10 +324,10 @@ nonisolated enum HeavyAppsSheet {
       "field": "code",
       "since": "1.5",
       "match": { "mac": ["/Android Studio.app"], "windows": ["\\studio64.exe"] },
-      "checked": {},
+      "checked": { "windows": { "since": "1.6", "source": "https://developer.android.com/studio/install" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Change its memory limit", "mac": "Help > Change Memory Settings", "windows": "Help > Change Memory Settings", "checked": {} }
+        { "kind": "show", "title": "Change its memory limit", "mac": "Android Studio > Preferences > Appearance & Behavior > System Settings > Memory Settings", "windows": "File > Settings > Appearance & Behavior > System Settings > Memory Settings", "checked": { "mac": { "since": "1.6", "source": "https://developer.android.com/studio/intro/studio-config" }, "windows": { "since": "1.6", "source": "https://developer.android.com/studio/intro/studio-config" } } }
       ]
     },
     {
@@ -336,13 +336,13 @@ nonisolated enum HeavyAppsSheet {
       "field": "code",
       "since": "1.5",
       "match": { "mac": ["/Xcode.app"], "windows": [] },
-      "checked": {},
+      "checked": { "mac": { "since": "1.6", "source": "https://developer.apple.com/documentation/xcode/configuring-command-line-tools-settings" } },
       "storage": [
         { "title": "Derived data", "checked": { "mac": { "since": "1.5", "source": "Ballast developer cache rule" } } },
         { "title": "Xcode cache", "checked": { "mac": { "since": "1.5", "source": "Ballast developer cache rule" } } }
       ],
       "tips": [
-        { "kind": "know", "text": "Simulators keep running after you stop an app. Quit the Simulator app when you're done testing.", "checked": {} }
+        { "kind": "know", "text": "Simulator keeps running until you quit it, even after Xcode quits. Choose Simulator > Quit Simulator when you're done testing.", "checked": { "mac": { "since": "1.6", "source": "Apple Simulator User Guide (retired), Getting Started with Simulator" } } }
       ]
     },
     {
@@ -351,7 +351,7 @@ nonisolated enum HeavyAppsSheet {
       "field": "code",
       "since": "1.5",
       "match": { "mac": ["/Docker.app/"], "windows": ["\\Docker Desktop.exe"] },
-      "checked": {},
+      "checked": { "mac": { "since": "1.6", "source": "https://docs.docker.com/desktop/setup/install/mac-install/" }, "windows": { "since": "1.6", "source": "https://docs.docker.com/desktop/release-notes/ (4.41.0)" } },
       "storage": [],
       "checkup": ["docker"],
       "tips": []
@@ -362,10 +362,10 @@ nonisolated enum HeavyAppsSheet {
       "field": "data",
       "since": "1.5",
       "match": { "mac": ["jupyter"], "windows": ["jupyter"], "web": ["localhost:8888/", "127.0.0.1:8888/"] },
-      "checked": { "web": { "since": "1.6", "source": "https://github.com/jupyter-server/jupyter_server/blob/main/jupyter_server/__init__.py (default port 8888)" } },
+      "checked": { "web": { "since": "1.6", "source": "https://github.com/jupyter-server/jupyter_server/blob/main/jupyter_server/__init__.py (default port 8888)" }, "mac": { "since": "1.6", "source": "https://github.com/jupyterlab/jupyterlab-desktop src/main/server.ts (python -m jupyterlab)" }, "windows": { "since": "1.6", "source": "https://github.com/jupyterlab/jupyterlab-desktop src/main/server.ts (python -m jupyterlab)" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Shut down kernels you're done with", "mac": "Running Terminals and Kernels panel > Shut Down", "windows": "Running Terminals and Kernels panel > Shut Down", "web": "Running Terminals and Kernels panel > Shut Down", "warning": "Variables held in that kernel are lost; the notebook file stays.", "checked": { "web": { "since": "1.6", "source": "https://jupyterlab.readthedocs.io/en/stable/user/running.html" } } }
+        { "kind": "show", "title": "Shut down kernels you're done with", "mac": "Running panel in the left sidebar > Shut Down", "windows": "Running panel in the left sidebar > Shut Down", "web": "Running panel in the left sidebar > Shut Down", "warning": "Variables held in that kernel are lost; the notebook file stays.", "checked": { "web": { "since": "1.6", "source": "https://jupyterlab.readthedocs.io/en/stable/user/running.html" }, "mac": { "since": "1.6", "source": "https://jupyterlab.readthedocs.io/en/stable/user/running.html" }, "windows": { "since": "1.6", "source": "https://jupyterlab.readthedocs.io/en/stable/user/running.html" } } }
       ]
     },
     {
@@ -374,10 +374,10 @@ nonisolated enum HeavyAppsSheet {
       "field": "data",
       "since": "1.5",
       "match": { "mac": ["/RStudio.app"], "windows": ["\\rstudio.exe"] },
-      "checked": {},
+      "checked": { "mac": { "since": "1.6", "source": "https://docs.posit.co/ide/user/ide/guide/troubleshooting/diagnostic-report.html" }, "windows": { "since": "1.6", "source": "https://docs.posit.co/ide/user/ide/guide/troubleshooting/diagnostic-report.html" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Stop reloading old workspaces", "mac": "Tools > Global Options > General > Save workspace to .RData on exit: Never", "windows": "Tools > Global Options > General > Save workspace to .RData on exit: Never", "checked": {} }
+        { "kind": "show", "title": "Stop reloading old workspaces", "mac": "Tools > Global Options: Save workspace to .RData on exit: Never, and clear Restore .RData into workspace at startup", "windows": "Tools > Global Options: Save workspace to .RData on exit: Never, and clear Restore .RData into workspace at startup", "checked": { "mac": { "since": "1.6", "source": "https://docs.posit.co/ide/user/ide/get-started/" }, "windows": { "since": "1.6", "source": "https://docs.posit.co/ide/user/ide/get-started/" } } }
       ]
     },
     {
@@ -386,10 +386,10 @@ nonisolated enum HeavyAppsSheet {
       "field": "data",
       "since": "1.5",
       "match": { "mac": ["/MATLAB_"], "windows": ["\\MATLAB.exe"] },
-      "checked": {},
+      "checked": { "mac": { "since": "1.6", "source": "https://www.mathworks.com/help/install/ug/install-using-a-file-installation-key.html" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Check its Java heap", "mac": "Home > Settings > MATLAB > General > Java Heap Memory", "windows": "Home > Settings > MATLAB > General > Java Heap Memory", "checked": {} }
+        { "kind": "show", "title": "Check its Java heap", "mac": "Home > Environment > Settings > MATLAB > General > Java Runtime Environment > Java Heap Size", "windows": "Home > Environment > Settings > MATLAB > General > Java Runtime Environment > Java Heap Size", "checked": { "mac": { "since": "1.6", "source": "https://www.mathworks.com/help/matlab/matlab_external/java-heap-memory-preferences.html" }, "windows": { "since": "1.6", "source": "https://www.mathworks.com/help/matlab/matlab_external/java-heap-memory-preferences.html" } } }
       ]
     },
     {
