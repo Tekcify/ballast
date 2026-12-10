@@ -133,7 +133,6 @@ struct PanelView: View {
             Spacer(minLength: 4)
             if monitor.updater.release != nil {
                 UpdatePill(updater: monitor.updater)
-                    .padding(.trailing, 4)
             }
             Button { NSApp.terminate(nil) } label: {
                 Image(systemName: "power")
@@ -180,12 +179,24 @@ struct UpdatePill: View {
 
     var body: some View {
         Button { Task { await updater.install() } } label: {
-            Text(updater.buttonTitle)
-                .font(Theme.font(10.5, 580, tabular: true))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Theme.appMemory.opacity(hovering ? 1 : 0.88)))
+            // An icon, not words: six tabs and the power button fill the row,
+            // so a text pill pushed every tab onto two lines. The words are in
+            // the tooltip and in Settings' update row.
+            Group {
+                if case .downloading(let progress) = updater.state {
+                    ProgressView(value: progress)
+                        .progressViewStyle(.circular)
+                        .controlSize(.mini)
+                } else if updater.isWorking {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.appMemory.opacity(hovering ? 1 : 0.88))
+                }
+            }
+            .frame(width: 20, height: 18)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(updater.isWorking)
@@ -228,6 +239,8 @@ private struct Tab: View {
         Button(action: action) {
             Text(title)
                 .font(Theme.font(11, selected ? 580 : 460))
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(selected ? .primary : .secondary)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 4)

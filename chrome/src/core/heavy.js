@@ -27,10 +27,13 @@ export function appForTab(tab, apps) {
   return apps.find((app) => app.match.web.some((p) => p && place.includes(p.toLowerCase()))) ?? null;
 }
 
-/** Tips that hold in a browser, worded for it. */
+/**
+ * Tips that hold in a browser, worded for it, and confirmed there. Support grows
+ * by release: an unconfirmed tip stays hidden rather than risk being wrong.
+ */
 export function webTips(app) {
   return (app.tips ?? [])
-    .filter((tip) => tip.web)
+    .filter((tip) => tip.web && tip.checked?.web)
     .map((tip) => ({ kind: tip.kind, title: tip.title ?? '', body: tip.web, warning: tip.warning ?? null }));
 }
 
@@ -63,6 +66,17 @@ export function heavySites(units, sheet) {
   return [...found.values()]
     .map((e) => ({ ...e, memoryBytes: e.memoryBytes == null ? null : Math.round(e.memoryBytes) }))
     .sort((a, b) => (b.memoryBytes ?? 0) - (a.memoryBytes ?? 0) || b.tabs.length - a.tabs.length || a.app.name.localeCompare(b.app.name));
+}
+
+/** A site gets a row only from 1 GB, as on the Mac and Windows. */
+export const FLOOR_BYTES = 1024 ** 3;
+
+/**
+ * Whether a site is heavy enough for a row. In tab mode Chrome gives no
+ * figures, so nothing can be ruled out and every site stays.
+ */
+export function heavyEnough(entry) {
+  return entry.memoryBytes == null || entry.memoryBytes >= FLOOR_BYTES;
 }
 
 /** Tabs of an app that can be put to sleep: not the one you're on, not asleep already. */

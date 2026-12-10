@@ -11,6 +11,18 @@ nonisolated struct HeavyApp: Decodable, Sendable, Identifiable, Equatable {
         var web: [String]?
     }
 
+    /// That something was confirmed for a platform: the release it arrived in, and where it was confirmed.
+    struct Proof: Decodable, Sendable, Equatable {
+        var since: String
+        var source: String
+    }
+
+    /// A Storage rule that clears this app's caches, by its title, confirmed per platform.
+    struct StorageRule: Decodable, Sendable, Equatable {
+        var title: String
+        var checked: [String: Proof]
+    }
+
     struct Tip: Decodable, Sendable, Equatable, Identifiable {
         enum Kind: String, Decodable, Sendable { case show, know }
         var kind: Kind
@@ -21,6 +33,8 @@ nonisolated struct HeavyApp: Decodable, Sendable, Identifiable, Equatable {
         var warning: String?
         /// How the tip reads in a browser; the Chrome extension shows only tips that have one.
         var web: String?
+        /// Platforms the tip has been confirmed on. It shows only there.
+        var checked: [String: Proof]?
 
         var id: String { (title ?? "") + (text ?? "") + (mac ?? "") }
     }
@@ -28,27 +42,39 @@ nonisolated struct HeavyApp: Decodable, Sendable, Identifiable, Equatable {
     var id: String
     var name: String
     var field: String
+    /// The release the app first appeared in.
+    var since: String
     var match: Match
-    var storage: [String]
+    /// Platforms whose identifiers in `match` have been confirmed.
+    var checked: [String: Proof]
+    var storage: [StorageRule]
     var checkup: [String]
     var tips: [Tip]
 
-    private enum CodingKeys: String, CodingKey { case id, name, field, match, storage, checkup, tips }
+    private enum CodingKeys: String, CodingKey { case id, name, field, since, match, checked, storage, checkup, tips }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         field = try c.decode(String.self, forKey: .field)
+        since = try c.decode(String.self, forKey: .since)
         match = try c.decode(Match.self, forKey: .match)
-        storage = try c.decodeIfPresent([String].self, forKey: .storage) ?? []
+        checked = try c.decodeIfPresent([String: Proof].self, forKey: .checked) ?? [:]
+        storage = try c.decodeIfPresent([StorageRule].self, forKey: .storage) ?? []
         checkup = try c.decodeIfPresent([String].self, forKey: .checkup) ?? []
         tips = try c.decodeIfPresent([Tip].self, forKey: .tips) ?? []
     }
 
-    /// Tips that apply on a Mac: every note, and settings with a Mac menu path.
+    /// Tips shown on a Mac: confirmed there, and either a note or a setting with a Mac menu path.
+    /// Support grows by release: an unconfirmed tip stays hidden rather than risk being wrong.
     var macTips: [Tip] {
-        tips.filter { $0.kind == .know || !($0.mac ?? "").isEmpty }
+        tips.filter { $0.checked?["mac"] != nil && ($0.kind == .know || !($0.mac ?? "").isEmpty) }
+    }
+
+    /// Titles of the Storage rules confirmed on a Mac.
+    var macStorage: [String] {
+        storage.filter { $0.checked["mac"] != nil }.map(\.title)
     }
 }
 
@@ -66,6 +92,11 @@ nonisolated enum HeavyApps {
     }
 
     static let sheet: Sheet? = try? parse(Data(HeavyAppsSheet.json.utf8))
+
+    /// What "heavy" means in the section: an app or editor window listed there is
+    /// using at least this much. Lower than the per-app quit threshold, which is
+    /// about when to suggest quitting, not when an app is worth a look.
+    static let floorBytes: UInt64 = 1_073_741_824
 
     static func parse(_ data: Data) throws -> Sheet {
         try JSONDecoder().decode(Sheet.self, from: data)

@@ -36,9 +36,22 @@ public class HeavyAppsTests
         var titles = CleanupTarget.All(KnownFolders.ForHome(@"C:\Users\me"), includeDependencies: true)
             .Select(t => t.Title)
             .ToHashSet(StringComparer.Ordinal);
-        // An app with no Windows patterns is Mac-only, so its links name Mac rules.
-        var links = Sheet.Apps.Where(a => a.Match.Windows.Count > 0).SelectMany(a => a.Storage.Select(s => (a.Id, Title: s)));
-        Assert.All(links, link => Assert.True(titles.Contains(link.Title), $"{link.Id} links to \"{link.Title}\", which no Windows rule has"));
+        // Every rule confirmed for Windows must exist here; one confirmed only for the Mac names a Mac rule.
+        var links = Sheet.Apps.SelectMany(a => HeavyApps.WindowsStorage(a).Select(s => (a.Id, Title: s)));
+        Assert.All(links, link => Assert.True(titles.Contains(link.Title), $"{link.Id} confirms \"{link.Title}\" for Windows, which no Windows rule has"));
+    }
+
+    [Fact]
+    public void UnconfirmedTipsAndFixesStayHiddenOnWindows()
+    {
+        foreach (var app in Sheet.Apps)
+        {
+            Assert.All(HeavyApps.WindowsTips(app), t => Assert.True(t.Checked.ContainsKey("windows"), $"{app.Id} shows an unconfirmed tip"));
+        }
+        // Camera Raw's Windows folder name is still to confirm, so Photoshop offers no fix on Windows yet.
+        var photoshop = Sheet.Apps.Single(a => a.Id == "photoshop");
+        Assert.Empty(HeavyApps.WindowsStorage(photoshop));
+        Assert.Equal("1.5", photoshop.Since);
     }
 
     [Fact]
@@ -47,10 +60,13 @@ public class HeavyAppsTests
         var targets = CleanupTarget.All(KnownFolders.ForHome(@"C:\Users\me"));
         foreach (var app in Sheet.Apps.Where(a => a.Match.Windows.Count > 0))
         {
-            foreach (var title in app.Storage)
+            foreach (var title in HeavyApps.WindowsStorage(app))
             {
                 var target = targets.Single(t => t.Title == title);
                 Assert.Equal(Risk.Review, target.Risk);
+                // Old versions' caches belong to IDE versions that are not the newest, so
+                // they need no hold; the newest version's caches are never offered.
+                if (title == "Old versions' caches") continue;
                 // Every Windows pattern of a linked app must hold the rule, so it is never cleared under the app.
                 Assert.All(app.Match.Windows, pattern => Assert.Contains(pattern, target.HeldWhileRunning));
             }
@@ -148,5 +164,15 @@ public class HeavyAppsTests
             Assert.All(HeavyApps.WindowsTips(app), t => Assert.True(t.Kind == "know" || !string.IsNullOrEmpty(t.Windows)));
         // Nothing to clear and no tips: the glance falls back to the app's field.
         Assert.Equal("Code", HeavyApps.Glance(Sheet.Apps.Single(a => a.Id == "docker-desktop"), []));
+    }
+
+    [Fact]
+    public void OnlyRowsUsingAGigabyteOrMoreAreHeavy()
+    {
+        Assert.Equal(1UL << 30, HeavyApps.FloorBytes);
+        Assert.True(HeavyApps.IsHeavy(1UL << 30));
+        Assert.True(HeavyApps.IsHeavy(3UL << 30));
+        Assert.False(HeavyApps.IsHeavy((1UL << 30) - 1));
+        Assert.False(HeavyApps.IsHeavy(0));
     }
 }

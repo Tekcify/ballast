@@ -176,6 +176,37 @@ nonisolated struct CleanupTarget: Sendable {
         /// Directories matching `names` found beneath `roots`.
         case search(roots: [String], names: [String], maxDepth: Int)
         case inventory(Inventory)
+        /// Immediate children whose name ends in `suffix`, except those ending in one
+        /// of `excludingSuffixes`; nothing else in the folder, such as a catalog file.
+        case namedChildren(base: String, suffix: String, excludingSuffixes: [String])
+        /// Version folders such as WebStorm2025.1, one per product release: every one
+        /// except each product's newest, which belongs to the version in use.
+        case olderVersions(String)
+    }
+
+    /// A product and year-based version, such as IntelliJIdea and [2024, 3], or nil
+    /// for any other name. The guard refuses names this doesn't read.
+    static func versionFolder(_ name: String) -> (product: String, version: [Int])? {
+        guard let digit = name.firstIndex(where: \.isNumber), digit != name.startIndex else { return nil }
+        let product = String(name[..<digit])
+        let parts = name[digit...].split(separator: ".", omittingEmptySubsequences: false)
+        guard product.allSatisfy(\.isLetter), parts.count >= 2, let year = parts.first, year.count == 4 else { return nil }
+        let numbers = parts.compactMap { Int($0) }
+        guard numbers.count == parts.count, (2000...2100).contains(numbers[0]) else { return nil }
+        return (product, numbers)
+    }
+
+    /// Of folder names like IntelliJIdea2024.3, those an older release left behind:
+    /// for each product, every version but the newest. Names that aren't a product
+    /// followed by a year-based version are never offered.
+    static func olderVersionFolders(_ names: [String]) -> [String] {
+        let parse = versionFolder
+        var newest: [String: [Int]] = [:]
+        let parsed = names.compactMap { name in parse(name).map { (name, $0) } }
+        for (_, info) in parsed where newest[info.product].map({ info.version.lexicographicallyPrecedes($0) == false }) ?? true {
+            newest[info.product] = info.version
+        }
+        return parsed.filter { $0.1.version != newest[$0.1.product] }.map(\.0).sorted()
     }
 
     var group: StorageGroup
@@ -202,7 +233,7 @@ nonisolated struct CleanupTarget: Sendable {
 
     /// Folders in ~/Library/Caches the generic list leaves out: those with a rule of
     /// their own that waits for the app to quit, and InDesign's, which holds Recovery files.
-    static let userCachesWithTheirOwnRule: Set<String> = ["Adobe Camera Raw 2", "Ableton", "Unity", "Adobe InDesign"]
+    static let userCachesWithTheirOwnRule: Set<String> = ["Adobe Camera Raw 2", "Ableton", "Unity", "Adobe InDesign", "JetBrains"]
 
     static let appCacheNames = [
         "Cache", "Code Cache", "GPUCache", "CachedData", "CachedExtensionVSIXs",
@@ -330,7 +361,8 @@ nonisolated struct CleanupTarget: Sendable {
                 shape: .children(h("Library/Caches")), risk: .safe,
                 reason: "Per-app scratch data. Apps rebuild what they need.",
                 // Listed below under their app, held while it runs. InDesign's
-                // folder holds its Recovery files, so it is never offered at all.
+                // folder holds its Recovery files, so it is only offered by its own
+                // rule, which leaves Recovery alone.
                 excludedChildren: userCachesWithTheirOwnRule
             ),
             CleanupTarget(
@@ -357,6 +389,25 @@ nonisolated struct CleanupTarget: Sendable {
                 shape: .directory(h("Library/Caches/Adobe Camera Raw 2")), risk: .review,
                 reason: "Previews Camera Raw rebuilds for Lightroom Classic and Photoshop. Photos load slower in Develop the first time after.",
                 heldWhileRunning: ["/Adobe Lightroom Classic", "/Adobe Photoshop", "/Adobe Bridge"]
+            ),
+            CleanupTarget(
+                group: .caches, category: "Adobe photo apps", title: "Catalog previews",
+                shape: .namedChildren(base: h("Pictures/Lightroom"), suffix: " Previews.lrdata", excludingSuffixes: ["Smart Previews.lrdata"]),
+                risk: .review,
+                reason: "Previews Lightroom Classic rebuilds as you browse, so the Library is slower for a while. Previews of photos on a disconnected drive can't be rebuilt until it's back. Smart Previews and the catalog are never touched.",
+                heldWhileRunning: ["/Adobe Lightroom Classic"]
+            ),
+            CleanupTarget(
+                group: .caches, category: "Adobe InDesign", title: "Cache, keeping Recovery",
+                shape: .nested(base: h("Library/Caches/Adobe InDesign"), depth: 3, leaf: nil), risk: .review,
+                reason: "Fonts, thumbnails and previews InDesign rebuilds. InDesign Recovery, which holds unsaved work, is never touched.",
+                excludedChildren: ["InDesign Recovery"],
+                heldWhileRunning: ["/Adobe InDesign"]
+            ),
+            CleanupTarget(
+                group: .caches, category: "JetBrains IDEs", title: "Old versions' caches",
+                shape: .olderVersions(h("Library/Caches/JetBrains")), risk: .review,
+                reason: "Indexes from IDE versions you've moved on from. The newest version of each IDE keeps its caches."
             ),
             CleanupTarget(
                 group: .caches, category: "Ableton Live", title: "Decoding cache",

@@ -168,7 +168,7 @@ actor StorageScanner {
         let specificity = switch candidate.target.shape {
         case .inventory: 5
         case .directory, .file: 4
-        case .nested: 3
+        case .nested, .namedChildren, .olderVersions: 3
         case .search: 2
         case .children: 1
         }
@@ -222,9 +222,24 @@ actor StorageScanner {
                 .map { ScanCandidate(path: $0, target: target, title: (($0 as NSString).lastPathComponent)) }
 
         case .nested(let base, let depth, let leaf):
-            return nestedPaths(base: base, depth: depth, leaf: leaf).map { path in
-                ScanCandidate(path: path, target: target, title: nestedTitle(path, base: base, leaf: leaf))
-            }
+            return nestedPaths(base: base, depth: depth, leaf: leaf)
+                .filter { !target.excludedChildren.contains(($0 as NSString).lastPathComponent) }
+                .map { path in
+                    ScanCandidate(path: path, target: target, title: nestedTitle(path, base: base, leaf: leaf))
+                }
+
+        case .namedChildren(let base, let suffix, let excluding):
+            guard let names = try? fileManager.contentsOfDirectory(atPath: base) else { return [] }
+            return names
+                .filter { $0.hasSuffix(suffix) && !excluding.contains(where: $0.hasSuffix) }
+                .map { base + "/" + $0 }
+                .filter { isDirectory($0) }
+                .map { ScanCandidate(path: $0, target: target, title: (($0 as NSString).lastPathComponent)) }
+
+        case .olderVersions(let base):
+            guard let names = try? fileManager.contentsOfDirectory(atPath: base) else { return [] }
+            return CleanupTarget.olderVersionFolders(names.filter { isDirectory(base + "/" + $0) })
+                .map { ScanCandidate(path: base + "/" + $0, target: target, title: $0) }
 
         case .search(let roots, let names, let maxDepth):
             return searchCandidates(target, roots: roots, names: names, maxDepth: maxDepth, matches: matches, context: context)
@@ -499,7 +514,7 @@ actor StorageScanner {
         switch candidate.target.shape {
         case .directory, .file, .inventory:
             return candidate.target.title
-        case .children, .nested:
+        case .children, .nested, .namedChildren, .olderVersions:
             return (candidate.path as NSString).lastPathComponent
         case .search:
             let leaf = candidate.path

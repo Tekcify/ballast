@@ -17,6 +17,10 @@
             <ui:EqualsParameter x:Key="Equals" />
             <ui:Times x:Key="Times" />
 
+            <!-- Ballast's blue, for every window: the panel's Settings used it too, but it
+                 was only defined in the storage window, so there it fell back to black. -->
+            <SolidColorBrush x:Key="Accent" Color="#FF5B6CD6" />
+
             <Style x:Key="T.Section" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="FontWeight" Value="SemiBold" />
