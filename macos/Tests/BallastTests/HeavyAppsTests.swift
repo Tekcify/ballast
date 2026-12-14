@@ -114,11 +114,11 @@ struct HeavyAppsTests {
         for app in sheet.apps {
             #expect(app.shownOnMac == (app.checked["mac"] != nil || !app.macStorage.isEmpty), "\(app.id)")
         }
-        // Photoshop shows for its confirmed Camera Raw fix; Illustrator has nothing confirmed yet.
+        // Photoshop shows for its confirmed Camera Raw fix; Affinity has nothing confirmed yet.
         #expect(try #require(sheet.apps.first { $0.id == "photoshop" }).shownOnMac)
-        #expect(try #require(sheet.apps.first { $0.id == "illustrator" }).shownOnMac == false)
+        #expect(try #require(sheet.apps.first { $0.id == "affinity" }).shownOnMac == false)
         // A hidden entry still claims its app, so nothing else is listed in its place.
-        let groups = [group("Adobe Illustrator 2026", path: "/Applications/Adobe Illustrator 2026/Adobe Illustrator.app", gb: 5)]
+        let groups = [group("Affinity", path: "/Applications/Affinity.app", gb: 5)]
         #expect(HeavyApps.running(in: groups).isEmpty)
     }
 

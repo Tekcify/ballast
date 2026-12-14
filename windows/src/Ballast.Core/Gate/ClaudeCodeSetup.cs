@@ -215,7 +215,7 @@ public sealed class ClaudeCodeSetup(string claudeSettingsFile, string gateSettin
         };
         Directory.CreateDirectory(Path.GetDirectoryName(RecordFile)!);
         using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true, NewLine = "\n" }))
         {
             o.WriteTo(writer);
         }

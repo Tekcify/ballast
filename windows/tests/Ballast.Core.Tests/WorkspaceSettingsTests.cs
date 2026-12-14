@@ -152,10 +152,12 @@ public class WorkspaceSettingsTests
             }
 
             """;
+        // A Windows checkout gives this text \r\n, and the line follows the file's own endings.
+        var nl = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         var edit = WorkspaceSettings.InsertingIntoWorkspace(text);
         Assert.Null(edit.Failure);
-        Assert.Equal("\n" + WorkspaceSettings.WorkspaceLine, edit.Inserted);
-        Assert.Equal(text.Replace("\"settings\": {\n", "\"settings\": {\n" + WorkspaceSettings.WorkspaceLine + "\n"), edit.Text);
+        Assert.Equal(nl + WorkspaceSettings.WorkspaceLine, edit.Inserted);
+        Assert.Equal(text.Replace("\"settings\": {" + nl, "\"settings\": {" + nl + WorkspaceSettings.WorkspaceLine + nl), edit.Text);
         Assert.Equal(text, WorkspaceSettings.Removing(edit.Inserted!, edit.Text!));
     }
 

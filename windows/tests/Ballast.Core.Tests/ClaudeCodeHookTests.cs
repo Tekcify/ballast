@@ -88,11 +88,23 @@ public sealed class ClaudeCodeHookTests
         Assert.True(edit.Text.IndexOf("lint-staged", StringComparison.Ordinal) < edit.Text.IndexOf(Ours, StringComparison.Ordinal));
         Assert.Contains("say done", edit.Text);
         Assert.Contains("Bash(ls:*)", edit.Text);
-        Assert.EndsWith("}\n", edit.Text);
+        Assert.Matches(@"\}\r?\n$", edit.Text);
 
         var undone = ClaudeCodeHook.Remove(edit.Text, Ours, edit.Replaced)!;
         Assert.Equal(["/Users/me/.local/bin/ballast gate hook --load 32 --free 20"], ClaudeCodeHook.GateHooks(undone));
         Assert.Contains("lint-staged", undone);
+    }
+
+    [Fact]
+    public void TheFileKeepsItsOwnLineEndingsOnEveryPlatform()
+    {
+        var crlf = ClaudeCodeHook.Install("{\r\n  \"model\": \"opus\"\r\n}\r\n", Ours).Text;
+        Assert.DoesNotContain("\n", crlf.Replace("\r\n", "", StringComparison.Ordinal));
+        Assert.EndsWith("}\r\n", crlf);
+        var lf = ClaudeCodeHook.Install("{\n  \"model\": \"opus\"\n}\n", Ours).Text;
+        Assert.DoesNotContain("\r", lf);
+        Assert.DoesNotContain("\r", ClaudeCodeHook.Install(null, Ours).Text);
+        Assert.DoesNotContain("\r", new GateSettings(Load: 4).ToJson());
     }
 
     [Fact]

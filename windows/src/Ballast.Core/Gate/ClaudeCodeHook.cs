@@ -86,7 +86,7 @@ public static partial class ClaudeCodeHook
             }),
         };
         if (at >= 0 && at <= pre.Count) pre.Insert(at, ours);
-        else pre.Add(ours);
+        else pre.Add((JsonNode)ours);
         return new Edit(Write(root, text), replaced);
     }
 
@@ -114,7 +114,7 @@ public static partial class ClaudeCodeHook
         if (!found) return null;
         foreach (var old in restore)
         {
-            pre.Add(new JsonObject
+            pre.Add((JsonNode)new JsonObject
             {
                 ["matcher"] = "Bash",
                 ["hooks"] = new JsonArray(new JsonObject { ["type"] = "command", ["command"] = old, ["timeout"] = TimeoutSeconds }),
@@ -186,16 +186,20 @@ public static partial class ClaudeCodeHook
     private static string? CommandOf(JsonObject hook) =>
         hook["command"] is JsonValue value && value.TryGetValue<string>(out var command) ? command : null;
 
-    /// <summary>Two-space indents as Claude Code writes, with the original's final newline.</summary>
+    /// <summary>
+    /// Two-space indents as Claude Code writes, with the original's line endings
+    /// (\n unless it uses \r\n, whatever the platform) and its final newline.
+    /// </summary>
     private static string Write(JsonObject root, string? original)
     {
+        var newline = original?.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n";
         using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true, NewLine = newline, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
         {
             root.WriteTo(writer);
         }
         var text = Encoding.UTF8.GetString(buffer.ToArray());
-        return original is null || original.EndsWith('\n') ? text + "\n" : text;
+        return original is null || original.EndsWith('\n') ? text + newline : text;
     }
 
     [GeneratedRegex(@"(^|[\\/\s""])ballast(\.exe)?""?\s+gate\s+hook\b", RegexOptions.IgnoreCase)]

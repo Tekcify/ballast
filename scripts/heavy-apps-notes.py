@@ -14,6 +14,11 @@ import sys
 PLATFORMS = {"mac": "Mac", "windows": "Windows", "web": "Chrome"}
 
 
+def shown(app, key):
+    """Whether the app has a row there: it, or one of its fixes, is confirmed (as in the apps)."""
+    return key in app.get("checked", {}) or any(key in s.get("checked", {}) for s in app.get("storage", []))
+
+
 def notes(sheet, release):
     lines = []
     new_apps = [a["name"] for a in sheet["apps"] if a.get("since") == release]
@@ -22,6 +27,8 @@ def notes(sheet, release):
     for key, label in PLATFORMS.items():
         found = []
         for app in sheet["apps"]:
+            if not shown(app, key):
+                continue  # a tip or fix with no row to show it on waits with the row
             if app.get("checked", {}).get(key, {}).get("since") == release:
                 found.append(f"{app['name']} recognised")
             tips = [t for t in app.get("tips", []) if t.get("checked", {}).get(key, {}).get("since") == release]

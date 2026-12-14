@@ -78,7 +78,7 @@ public sealed record GateSettings(TuningMode Mode = TuningMode.Balanced, int? Jo
     public string ToJson()
     {
         using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true, NewLine = "\n" }))
         {
             writer.WriteStartObject();
             writer.WriteString("mode", TuningSpec.ModeKey(Mode));
