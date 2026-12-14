@@ -104,8 +104,22 @@ struct HeavyAppsTests {
             group("Jupyter", path: nil, gb: 3),
         ]
         let running = HeavyApps.running(in: groups)
-        #expect(running.map(\.app.id) == ["photoshop", "jupyter", "figma"])
+        // Figma is confirmed in the browser only, so on a Mac its row waits.
+        #expect(running.map(\.app.id) == ["photoshop", "jupyter"])
         #expect(running.first?.group.name == "Adobe Photoshop 2026")
+    }
+
+    @Test func aRowWaitsUntilTheAppOrOneOfItsFixesIsConfirmed() throws {
+        let sheet = try #require(HeavyApps.sheet)
+        for app in sheet.apps {
+            #expect(app.shownOnMac == (app.checked["mac"] != nil || !app.macStorage.isEmpty), "\(app.id)")
+        }
+        // Photoshop shows for its confirmed Camera Raw fix; Illustrator has nothing confirmed yet.
+        #expect(try #require(sheet.apps.first { $0.id == "photoshop" }).shownOnMac)
+        #expect(try #require(sheet.apps.first { $0.id == "illustrator" }).shownOnMac == false)
+        // A hidden entry still claims its app, so nothing else is listed in its place.
+        let groups = [group("Adobe Illustrator 2026", path: "/Applications/Adobe Illustrator 2026/Adobe Illustrator.app", gb: 5)]
+        #expect(HeavyApps.running(in: groups).isEmpty)
     }
 
     @Test func anAppIsListedOnceEvenWithTwoCopies() {

@@ -123,8 +123,10 @@ public static class HeavyApps
         Find(groups.Select(g => (g.ExecutablePath, g.ProcessName + ".exe")));
 
     /// <summary>
-    /// The sheet's apps that are running, each with the biggest app group it matched,
-    /// biggest first, one entry per app. Mirrors <c>HeavyApps.running(in:)</c> on the Mac.
+    /// The sheet's apps that are running and shown on Windows, each with the biggest
+    /// app group it matched, biggest first, one entry per app. An entry not shown yet
+    /// still claims its app, so the app never turns up under a broader entry's name
+    /// and tips. Mirrors <c>HeavyApps.running(in:)</c> on the Mac.
     /// </summary>
     public static IReadOnlyList<RunningHeavyApp> Running(IEnumerable<AppGroup> groups, HeavyAppsSheet? sheet = null)
     {
@@ -133,7 +135,7 @@ public static class HeavyApps
         foreach (var group in groups.OrderByDescending(g => g.MemoryBytes))
         {
             var app = apps.FirstOrDefault(a => Matches(a, group.ExecutablePath, group.ProcessName + ".exe"));
-            if (app is null || found.Any(f => f.App.Id == app.Id)) continue;
+            if (app is null || !ShownOnWindows(app) || found.Any(f => f.App.Id == app.Id)) continue;
             found.Add(new RunningHeavyApp(app, group));
         }
         return found;
@@ -146,6 +148,13 @@ public static class HeavyApps
     /// </summary>
     public static IReadOnlyList<HeavyAppTip> WindowsTips(HeavyApp app) =>
         app.Tips.Where(t => t.Checked.ContainsKey("windows") && (t.Kind == "know" || !string.IsNullOrEmpty(t.Windows))).ToList();
+
+    /// <summary>
+    /// Whether the app gets a row on Windows: its identifiers are confirmed there, or
+    /// one of its one-click fixes is. The rest wait, hidden, for a later release.
+    /// </summary>
+    public static bool ShownOnWindows(HeavyApp app) =>
+        app.Checked.ContainsKey("windows") || WindowsStorage(app).Count > 0;
 
     /// <summary>Titles of the Storage rules confirmed on Windows.</summary>
     public static IReadOnlyList<string> WindowsStorage(HeavyApp app) =>

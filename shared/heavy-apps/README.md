@@ -20,15 +20,20 @@ libraries, CapCut drafts). Those are `show` tips with a `warning`, at most.
 
 ## Support grows release by release
 
-Every app keeps its row from the release it arrived in (`since`). What the row
-offers grows as each part is confirmed, separately for the Mac, Windows and the
-Chrome extension (`mac`, `windows`, `web`):
+An app gets a row on a platform once its identifiers are confirmed there, or
+one of its one-click fixes is, so a confirmed fix is never hidden. What the row
+offers grows the same way, separately for the Mac, Windows and
+the Chrome extension (`mac`, `windows`, `web`):
 
 | Part | Shows on a platform once | Recorded as |
 |---|---|---|
-| The app's row and its memory | the app is in the sheet | `since`, plus the app's own `checked` once its identifiers are confirmed |
-| A tip ("Show me where" or "Good to know") | the tip is confirmed there | the tip's `checked` |
-| A one-click fix | its Storage rule is confirmed there and tested | the storage entry's `checked` |
+| The app's row and its memory | its identifiers, or one of its fixes, are confirmed there | the app's `checked` |
+| A tip ("Show me where" or "Good to know") | the row shows and the tip is confirmed there | the tip's `checked` |
+| A one-click fix | the row shows and its Storage rule is confirmed there and tested | the storage entry's `checked` |
+
+`since` is the release the app entered the sheet. An app with no confirmation
+for a platform waits there, hidden, until a release confirms it; its Storage
+rules still work from the Storage pane in the meantime.
 
 A confirmation is `{ "since": "1.6", "source": "..." }`: the release it arrived
 in and where it was confirmed (a vendor page, the app's own source, a machine
@@ -68,7 +73,7 @@ confirmation has no source or confirms a tip for a platform it has no wording fo
   Capture One stays out: its cache sits inside catalogs the user places, and the
   default location isn't verified.
 - Phase 3, release by release. Each update confirms a batch, so its tips and
-  fixes appear; everything else keeps its row and waits:
+  fixes appear; everything else waits, hidden:
 
   | Release | Batch | Confirmed through |
   |---|---|---|

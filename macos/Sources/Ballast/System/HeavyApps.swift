@@ -76,6 +76,12 @@ nonisolated struct HeavyApp: Decodable, Sendable, Identifiable, Equatable {
     var macStorage: [String] {
         storage.filter { $0.checked["mac"] != nil }.map(\.title)
     }
+
+    /// Whether the app gets a row on a Mac: its identifiers are confirmed there, or
+    /// one of its one-click fixes is. The rest wait, hidden, for a later release.
+    var shownOnMac: Bool {
+        checked["mac"] != nil || !macStorage.isEmpty
+    }
 }
 
 nonisolated enum HeavyApps {
@@ -102,9 +108,11 @@ nonisolated enum HeavyApps {
         try JSONDecoder().decode(Sheet.self, from: data)
     }
 
-    /// The sheet's apps that are running, biggest first. A running app matches when
-    /// its path or name contains one of the app's Mac patterns, ignoring case; each
-    /// running app is claimed by the first sheet entry that matches it.
+    /// The sheet's apps that are running and shown on a Mac, biggest first. A running
+    /// app matches when its path or name contains one of the app's Mac patterns,
+    /// ignoring case; each running app is claimed by the first sheet entry that
+    /// matches it. An entry not shown yet still claims its app, so the app never
+    /// turns up under a broader entry's name and tips.
     static func running(in groups: [AppGroup], sheet: Sheet? = sheet) -> [Running] {
         guard let sheet else { return [] }
         var found: [Running] = []
@@ -114,7 +122,7 @@ nonisolated enum HeavyApps {
             guard let app = sheet.apps.first(where: { app in
                 app.match.mac.contains { !$0.isEmpty && haystack.contains($0.lowercased()) }
             }) else { continue }
-            guard !found.contains(where: { $0.app.id == app.id }) else { continue }
+            guard app.shownOnMac, !found.contains(where: { $0.app.id == app.id }) else { continue }
             claimed.insert(group.id)
             found.append(Running(app: app, group: group))
         }

@@ -141,8 +141,21 @@ public class HeavyAppsTests
             Group("notepad", @"C:\Windows\System32\notepad.exe", 0.1),
         };
         var running = HeavyApps.Running(groups);
-        Assert.Equal(new[] { "photoshop", "teams" }, running.Select(r => r.App.Id));
-        Assert.Equal("Photoshop", running[0].Group.Name);
+        // Photoshop has nothing confirmed on Windows yet, so its row waits.
+        Assert.Equal(new[] { "teams" }, running.Select(r => r.App.Id));
+        Assert.Equal("Teams", running[0].Group.Name);
+    }
+
+    [Fact]
+    public void ARowWaitsUntilTheAppOrOneOfItsFixesIsConfirmed()
+    {
+        foreach (var app in HeavyApps.Sheet.Apps)
+            Assert.Equal(app.Checked.ContainsKey("windows") || HeavyApps.WindowsStorage(app).Count > 0, HeavyApps.ShownOnWindows(app));
+        var premiere = HeavyApps.Sheet.Apps.Single(a => a.Id == "premiere");
+        Assert.True(HeavyApps.ShownOnWindows(premiere), "its media cache fix is confirmed on Windows");
+        // A hidden entry still claims its app, so nothing else is listed in its place.
+        var groups = new[] { Group("Photoshop", @"C:\Program Files\Adobe\Adobe Photoshop 2026\Photoshop.exe", 6) };
+        Assert.Empty(HeavyApps.Running(groups));
     }
 
     [Fact]

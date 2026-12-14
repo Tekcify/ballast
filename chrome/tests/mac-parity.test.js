@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 import { cpuBetween, totalsOf } from '../src/core/cpu.js';
 import { PressureJournal, dayLine } from '../src/core/journal.js';
-import { FLOOR_BYTES, appForTab, glance, heavyEnough, heavySites, placeOf, sleepable, webApps, webTips } from '../src/core/heavy.js';
+import { FLOOR_BYTES, appForTab, glance, heavyEnough, heavySites, placeOf, shownOnWeb, sleepable, webApps, webTips } from '../src/core/heavy.js';
 import { Pressure } from '../src/core/pressure.js';
 import * as spikes from '../src/core/spikes.js';
 import { add, isEmpty, withDefaults } from '../src/core/wins.js';
@@ -226,4 +226,13 @@ test('a tip shows in the browser only once it is confirmed there', () => {
   ] };
   assert.equal(webTips(app).length, 1);
   for (const sheetApp of webApps(sheet)) for (const tip of webTips(sheetApp)) assert.ok(sheetApp.tips.find((t) => t.web === tip.body)?.checked?.web);
+});
+
+test('a site gets a row only once it is confirmed in the browser', () => {
+  const canva = webApps(sheet).find((a) => a.id === 'canva');
+  assert.equal(shownOnWeb(canva), false, 'Canva waits for a later release');
+  assert.equal(shownOnWeb(webApps(sheet).find((a) => a.id === 'figma')), true);
+  const tab = (id, url) => ({ id, url, active: false, discarded: false });
+  const units = [{ memoryBytes: 2048 * MB, tabs: [tab(1, 'https://www.canva.com/design/abc/edit'), tab(2, 'https://www.figma.com/design/a')] }];
+  assert.deepEqual(heavySites(units, sheet).map((e) => [e.app.id, e.memoryBytes / MB]), [['figma', 1024]], 'Canva keeps its share; it is not counted toward another app');
 });

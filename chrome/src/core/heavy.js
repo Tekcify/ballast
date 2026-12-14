@@ -27,6 +27,11 @@ export function appForTab(tab, apps) {
   return apps.find((app) => app.match.web.some((p) => p && place.includes(p.toLowerCase()))) ?? null;
 }
 
+/** Whether a site gets a row: its web patterns are confirmed. Support grows by release. */
+export function shownOnWeb(app) {
+  return Boolean(app.checked?.web);
+}
+
 /**
  * Tips that hold in a browser, worded for it, and confirmed there. Support grows
  * by release: an unconfirmed tip stays hidden rather than risk being wrong.
@@ -53,7 +58,9 @@ export function heavySites(units, sheet) {
     const share = unit.memoryBytes != null && unit.tabs.length ? unit.memoryBytes / unit.tabs.length : null;
     for (const tab of unit.tabs) {
       const app = appForTab(tab, apps);
-      if (!app) continue;
+      // A site not confirmed yet still claims its tabs, so they never count toward
+      // a broader pattern's app; it gets a row once a release confirms it.
+      if (!app || !shownOnWeb(app)) continue;
       const entry = found.get(app.id) ?? { app, tabs: [], memoryBytes: null, asleep: 0 };
       if (!entry.tabs.some((t) => t.id === tab.id)) {
         entry.tabs.push(tab);
