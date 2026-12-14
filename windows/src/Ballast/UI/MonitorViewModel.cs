@@ -253,8 +253,11 @@ public sealed class MonitorViewModel : Observable
     /// <summary>Running heavy apps and editor windows with their tools, biggest first.</summary>
     public HeavySection Heavy { get; }
 
-    private IReadOnlyList<ToolWindowEntry> _toolEntries = [];
+    private IReadOnlyList<(ToolWindow Window, ToolWindowEntry Entry)> _toolEntries = [];
     private IReadOnlyList<RunningHeavyApp> _heavyApps = [];
+
+    /// <summary>The app groups of the sample the Heavy apps rows come from, for their Quit targets.</summary>
+    private IReadOnlyList<AppGroup> _heavyGroups = [];
     private IReadOnlyList<CheckItem> _checks = [];
     private DateTime _checksAt = DateTime.MinValue;
 
@@ -271,13 +274,42 @@ public sealed class MonitorViewModel : Observable
         catch (Exception ex) { CrashLog.Write("heavy checkup", ex); return _checks; }
     }
 
+    /// <summary>
+    /// Heavy apps and editor windows together; only those using at least a gigabyte,
+    /// so the section holds what is actually heavy. Mirrors the Mac's heavyEntries.
+    /// </summary>
     private void RebuildHeavy()
     {
         var scanned = Storage.Items;
-        Heavy.Update([
-            .. _toolEntries,
-            .. _heavyApps.Select(r => new HeavyAppEntry(r, scanned, _checks)),
-        ]);
+        foreach (var (window, entry) in _toolEntries) entry.Quit = QuitTarget(window);
+        IEnumerable<HeavyEntry> entries =
+        [
+            .. _toolEntries.Select(t => t.Entry),
+            .. _heavyApps.Select(r => new HeavyAppEntry(r, scanned, _checks) { Quit = QuitTarget(r) }),
+        ];
+        Heavy.Update(entries.Where(e => HeavyApps.IsHeavy(e.MemoryBytes)).ToList());
+    }
+
+    /// <summary>Quitting an app row quits that app.</summary>
+    private static HeavyQuitTarget? QuitTarget(RunningHeavyApp running) =>
+        running.Group.CanQuit ? new HeavyQuitTarget(running.Group.Name, running.Group.Processes) : null;
+
+    /// <summary>
+    /// An editor window's row closes just that window (picked by its title); its
+    /// fallback quits the editor, and asks first when that would close other
+    /// windows too.
+    /// </summary>
+    private HeavyQuitTarget? QuitTarget(ToolWindow window)
+    {
+        if (window.HostProcess is not { } pid) return null;
+        var group = _heavyGroups.FirstOrDefault(g => g.Pids.Contains(pid));
+        if (group is not { CanQuit: true }) return null;
+        var windows = _toolEntries.Count(t => t.Window.Host == window.Host);
+        return new HeavyQuitTarget(
+            group.Name,
+            group.Processes,
+            windows > 1 ? $"Quits {group.Name} and all {windows} of its windows" : null,
+            window.Title is { Length: > 0 } project ? new HeavyWindowTarget(group.Pids, project) : null);
     }
 
     /// <summary>Runs on the sampling thread: reads working folders, editor state and project files.</summary>
@@ -316,10 +348,11 @@ public sealed class MonitorViewModel : Observable
                 Lines: ToolLines.For(w, gaps, root => _toolActivity.IdleFor(root, now), idleAfter)))
             .ToArray();
         _toolEntries = shown
-            .Select(e => new ToolWindowEntry(
+            .Select(e => (e.Window, new ToolWindowEntry(
                 e.Title,
                 e.Window.MemoryBytes,
-                e.Lines.Select(l => new ToolLineItem(l.Name, l.Detail, Fmt.Bytes(l.MemoryBytes), l.IsWarning)).ToArray()))
+                e.Lines.Select(l => new ToolLineItem(l.Name, l.Detail, Fmt.Bytes(l.MemoryBytes), l.IsWarning,
+                    l.TurnOff is { } target ? Heavy.PylanceFor(target) : null)).ToArray())))
             .ToArray();
         _spikeTools = shown
             .SelectMany(e => e.Lines.Select(l => new SpikeSnapshot.Tool(e.Title, l.Name, l.Detail, l.MemoryBytes)))
@@ -362,7 +395,9 @@ public sealed class MonitorViewModel : Observable
             {
                 RequestPane(Pane.Settings);
                 Preferences.RequestChecks();
-            });
+            },
+            isBusy: IsBusy,
+            quit: QuitAsync);
         Updates = new UpdateViewModel(this);
         _policy.Cooldown = TimeSpan.FromMinutes(settings.CooldownMinutes);
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Max(settings.RefreshSeconds, 1)) };
@@ -633,6 +668,7 @@ public sealed class MonitorViewModel : Observable
             _load = _vitalsTracker.Load(Environment.ProcessorCount);
             ApplyToolWindows(snapshot.ToolWindows.Windows, snapshot.ToolWindows.Gaps, snapshot.At);
             _heavyApps = snapshot.Heavy;
+            _heavyGroups = snapshot.Groups;
             _checks = snapshot.Checks;
             RebuildHeavy();
             Apply(snapshot.Memory, snapshot.Disk, snapshot.Groups, snapshot.At);
@@ -905,6 +941,7 @@ public sealed class MonitorViewModel : Observable
         }
         foreach (var item in Groups) item.Refresh();
         foreach (var item in Advice) item.Refresh();
+        Heavy.RefreshBusy();
     }
 
     public async Task QuitAsync(string name, IReadOnlyList<ProcessRef> processes)
@@ -1024,5 +1061,6 @@ public sealed class MonitorViewModel : Observable
     };
 }
 
-public sealed record ToolLineItem(string Name, string Detail, string MemoryText, bool IsWarning);
+/// <summary>A tool line; <see cref="TurnOff"/> is set when Ballast can turn it off for the window's project.</summary>
+public sealed record ToolLineItem(string Name, string Detail, string MemoryText, bool IsWarning, PylanceOff? TurnOff = null);
 

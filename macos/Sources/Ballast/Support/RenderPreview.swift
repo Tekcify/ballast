@@ -68,8 +68,10 @@ enum RenderPreview {
             let selection = SettingsSelection()
             for section in [SettingsSection.headsUp, .general, .alerts, .checkup, .advanced, .about] {
                 selection.section = section
-                renderInSettingsWindow(SettingsWindowView(monitor: monitor, selection: selection),
-                                       to: "/tmp/ballast-settings-\(section.rawValue.lowercased()).png")
+                // Checkup reads other apps' settings in the background; wait for them.
+                await renderInSettingsWindow(SettingsWindowView(monitor: monitor, selection: selection),
+                                             to: "/tmp/ballast-settings-\(section.rawValue.lowercased()).png",
+                                             settle: section == .checkup ? .seconds(10) : .zero)
             }
             let focus = monitor.storageItems.first { $0.title == "Weather-gvqxrrryxhac" }?.id
             renderInStorageWindow(
@@ -151,10 +153,19 @@ enum RenderPreview {
 
     /// Renders inside the settings window's own chrome, title bar safe area
     /// included, which a borderless host would leave out.
-    static func renderInSettingsWindow(_ view: some View, to path: String, appearance: NSAppearance.Name? = nil) {
+    /// `settle` keeps the window alive that long first, so work the view starts
+    /// when it appears can land.
+    static func renderInSettingsWindow(
+        _ view: some View, to path: String, appearance: NSAppearance.Name? = nil, settle: Duration = .zero
+    ) async {
         let window = SettingsWindowController.makeWindow(rootView: view)
         if let appearance { window.appearance = NSAppearance(named: appearance) }
         guard let host = window.contentView else { return }
+        if settle > .zero {
+            host.layoutSubtreeIfNeeded()
+            host.displayIfNeeded()
+            try? await Task.sleep(for: settle)
+        }
         host.layoutSubtreeIfNeeded()
         host.displayIfNeeded()
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
@@ -346,6 +357,8 @@ struct PanelHost: View {
                 ForEach(Pane.allCases.filter { $0 != .battery || monitor.battery != nil }) { item in
                     Text(item.rawValue)
                         .font(Theme.font(11, pane == item ? 580 : 460))
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(pane == item ? .primary : .secondary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 4)
@@ -356,7 +369,7 @@ struct PanelHost: View {
                 }
                 Spacer(minLength: 4)
                 if monitor.updater.release != nil {
-                    UpdatePill(updater: monitor.updater).padding(.trailing, 4)
+                    UpdatePill(updater: monitor.updater)
                 }
                 Image(systemName: "power")
                     .font(.system(size: 10, weight: .medium))

@@ -66,7 +66,25 @@ public class GateTests
             Reading(processes: [new GateProcess(10, 1, "npx jest --watch", TimeSpan.FromHours(1), 0.1), new GateProcess(11, 10, "node jest-worker jest", TimeSpan.FromMinutes(1), 90)]),
             Limits, 0, None, 99);
         Assert.False(verdict.CanRun);
-        Assert.Contains(verdict.Ungated, j => j.Pid == 11 && !j.Idle);
+        var job = Assert.Single(verdict.Ungated);
+        Assert.Equal(10, job.Pid);
+        Assert.False(job.Idle, "the watcher is busy through its worker, and counts once");
+    }
+
+    [Fact]
+    public void AStillShellWhoseWorkersAreBusyIsNotIdle()
+    {
+        // As seen live: the shell that ran "pnpm exec jest" matched and sat still for
+        // 12 minutes while two workers it started used the processor.
+        var verdict = GatePolicy.Decide(
+            Reading(processes: [
+                new GateProcess(5190, 1, "/bin/zsh -c pnpm exec jest --maxWorkers=2", TimeSpan.FromMinutes(12), 0),
+                new GateProcess(5202, 5190, "node pnpm.cjs exec", TimeSpan.FromMinutes(12), 0.2),
+                new GateProcess(5250, 5202, "node processChild.js", TimeSpan.FromMinutes(12), 79),
+            ]),
+            Limits, 0, None, 99);
+        Assert.False(verdict.CanRun);
+        Assert.False(Assert.Single(verdict.Ungated).Idle);
     }
 
     [Fact]

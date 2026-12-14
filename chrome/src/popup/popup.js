@@ -17,7 +17,7 @@ import { auditLine, everySiteExtensions } from '../core/extensions.js';
 import { derive, loadSpec } from '../core/tuning.js';
 import { cpuBetween } from '../core/cpu.js';
 import { PressureJournal, dayLine, duration as episodeLength, isCritical } from '../core/journal.js';
-import { glance, heavySites, sleepable, webTips } from '../core/heavy.js';
+import { glance, heavyEnough, heavySites, sleepable, webTips } from '../core/heavy.js';
 import { isEmpty as noWins, withDefaults as winsOf } from '../core/wins.js';
 import {
   GRACE_MS, buildSnapshot, clearCache, closeTabs, discardTabs, endProcess, faviconUrl, focusTab, freeUp,
@@ -573,7 +573,7 @@ let heavyTimer = 0;
 let heavyEntries = new Map();
 
 function renderHeavy(snapshot) {
-  const sites = state.heavySheet ? heavySites(snapshot.units, state.heavySheet) : [];
+  const sites = state.heavySheet ? heavySites(snapshot.units, state.heavySheet).filter(heavyEnough) : [];
   heavyEntries = new Map(sites.map((e) => [e.app.id, e]));
   $('heavy-section').hidden = sites.length === 0;
   if (state.heavyOpen && !heavyEntries.has(state.heavyOpen)) state.heavyOpen = null;
@@ -581,14 +581,19 @@ function renderHeavy(snapshot) {
 }
 
 function createHeavy() {
+  // The Close slot sits beside the head, not in it: a button can't hold a button.
+  // It opens on hover, as the Mac's Quit slot does.
   const row = el('div', { class: 'heavy-row' },
-    el('button', { class: 'heavy-head', type: 'button', 'aria-expanded': 'false' },
-      el('span', { class: 'chevron' }, icon('chevron')),
-      el('span', { class: 'heavy-icon' }),
-      el('span', { class: 'heavy-title' }, el('strong'), el('span')),
-      el('span', { class: 'number' })),
+    el('div', { class: 'heavy-bar' },
+      el('button', { class: 'heavy-head', type: 'button', 'aria-expanded': 'false' },
+        el('span', { class: 'chevron' }, icon('chevron')),
+        el('span', { class: 'heavy-icon' }),
+        el('span', { class: 'heavy-title' }, el('strong'), el('span')),
+        el('span', { class: 'number' })),
+      el('span', { class: 'heavy-quit' },
+        el('button', { class: 'quiet tint-red', type: 'button', onclick: () => closeApp(row.dataset.key) }, 'Close'))),
     el('div', { class: 'unfold' }, el('div', {}, el('div', { class: 'heavy-detail' }))));
-  const head = row.firstChild;
+  const head = row.querySelector('.heavy-head');
   head.addEventListener('pointerenter', () => settleHeavy(row.dataset.key, OPEN_AFTER_MS));
   head.addEventListener('click', () => {
     clearTimeout(heavyTimer);
@@ -601,8 +606,19 @@ function updateHeavy(node, entry) {
   const id = entry.app.id;
   const open = state.heavyOpen === id;
   node.classList.toggle('open', open);
-  const [head, unfold] = node.children;
+  const [bar, unfold] = node.children;
+  const [head, slot] = bar.children;
   head.setAttribute('aria-expanded', String(open));
+  const quitKey = `quit:${id}`;
+  const quitArmed = state.armed.has(quitKey);
+  const quit = slot.firstChild;
+  slot.classList.toggle('shown', quitArmed || state.busy.has(quitKey));
+  quit.classList.toggle('armed', quitArmed);
+  quit.disabled = state.busy.has(quitKey);
+  setText(quit, quitArmed ? 'Sure?' : 'Close');
+  quit.setAttribute('aria-label', quitArmed
+    ? `Close ${plural(entry.tabs.length, 'tab')} of ${entry.app.name}? Click again to close.`
+    : `Close ${entry.app.name}'s ${plural(entry.tabs.length, 'tab')}`);
   head.setAttribute('aria-label', `${entry.app.name}, ${glance(entry)}. ${open ? 'Hides' : 'Shows'} what helps.`);
   const [, iconSlot, title, number] = head.children;
   const url = entry.tabs[0]?.url ?? '';
@@ -640,7 +656,7 @@ function setHeavyOpen(key) {
   for (const row of $('heavy').children) {
     const open = row.dataset.key === key;
     row.classList.toggle('open', open);
-    row.firstChild.setAttribute('aria-expanded', String(open));
+    row.querySelector('.heavy-head').setAttribute('aria-expanded', String(open));
   }
 }
 
@@ -659,6 +675,24 @@ async function sleepApp(id) {
     await recordWin({ tabs: count });
     if (count) toast(`Put ${plural(count, 'tab')} of ${entry.app.name} to sleep. They reload when you click them.`);
     else toast(`Chrome wouldn't put ${entry.app.name}'s tabs to sleep right now.`, { kind: 'alert' });
+  } finally {
+    setBusy(armKey, false);
+    refreshSoon();
+  }
+}
+
+/** One click arms it, the second closes every tab of the app. The tabs come back
+ *  with Chrome's reopen keys. */
+async function closeApp(id) {
+  const armKey = `quit:${id}`;
+  if (!state.armed.has(armKey)) return arm(armKey);
+  disarm(armKey);
+  const entry = heavyEntries.get(id);
+  if (!entry) return;
+  setBusy(armKey, true);
+  try {
+    const closed = await closeTabs(entry.tabs.map((t) => t.id));
+    toast(`Closed ${plural(closed, 'tab')} of ${entry.app.name}. ${reopenKeys} brings ${closed === 1 ? 'it' : 'them'} back.`);
   } finally {
     setBusy(armKey, false);
     refreshSoon();

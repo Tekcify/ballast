@@ -41,7 +41,8 @@ struct ToolWindowsTests {
         let found = workspaces()
         #expect(found == [
             OpenWorkspace(name: "Job Hunt", roots: ["/Users/me/Documents/Job Hunt"]),
-            OpenWorkspace(name: "shop", roots: ["/Users/me/code/shop/frontend", "/Users/me/code/shared/api"]),
+            OpenWorkspace(name: "shop", roots: ["/Users/me/code/shop/frontend", "/Users/me/code/shared/api"],
+                          file: "/Users/me/code/shop/shop.code-workspace"),
         ])
         #expect(ToolWindows.openWorkspaces("{ not json") { _ in nil }.isEmpty)
     }
@@ -140,5 +141,45 @@ struct ToolWindowsTests {
         #expect(lines[0].detail.contains("Nothing in shop needs it"))
         #expect(lines[2].detail == "1 session, idle for 45m")
         #expect(ToolLines.title(shop) == "VS Code · shop")
+    }
+
+    @Test func copiesOfOneServerAreOneLine() {
+        let window = ToolWindow(host: "VS Code", hostProcess: 7, title: "setup", roots: ["/Users/me/setup"], tools: [
+            copy(1, "tsserver", ToolKind.languageServer, host: 7, mb: 300),
+            copy(2, "tsserver", ToolKind.languageServer, host: 7, mb: 275),
+            copy(3, "ESLint", ToolKind.languageServer, host: 7, mb: 120),
+        ])
+        let lines = ToolLines.lines(for: window, gaps: [], idleFor: { _ in nil }, idleAfter: 1_200)
+        #expect(lines.map(\.name) == ["tsserver", "ESLint"])
+        #expect(lines[0].detail == "Language server, 2 copies")
+        #expect(lines[0].memoryBytes == 575 << 20)
+        #expect(Set(lines.map(\.id)).count == lines.count, "each line has its own id")
+    }
+
+    @Test func pylanceCanBeTurnedOffInTheFolderHoldingTheOthers() {
+        #expect(ToolLines.projectRoot(["/Users/me/setup"]) == "/Users/me/setup")
+        #expect(ToolLines.projectRoot(["/Users/me/setup/frontend", "/Users/me/setup", "/Users/me/setup/api/"]) == "/Users/me/setup")
+        #expect(ToolLines.projectRoot(["/Users/me/setup", "/Users/me/setupold"]) == nil)
+        #expect(ToolLines.projectRoot(["/Users/me/shop/frontend", "/Users/me/shared/api"]) == nil)
+        #expect(ToolLines.projectRoot([]) == nil)
+
+        let pylance = copy(4, "Pylance", ToolKind.languageServer, host: 8, mb: 500)
+        let window = ToolWindow(host: "VS Code", hostProcess: 8, title: "setup",
+                                roots: ["/Users/me/setup/frontend", "/Users/me/setup"], tools: [pylance])
+        let lines = ToolLines.lines(for: window, gaps: [LanguageGap(server: pylance, window: window)], idleFor: { _ in nil }, idleAfter: 1_200)
+        #expect(lines.first?.turnOff == PylanceSwitch(path: "/Users/me/setup", isWorkspaceFile: false, name: "setup"))
+    }
+
+    @Test func aWorkspaceWindowTurnsPylanceOffInItsWorkspaceFile() {
+        let found = workspaces()
+        #expect(found.last?.file == "/Users/me/code/shop/shop.code-workspace")
+        #expect(found.first?.file == nil)
+
+        let pylance = copy(5, "Pylance", ToolKind.languageServer, host: 9, mb: 500)
+        let window = ToolWindow(host: "VS Code", hostProcess: 9, title: "shop",
+                                roots: ["/Users/me/code/shop/frontend", "/Users/me/code/shared/api"], tools: [pylance],
+                                workspaceFile: "/Users/me/code/shop/shop.code-workspace")
+        let lines = ToolLines.lines(for: window, gaps: [LanguageGap(server: pylance, window: window)], idleFor: { _ in nil }, idleAfter: 1_200)
+        #expect(lines.first?.turnOff == PylanceSwitch(path: "/Users/me/code/shop/shop.code-workspace", isWorkspaceFile: true, name: "shop"))
     }
 }

@@ -141,6 +141,83 @@
         <TextBlock Text="Safety rules never change with the mode: what can be deleted, and what is never touched, stay the same."
                    Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
 
+        <StackPanel DataContext="{Binding Gate}">
+            <TextBlock Text="HEAVY JOBS" Style="{StaticResource T.Section}" Margin="0,16,0,0" />
+            <ItemsControl ItemsSource="{Binding Limits}" Focusable="False" Margin="0,6,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel>
+                            <Border Style="{StaticResource Divider}" Margin="0,6,0,6"
+                                    Visibility="{Binding First, Converter={StaticResource Hidden}}" />
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                    <TextBlock Text="{Binding Display}" Style="{StaticResource T.Number}" FontSize="12.5"
+                                               VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite" />
+                                    <Button Style="{StaticResource B.Quiet}" Padding="5,3" Margin="0,0,2,0" Content="&#xE738;"
+                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontWeight="Normal" FontSize="9"
+                                            Command="{Binding Down}" AutomationProperties.Name="{Binding DownName}" />
+                                    <Button Style="{StaticResource B.Quiet}" Padding="5,3" Content="&#xE710;"
+                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontWeight="Normal" FontSize="9"
+                                            Command="{Binding Up}" AutomationProperties.Name="{Binding UpName}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Label}" FontSize="12.5" Foreground="{DynamicResource Ink}"
+                                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Margin="0,4,0,0" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding Caption}" Style="{StaticResource T.Caption}"
+                                           VerticalAlignment="Center" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource B.Quiet}" Content="Follow the mode"
+                                        Command="{Binding Follow}" Visibility="{Binding IsOwn, Converter={StaticResource Visible}}"
+                                        AutomationProperties.Name="{Binding Label, StringFormat={}{0}: follow the mode}" />
+                            </DockPanel>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding LimitsNote}" Style="{StaticResource T.Caption}" Foreground="#FFC67A2E" TextWrapping="Wrap"
+                       Margin="0,8,0,0" Visibility="{Binding LimitsNote, Converter={StaticResource Visible}}"
+                       AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Text="ballast gate reads these each time a type check, test run or build asks to start, from Claude Code or a terminal, so a change here applies to the next one."
+                       Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,8,0,0" />
+
+            <TextBlock Text="CLAUDE CODE" Style="{StaticResource T.Section}" Margin="0,16,0,0" />
+            <TextBlock Text="This build of Ballast has no ballast tool inside it, so it can't set Claude Code up."
+                       Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Visibility="{Binding HasTool, Converter={StaticResource Hidden}}" />
+            <StackPanel Visibility="{Binding HasTool, Converter={StaticResource Visible}}">
+                <StackPanel Margin="0,6,0,0" Visibility="{Binding Confirming, Converter={StaticResource Visible}}">
+                    <ItemsControl ItemsSource="{Binding Steps}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource B.Quiet}" Content="Nah" Command="{Binding Cancel}" Margin="0,0,8,0" />
+                        <Button Style="{StaticResource B.Primary}" Padding="10,5" FontSize="11.5" Content="{Binding ApplyText}"
+                                Command="{Binding Apply}" />
+                    </StackPanel>
+                </StackPanel>
+                <DockPanel Margin="0,6,0,0" Visibility="{Binding Confirming, Converter={StaticResource Hidden}}">
+                    <Grid DockPanel.Dock="Right" VerticalAlignment="Top" Margin="10,0,0,0">
+                        <Button Style="{StaticResource B.Quiet}" Content="{Binding UndoText}" Command="{Binding Undo}"
+                                Visibility="{Binding SetUp, Converter={StaticResource Visible}}" />
+                        <Button Style="{StaticResource B.Quiet}" Foreground="{DynamicResource Accent}" Content="{Binding SetupText}"
+                                Command="{Binding StartSetup}" Visibility="{Binding SetUp, Converter={StaticResource Hidden}}" />
+                    </Grid>
+                    <StackPanel>
+                        <TextBlock Text="{Binding StatusTitle}" FontSize="12.5" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Text="{Binding StatusDetail}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </StackPanel>
+            <TextBlock Text="{Binding Note}" Style="{StaticResource T.Caption}" Foreground="#FFC67A2E" TextWrapping="Wrap"
+                       Margin="0,8,0,0" Visibility="{Binding Note, Converter={StaticResource Visible}}"
+                       AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+
         <TextBlock Text="{Binding TunedTitle}" Style="{StaticResource T.Section}" Margin="0,16,0,0" />
         <ItemsControl ItemsSource="{Binding TunedRows}" Focusable="False" Margin="0,6,0,0">
             <ItemsControl.ItemTemplate>

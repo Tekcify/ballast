@@ -141,9 +141,9 @@ ballast gate -- npm test
 ballast gate status        # what is running, what is waiting, and why
 ```
 
-It waits while too many heavy jobs are running, while the load is above this machine's limit, or while free memory is low. The limits come from `ballast tune`, so an 8 GB laptop runs one job at a time and a 64 GB workstation runs three. Heavy jobs started without the gate still count. The job's output and exit code pass straight through.
+It waits while too many heavy jobs are running, while the load is above this machine's limit, or while free memory is low. The limits fit the machine through `ballast tune`, so an 8 GB laptop runs one job at a time and a 64 GB workstation runs three. Every call reads them afresh from Ballast's settings (Settings › Advanced › Heavy jobs in the app, or `gate.json` beside the app's other settings), so a mode or limit you change there applies to the next job. Heavy jobs started without the gate still count. The job's output and exit code pass straight through.
 
-For Claude Code, add a hook to `~/.claude/settings.json`. Heavy Bash commands then wait their turn and run exactly as written, so your permission rules still apply:
+For Claude Code, turn it on in Settings › Advanced › Claude Code, or run `ballast gate setup` (`--dry-run` shows what it will change first, `--undo` takes it back). Heavy Bash commands then wait their turn and run exactly as written, so your permission rules still apply. The setup adds this to `~/.claude/settings.json`, with no limits of its own, and on a Mac links `~/.local/bin/ballast` to the copy inside the app so it updates with the app:
 
 ```json
 "hooks": { "PreToolUse": [ { "matcher": "Bash",

@@ -739,23 +739,204 @@ public class HeavyAppRulesTests
     }
 
     [Fact]
-    public void InDesignCachesAreNeverOfferedBecauseTheyHoldRecoveryFiles()
+    public void InDesignsCacheIsOfferedButNeverItsRecoveryFolder()
     {
         var guard = Guard();
         var caches = Local + @"\Adobe\InDesign\Version 20.0\en_US\Caches";
+        Assert.Null(guard.Rejection(caches + @"\InDesign ClipboardScrap1.pdf"));
+        Assert.Null(guard.Rejection(caches + @"\Cached Data"));
         foreach (var path in new[]
         {
             caches,
             caches + @"\InDesign Recovery",
-            caches + @"\InDesign ClipboardScrap1.pdf",
+            caches + @"\indesign recovery",
+            caches + @"\InDesign Recovery\doc.idlk",
+            caches + @"\Cached Data\x",
             Local + @"\Adobe\InDesign\Version 20.0\en_US",
+            Local + @"\Adobe\InDesign\Version 20.0\en_US\Presets\x",
+            Local + @"\Adobe\InDesign\Settings\en_US\Caches\x",
             Local + @"\Adobe\InDesign",
-            Roaming + @"\Adobe\InDesign\Version 20.0\en_US\Caches",
+            Roaming + @"\Adobe\InDesign\Version 20.0\en_US\Caches\x",
         })
         {
             Assert.NotNull(guard.Rejection(path));
         }
-        Assert.DoesNotContain(Targets(), t => WinPath.IsSameOrInside(t.Path, Local + @"\Adobe\InDesign")
+        var target = Assert.Single(Targets(), t => WinPath.IsSameOrInside(t.Path, Local + @"\Adobe\InDesign")
             || WinPath.IsSameOrInside(t.Path, Roaming + @"\Adobe\InDesign"));
+        Assert.Equal("Cache, keeping Recovery", target.Title);
+    }
+}
+
+/// <summary>
+/// Heavy apps phase 2b: Lightroom Classic catalog previews, InDesign's cache without
+/// its Recovery folder, and caches of JetBrains IDE versions you've moved on from.
+/// </summary>
+public class HeavyAppRules2bTests
+{
+    private const string Home = @"C:\Users\pro";
+    private const string Local = Home + @"\AppData\Local";
+    private static readonly KnownFolders Folders = KnownFolders.ForHome(Home);
+
+    private static IReadOnlyList<CleanupTarget> Targets() => CleanupTarget.All(Folders, includeDependencies: true);
+
+    private static DeletionGuard Guard() => new(Home, Targets(), _ => false);
+
+    [Fact]
+    public void OnlyOlderVersionsOfEachProductAreOffered()
+    {
+        string[] names =
+        [
+            "IntelliJIdea2024.3", "IntelliJIdea2025.1", "WebStorm2025.1",
+            "PyCharm2024.2", "PyCharm2024.10", "JetBrainsClient2024.3", "JetBrainsClient2024.3.1",
+            "Daemon", "log", "Toolbox", "PyCharm2024", "Rider1.2", "GoLand2024.x",
+        ];
+        Assert.Equal(["IntelliJIdea2024.3", "JetBrainsClient2024.3", "PyCharm2024.2"], CleanupTarget.OlderVersionFolders(names));
+        Assert.Empty(CleanupTarget.OlderVersionFolders(["WebStorm2025.1"]));
+        Assert.Empty(CleanupTarget.OlderVersionFolders(["Toolbox", "PyCharm1999.1", "PyCharm2101.1", "Py-Charm2024.1", "PyCharm2024.1."]));
+    }
+
+    [Fact]
+    public void TheGuardAllowsOnlyWhatTheNewRulesName()
+    {
+        var guard = Guard();
+        var lightroom = Home + @"\Pictures\Lightroom";
+        Assert.Null(guard.Rejection(lightroom + @"\Lightroom Catalog Previews.lrdata"));
+        Assert.NotNull(guard.Rejection(lightroom + @"\Lightroom Catalog Smart Previews.lrdata"));
+        Assert.NotNull(guard.Rejection(lightroom + @"\Lightroom Catalog.lrcat"));
+        Assert.NotNull(guard.Rejection(lightroom + @"\Lightroom Catalog Helper.lrdata"));
+        Assert.NotNull(guard.Rejection(lightroom + @"\Lightroom Catalog.lrcat-data"));
+        Assert.NotNull(guard.Rejection(lightroom));
+        Assert.NotNull(guard.Rejection(lightroom + @"\Lightroom Catalog Previews.lrdata\inside"));
+        Assert.NotNull(guard.Rejection(Home + @"\Pictures\Other\Lightroom Catalog Previews.lrdata"));
+
+        var indesign = Local + @"\Adobe\InDesign";
+        Assert.Null(guard.Rejection(indesign + @"\Version 21.0\en_US\Caches\Cached Data"));
+        Assert.NotNull(guard.Rejection(indesign + @"\Version 21.0\en_US\Caches\InDesign Recovery"));
+        Assert.NotNull(guard.Rejection(indesign + @"\Version 21.0\en_US\Caches"));
+        Assert.NotNull(guard.Rejection(indesign + @"\Version 21.0\en_US"));
+        Assert.NotNull(guard.Rejection(indesign));
+
+        var jetbrains = Local + @"\JetBrains";
+        Assert.Null(guard.Rejection(jetbrains + @"\WebStorm2024.1"));
+        Assert.NotNull(guard.Rejection(jetbrains));
+        Assert.NotNull(guard.Rejection(jetbrains + @"\WebStorm2024.1\index"));
+        Assert.NotNull(guard.Rejection(jetbrains + @"\Toolbox"));
+        Assert.NotNull(guard.Rejection(Home + @"\AppData\Roaming\JetBrains\WebStorm2024.1"));
+    }
+
+    [Fact]
+    public void EachNewRuleWaitsForItsAppOrNeedsNone()
+    {
+        var targets = Targets();
+        var previews = targets.Single(t => t.Title == "Catalog previews");
+        var indesign = targets.Single(t => t.Title == "Cache, keeping Recovery");
+        var jetbrains = targets.Single(t => t.Title == "Old versions' caches");
+        Assert.All([previews, indesign, jetbrains], t =>
+        {
+            Assert.Equal(Risk.Review, t.Risk);
+            Assert.Equal(StorageGroup.Caches, t.Group);
+        });
+        Assert.Equal("Adobe photo apps", previews.Category);
+        Assert.Equal("Adobe InDesign", indesign.Category);
+        Assert.Equal("JetBrains IDEs", jetbrains.Category);
+        var lightroom = @"C:\Program Files\Adobe\Adobe Lightroom Classic\Lightroom.exe";
+        var indesignApp = @"C:\Program Files\Adobe\Adobe InDesign 2026\InDesign.exe";
+        Assert.Equal(RunningProcesses.AppName(lightroom), new RunningProcesses([new(lightroom)]).Holder(previews.HeldWhileRunning));
+        Assert.Equal(RunningProcesses.AppName(indesignApp), new RunningProcesses([new(indesignApp)]).Holder(indesign.HeldWhileRunning));
+        Assert.Null(new RunningProcesses([new(indesignApp)]).Holder(previews.HeldWhileRunning));
+        Assert.Empty(jetbrains.HeldWhileRunning);
+    }
+
+    [Fact]
+    public void NoOtherRuleReachesTheNewFolders()
+    {
+        // Each folder has one owner: no search or broader rule also covers it.
+        foreach (var path in new[]
+        {
+            Home + @"\Pictures\Lightroom\Lightroom Catalog Previews.lrdata",
+            Local + @"\Adobe\InDesign\Version 21.0\en_US\Caches\Cached Data",
+            Local + @"\JetBrains\WebStorm2024.1",
+        })
+        {
+            var owners = Targets().Where(t => t.Risk.IsSelectable() && new DeletionGuard(Home, [t], _ => false).Rejection(path) is null);
+            Assert.Single(owners);
+        }
+    }
+
+    [Fact]
+    public void NameAndStepMatchingIsExact()
+    {
+        Assert.True(CleanupTarget.NameMatches("Lightroom Catalog Previews.lrdata", " Previews.lrdata", ["Smart Previews.lrdata"]));
+        Assert.True(CleanupTarget.NameMatches("Lightroom Catalog-v13 Previews.lrdata", " Previews.lrdata", ["Smart Previews.lrdata"]));
+        Assert.False(CleanupTarget.NameMatches("Lightroom Catalog Smart Previews.lrdata", " Previews.lrdata", ["Smart Previews.lrdata"]));
+        Assert.False(CleanupTarget.NameMatches("Previews.lrdata", " Previews.lrdata", []));
+        Assert.True(CleanupTarget.StepMatches("Version 20.0", "Version *"));
+        Assert.False(CleanupTarget.StepMatches("Version ", "Version *"));
+        Assert.False(CleanupTarget.StepMatches("Settings", "Version *"));
+        Assert.True(CleanupTarget.StepMatches("caches", "Caches"));
+        Assert.False(CleanupTarget.StepMatches("Caches2", "Caches"));
+    }
+
+    private sealed class Probe : IStorageProbe
+    {
+        public IReadOnlyDictionary<string, string> LiveDirectories() => new Dictionary<string, string>();
+        public ulong? RecycleBinSize() => 0;
+        public bool IsLink(string path) => false;
+        public RunningProcesses Running() => RunningProcesses.None;
+    }
+
+    /// <summary>A real scan of a made-up home folder offers exactly the right paths.</summary>
+    [Fact]
+    public async Task AScanOffersPreviewsCacheAndOldVersionsButNothingElse()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var home = Path.Combine(Path.GetTempPath(), "ballast-rules-" + Guid.NewGuid());
+        var folders = KnownFolders.ForHome(home);
+        var lightroom = Path.Combine(home, "Pictures", "Lightroom");
+        var caches = Path.Combine(folders.LocalAppData, "Adobe", "InDesign", "Version 21.0", "en_US", "Caches");
+        var jetbrains = Path.Combine(folders.LocalAppData, "JetBrains");
+        string[] filled =
+        [
+            Path.Combine(lightroom, "Lightroom Catalog Previews.lrdata", "1"),
+            Path.Combine(lightroom, "Lightroom Catalog Smart Previews.lrdata", "1"),
+            Path.Combine(caches, "InDesign Recovery"),
+            Path.Combine(caches, "Cached Data"),
+            Path.Combine(jetbrains, "WebStorm2024.1", "index"),
+            Path.Combine(jetbrains, "WebStorm2025.1", "index"),
+        ];
+        try
+        {
+            foreach (var folder in filled)
+            {
+                Directory.CreateDirectory(folder);
+                // The scanner leaves out anything under 1 MB.
+                await File.WriteAllBytesAsync(Path.Combine(folder, "blob"), new byte[1_200_000]);
+            }
+            await File.WriteAllBytesAsync(Path.Combine(lightroom, "Lightroom Catalog.lrcat"), new byte[1_200_000]);
+
+            var found = new List<CleanupItem>();
+            await new StorageScanner(folders, new Probe())
+                .ScanAsync(true, _ => { }, items => { lock (found) found.AddRange(items); }, CancellationToken.None);
+            var offered = found.Where(i => i.IsSelectable).Select(i => WinPath.Normalize(i.Path)).ToList();
+
+            Assert.Contains(offered, p => WinPath.SameAs(p, Path.Combine(lightroom, "Lightroom Catalog Previews.lrdata")));
+            Assert.Contains(offered, p => WinPath.SameAs(p, Path.Combine(caches, "Cached Data")));
+            Assert.Contains(offered, p => WinPath.SameAs(p, Path.Combine(jetbrains, "WebStorm2024.1")));
+            Assert.Equal(3, offered.Count);
+            Assert.All(offered, p =>
+            {
+                Assert.DoesNotContain("Smart Previews", p);
+                Assert.DoesNotContain("InDesign Recovery", p);
+                Assert.False(p.EndsWith(".lrcat", StringComparison.OrdinalIgnoreCase));
+                Assert.False(p.EndsWith("WebStorm2025.1", StringComparison.OrdinalIgnoreCase));
+            });
+            var indesign = Assert.Single(found, i => i.Category == "Adobe InDesign");
+            Assert.Equal("en_US · Cached Data", indesign.Title);
+        }
+        finally
+        {
+            Directory.Delete(home, recursive: true);
+        }
     }
 }

@@ -377,10 +377,31 @@ public static class ProcessNamer
         return null;
     }
 
+    /// <summary>
+    /// The path's folders and file, with "." dropped and ".." taken back, so
+    /// node_modules\.bin\..\vitest\vitest.mjs reads as node_modules\vitest\vitest.mjs.
+    /// A ".." with nothing before it names nothing and is dropped too.
+    /// </summary>
+    private static string[] Components(string path)
+    {
+        var parts = new List<string>();
+        foreach (var part in path.Split(Separators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == ".") continue;
+            if (part == "..")
+            {
+                if (parts.Count > 0) parts.RemoveAt(parts.Count - 1);
+                continue;
+            }
+            parts.Add(part);
+        }
+        return [.. parts];
+    }
+
     /// <summary>The package a script belongs to, from its last node_modules folder.</summary>
     private static string? PackageOf(string path, NamingSpec spec)
     {
-        var parts = path.Split(Separators, StringSplitOptions.RemoveEmptyEntries);
+        var parts = Components(path);
         var index = Array.LastIndexOf(parts, "node_modules");
         if (index < 0 || index + 1 >= parts.Length) return null;
         var next = parts[index + 1];
@@ -395,7 +416,7 @@ public static class ProcessNamer
     /// </summary>
     private static string FromPath(string path, NamingSpec spec)
     {
-        var parts = path.Split(Separators, StringSplitOptions.RemoveEmptyEntries);
+        var parts = Components(path);
         if (parts.Length == 0) return path;
         var leaf = WithoutExtension(parts[^1], spec);
         if (!spec.GenericFiles.Contains(leaf.ToLowerInvariant())) return leaf;

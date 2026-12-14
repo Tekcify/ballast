@@ -29,7 +29,11 @@ public sealed class SettingsViewModel : Observable
             Raise(nameof(WinsSinceText));
         };
         IgnoredChanged();
+        Gate = new GateViewModel(() => Machine, () => S.TuningMode);
     }
+
+    /// <summary>The Heavy jobs limits and the Claude Code setup.</summary>
+    public GateViewModel Gate { get; }
 
     public ObservableCollection<IgnoredItem> Ignored { get; } = [];
 
@@ -166,6 +170,7 @@ public sealed class SettingsViewModel : Observable
         Raise(nameof(MachineMemory));
         Raise(nameof(MachineDisk));
         RaiseTuning();
+        Gate.Refresh();
     }
 
     public string MachineTitle => $"{Machine.Model} · {WindowsMachine.ChipLine(Machine)}";
@@ -182,6 +187,7 @@ public sealed class SettingsViewModel : Observable
             if (!Enum.TryParse<TuningMode>(value, out var mode) || mode == S.TuningMode) return;
             S.TuningMode = mode;
             Save();
+            Gate.ModeChanged();
             Raise();
             RaiseTuning();
         }

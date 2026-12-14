@@ -131,6 +131,8 @@ public partial class App : Application
 
         Directory.CreateDirectory(Probes.DataFolder);
         var settings = Settings.Load(SettingsViewModel.SettingsPath);
+        // ballast gate reads gate.json, so it follows the mode picked here.
+        GateViewModel.SyncMode(settings.TuningMode);
         _monitor = new MonitorViewModel(settings);
         _panel = new PanelWindow(_monitor);
         _headsUp = new HeadsUpWindow(_monitor);

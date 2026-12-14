@@ -495,6 +495,18 @@ public sealed class GateCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task AReservationEndsOnceItsJobIsRunningSoTheJobCountsOnce()
+    {
+        await Make().HookAsync(new StringReader("""{"tool_name":"Bash","tool_input":{"command":"npx vitest run"}}"""), new StringWriter(), TimeSpan.FromSeconds(5));
+        var running = new Probe(new GateReading(1, 70, [new GateProcess(4242, 1, "node node_modules/.bin/vitest run")]));
+        var gate = new Gate(running, new GateStore(_folder), new GateLimits(2, 8, 20), TextWriter.Null);
+
+        Assert.True(gate.Check().CanRun, "vitest counts once, not as a reservation and a running job");
+        Assert.Empty(new GateStore(_folder).Leases(DateTime.UtcNow));
+        Assert.DoesNotContain("starting", gate.Status("balanced mode"));
+    }
+
+    [Fact]
     public async Task TheHookTellsClaudeWhyItHeldAJob()
     {
         var output = new StringWriter();

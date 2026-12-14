@@ -24,6 +24,7 @@
     { "why": "dotnet running a built app", "executable": "/usr/local/share/dotnet/dotnet", "argv": ["dotnet", "exec", "/Users/me/api/bin/Debug/net10.0/Api.dll"], "name": "Api" },
     { "why": "the C# language server", "executable": "/usr/local/share/dotnet/dotnet", "argv": ["dotnet", "/Users/me/.vscode/extensions/ms-dotnettools.csharp-2.0.0/.roslyn/Microsoft.CodeAnalysis.LanguageServer.dll", "--logLevel", "Information"], "name": "Roslyn" },
     { "why": "a binary from node_modules/.bin", "executable": "/usr/local/bin/node", "argv": ["node", "/Users/me/app/node_modules/.bin/vite", "--port", "5173"], "name": "Vite" },
+    { "why": "a script reached through .bin/.., as pnpm's shims run it", "executable": "/usr/local/bin/node", "argv": ["node", "./node_modules/.bin/../vitest/vitest.mjs", "run"], "name": "vitest" },
     { "why": "bun run", "executable": "/Users/me/.bun/bin/bun", "argv": ["bun", "run", "dev"], "name": "bun run dev" },
     { "why": "deno run with a generic file", "executable": "/opt/homebrew/bin/deno", "argv": ["deno", "run", "-A", "/Users/me/bots/main.ts"], "name": "bots" },
     { "why": "node with nothing to go on stays node", "executable": "/usr/local/bin/node", "argv": ["node"], "name": null },

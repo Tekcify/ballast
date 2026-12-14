@@ -47,6 +47,8 @@ public class ToolWindowsTests
         var shop = workspaces[1];
         Assert.Equal("shop", shop.Name);
         Assert.Equal(["/Users/me/code/shop/frontend", "/Users/me/code/shared/api"], shop.Roots);
+        Assert.Equal("/Users/me/code/shop/shop.code-workspace", shop.File);
+        Assert.Null(workspaces[0].File);
     }
 
     [Fact]
@@ -191,6 +193,106 @@ public class ToolWindowsTests
         Assert.Equal("Language server", lines[1].Detail);
         Assert.Equal("1 session, idle for 45m", lines[2].Detail);
         Assert.Equal("VS Code · shop", ToolLines.Title(shop));
+        // Opened from shop.code-workspace: the switch goes in that file, and only for Pylance.
+        Assert.Equal(new PylanceSwitch("/Users/me/code/shop/shop.code-workspace", true, "shop"), lines[0].TurnOff);
+        Assert.All(lines.Skip(1), l => Assert.Null(l.TurnOff));
+    }
+
+    [Fact]
+    public void PylanceCanBeTurnedOffOnlyInAOneFolderWindowThatDoesntNeedIt()
+    {
+        var shop = TwoWindows().Single(w => w.HostProcess == 110);
+        var single = shop with { Roots = [shop.Roots[0]], WorkspaceFile = null };
+        var pylance = single.Tools.Single(t => t.Label == "Pylance");
+        var tsserver = single.Tools.Single(t => t.Label == "tsserver");
+        var gaps = new[] { new LanguageGap(pylance, single), new LanguageGap(tsserver, single) };
+        var lines = ToolLines.For(single, gaps, _ => null, TimeSpan.FromMinutes(20));
+        Assert.Equal(new PylanceSwitch(shop.Roots[0], false, "frontend"), lines.Single(l => l.Name == "Pylance").TurnOff);
+        Assert.Null(lines.Single(l => l.Name == "tsserver").TurnOff);
+
+        var needed = ToolLines.For(single, [], _ => null, TimeSpan.FromMinutes(20));
+        Assert.All(needed, l => Assert.Null(l.TurnOff));
+
+        // Unrelated folders and no workspace file: one settings file can't cover them all.
+        var unrelated = shop with { WorkspaceFile = null };
+        var split = ToolLines.For(unrelated, [new LanguageGap(pylance, unrelated)], _ => null, TimeSpan.FromMinutes(20));
+        Assert.Null(split.Single(l => l.Name == "Pylance").TurnOff);
+    }
+
+    [Fact]
+    public void CopiesOfOneServerAreOneLine()
+    {
+        var window = new ToolWindow
+        {
+            Host = "VS Code",
+            HostProcess = 7,
+            Title = "setup",
+            Roots = ["/Users/me/setup"],
+            Tools =
+            [
+                Copy(1, "tsserver", ToolKind.LanguageServer, 7, 300),
+                Copy(2, "tsserver", ToolKind.LanguageServer, 7, 275),
+                Copy(3, "ESLint", ToolKind.LanguageServer, 7, 120),
+            ],
+        };
+        var lines = ToolLines.For(window, [], _ => null, TimeSpan.FromMinutes(20));
+        Assert.Equal(["tsserver", "ESLint"], lines.Select(l => l.Name));
+        Assert.Equal("Language server, 2 copies", lines[0].Detail);
+        Assert.Equal(575UL << 20, lines[0].MemoryBytes);
+        Assert.Equal("Language server", lines[1].Detail);
+
+        // A gap on any copy warns on the line.
+        var gapped = ToolLines.For(window, [new LanguageGap(window.Tools[1], window)], _ => null, TimeSpan.FromMinutes(20));
+        Assert.True(gapped[0].IsWarning);
+        Assert.Contains("Nothing in setup needs it", gapped[0].Detail);
+    }
+
+    [Fact]
+    public void PylanceCanBeTurnedOffInTheFolderHoldingTheOthers()
+    {
+        Assert.Equal("/Users/me/setup", ToolLines.ProjectRoot(["/Users/me/setup"]));
+        Assert.Equal("/Users/me/setup", ToolLines.ProjectRoot(["/Users/me/setup/frontend", "/Users/me/setup", "/Users/me/setup/api/"]));
+        Assert.Equal(@"c:\code\setup", ToolLines.ProjectRoot([@"C:\code\setup\frontend", @"c:\code\setup\"]));
+        Assert.Null(ToolLines.ProjectRoot(["/Users/me/setup", "/Users/me/setupold"]));
+        Assert.Null(ToolLines.ProjectRoot(["/Users/me/shop/frontend", "/Users/me/shared/api"]));
+        Assert.Null(ToolLines.ProjectRoot([]));
+
+        var pylance = Copy(4, "Pylance", ToolKind.LanguageServer, 8, 500);
+        var window = new ToolWindow
+        {
+            Host = "VS Code",
+            HostProcess = 8,
+            Title = "setup",
+            Roots = ["/Users/me/setup/frontend", "/Users/me/setup"],
+            Tools = [pylance],
+        };
+        var lines = ToolLines.For(window, [new LanguageGap(pylance, window)], _ => null, TimeSpan.FromMinutes(20));
+        Assert.Equal(new PylanceSwitch("/Users/me/setup", false, "setup"), lines[0].TurnOff);
+    }
+
+    [Fact]
+    public void AWorkspaceWindowTurnsPylanceOffInItsWorkspaceFile()
+    {
+        var found = Workspaces();
+        Assert.Equal("/Users/me/code/shop/shop.code-workspace", found[^1].File);
+        Assert.Null(found[0].File);
+
+        var pylance = Copy(5, "Pylance", ToolKind.LanguageServer, 9, 500);
+        var window = new ToolWindow
+        {
+            Host = "VS Code",
+            HostProcess = 9,
+            Title = "shop",
+            Roots = ["/Users/me/code/shop/frontend", "/Users/me/code/shared/api"],
+            Tools = [pylance],
+            WorkspaceFile = "/Users/me/code/shop/shop.code-workspace",
+        };
+        var lines = ToolLines.For(window, [new LanguageGap(pylance, window)], _ => null, TimeSpan.FromMinutes(20));
+        Assert.Equal(new PylanceSwitch("/Users/me/code/shop/shop.code-workspace", true, "shop"), lines[0].TurnOff);
+
+        // Build carries the file from the open workspace to the window.
+        Assert.Equal("/Users/me/code/shop/shop.code-workspace", TwoWindows().Single(w => w.HostProcess == 110).WorkspaceFile);
+        Assert.Null(TwoWindows().Single(w => w.HostProcess == 120).WorkspaceFile);
     }
 
     [Fact]

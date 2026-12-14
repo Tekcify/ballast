@@ -111,6 +111,15 @@ internal static class Probes
         return windows;
     }
 
+    /// <summary>A window's title, or empty when it has none or cannot be read.</summary>
+    public static unsafe string WindowTitle(nint hwnd)
+    {
+        const int Max = 1024;
+        var buffer = stackalloc char[Max];
+        var length = Native.InternalGetWindowText(hwnd, buffer, Max);
+        return length > 0 ? new string(buffer, 0, length) : "";
+    }
+
     /// <summary>The processes that own the given windows.</summary>
     public static HashSet<int> WindowOwners(IEnumerable<nint> windows)
     {

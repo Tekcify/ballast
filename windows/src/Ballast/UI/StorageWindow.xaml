@@ -15,7 +15,6 @@
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
     <Window.Resources>
-        <SolidColorBrush x:Key="Accent" Color="#FF5B6CD6" />
         <SolidColorBrush x:Key="AccentSoft" Color="#245B6CD6" />
         <SolidColorBrush x:Key="AccentRing" Color="#FF7C8AF0" />
 

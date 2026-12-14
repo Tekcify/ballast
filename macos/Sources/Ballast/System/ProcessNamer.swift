@@ -284,8 +284,17 @@ nonisolated enum ProcessNamer {
 
     // MARK: Paths
 
+    /// The path's folders and file, with "." dropped and ".." taken back, so
+    /// node_modules/.bin/../vitest/vitest.mjs reads as node_modules/vitest/vitest.mjs.
+    /// A ".." with nothing before it names nothing and is dropped too.
     private static func components(of path: String) -> [String] {
-        path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).map(String.init)
+        var parts: [String] = []
+        for part in path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).map(String.init) {
+            if part == "." { continue }
+            if part == ".." { _ = parts.popLast(); continue }
+            parts.append(part)
+        }
+        return parts
     }
 
     /// The package a script belongs to, from its last node_modules folder.

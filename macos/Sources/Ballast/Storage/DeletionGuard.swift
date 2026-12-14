@@ -8,8 +8,12 @@ nonisolated struct DeletionGuard: Sendable {
         case exact
         /// Any child of the base, except names the target leaves out.
         case children(excluding: Set<String>)
-        case nested(depth: Int, leaf: String?)
+        case nested(depth: Int, leaf: String?, excluding: Set<String>)
         case suffix(String)
+        /// Children whose name ends in `suffix` and in none of `excluding`.
+        case namedChildren(suffix: String, excluding: [String])
+        /// Children named like an IDE version folder, such as WebStorm2024.1.
+        case versionChildren
     }
 
     private struct Rule: Sendable {
@@ -31,11 +35,19 @@ nonisolated struct DeletionGuard: Sendable {
             case .children(let excluded):
                 let name = (path as NSString).lastPathComponent
                 return (path as NSString).deletingLastPathComponent == base && !excluded.contains(name)
-            case .nested(let depth, let leaf):
+            case .nested(let depth, let leaf, let excluded):
                 guard path.hasPrefix(base + "/") else { return false }
                 let parts = path.dropFirst(base.count + 1).split(separator: "/")
-                guard parts.count == depth else { return false }
-                return leaf.map { parts.last.map(String.init) == $0 } ?? true
+                guard parts.count == depth, let last = parts.last.map(String.init) else { return false }
+                guard !excluded.contains(last) else { return false }
+                return leaf.map { last == $0 } ?? true
+            case .namedChildren(let suffix, let excluded):
+                let name = (path as NSString).lastPathComponent
+                return (path as NSString).deletingLastPathComponent == base
+                    && name.hasSuffix(suffix) && !excluded.contains(where: name.hasSuffix)
+            case .versionChildren:
+                let name = (path as NSString).lastPathComponent
+                return (path as NSString).deletingLastPathComponent == base && CleanupTarget.versionFolder(name) != nil
             case .suffix(let suffix):
                 return path.hasPrefix(base + "/") && path.hasSuffix(suffix)
             }
@@ -72,7 +84,13 @@ nonisolated struct DeletionGuard: Sendable {
             case .children(let base):
                 rules.append(Rule(base: base, kind: .children(excluding: target.excludedChildren)))
             case .nested(let base, let depth, let leaf):
-                rules.append(Rule(base: base, kind: .nested(depth: depth, leaf: leaf)))
+                rules.append(Rule(base: base, kind: .nested(depth: depth, leaf: leaf, excluding: target.excludedChildren)))
+            case .namedChildren(let base, let suffix, let excluding):
+                rules.append(Rule(base: base, kind: .namedChildren(suffix: suffix, excluding: excluding)))
+            case .olderVersions(let base):
+                // Any version folder, never another name such as Toolbox; the
+                // scanner offers only the older versions.
+                rules.append(Rule(base: base, kind: .versionChildren))
             case .search(let roots, let names, _):
                 for root in roots {
                     for name in names { rules.append(Rule(base: root, kind: .suffix("/" + name))) }
@@ -82,7 +100,7 @@ nonisolated struct DeletionGuard: Sendable {
             case .inventory(.androidSystemImages):
                 rules.append(Rule(
                     base: CleanupTarget.androidSDK(home: home) + "/system-images",
-                    kind: .nested(depth: 3, leaf: nil)
+                    kind: .nested(depth: 3, leaf: nil, excluding: [])
                 ))
             case .inventory(.simulatorDevices), .inventory(.simulatorRuntimes):
                 break

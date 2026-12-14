@@ -147,7 +147,7 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
         {
             ShapeKind.Inventory => 5,
             ShapeKind.Directory or ShapeKind.File or ShapeKind.Contents or ShapeKind.RecycleBin => 4,
-            ShapeKind.Nested => 3,
+            ShapeKind.Nested or ShapeKind.NamedChildren or ShapeKind.OlderVersions => 3,
             ShapeKind.Search => 2,
             _ => 1,
         };
@@ -252,8 +252,21 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
                     .ToList();
 
             case ShapeKind.Nested:
-                return NestedPaths(target.Path, target.NestedDepth, target.NestedLeaf)
-                    .Select(path => new Candidate(path, target) { Title = NestedTitle(path, target.Path, target.NestedLeaf) })
+                return NestedPaths(target.Path, target.NestedDepth, target.NestedLeaf, target.NestedSteps)
+                    .Where(path => !target.ExcludedChildren.Contains(WinPath.Leaf(path)))
+                    .Select(path => new Candidate(path, target) { Title = NestedTitle(path, target) })
+                    .ToList();
+
+            // Only the named folders, never the rest of the folder, such as a catalog.
+            case ShapeKind.NamedChildren:
+                return Subfolders(target.Path)
+                    .Where(child => CleanupTarget.NameMatches(WinPath.Leaf(child), target.NameSuffix, target.ExcludedSuffixes))
+                    .Select(child => new Candidate(child, target) { Title = WinPath.Leaf(child) })
+                    .ToList();
+
+            case ShapeKind.OlderVersions:
+                return CleanupTarget.OlderVersionFolders(Subfolders(target.Path).Select(WinPath.Leaf))
+                    .Select(name => new Candidate(WinPath.Join(target.Path, name), target) { Title = name })
                     .ToList();
 
             case ShapeKind.Search:
@@ -321,7 +334,7 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
         }
     }
 
-    private static List<string> NestedPaths(string basePath, int depth, string? leaf)
+    private static List<string> NestedPaths(string basePath, int depth, string? leaf, IReadOnlyList<string> steps)
     {
         var level = new List<string> { basePath };
         for (var step = 1; step <= Math.Max(depth, 1); step++)
@@ -334,6 +347,7 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
                     var name = WinPath.Leaf(child);
                     if (name.StartsWith('.')) continue;
                     if (step == depth && leaf is not null && !name.Equals(leaf, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (steps.Count >= step && !CleanupTarget.StepMatches(name, steps[step - 1])) continue;
                     next.Add(child);
                 }
             }
@@ -342,10 +356,13 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
         return level;
     }
 
-    private static string NestedTitle(string path, string basePath, string? leaf)
+    private static string NestedTitle(string path, CleanupTarget target)
     {
-        var parts = WinPath.RelativeComponents(path, basePath);
-        var meaningful = leaf is null || parts.Length == 0 ? parts : parts[..^1];
+        var parts = WinPath.RelativeComponents(path, target.Path);
+        // Levels with a fixed name, such as Caches, say nothing about the item.
+        var meaningful = target.NestedSteps.Count == parts.Length
+            ? parts.Where((_, i) => target.NestedSteps[i].Contains('*')).ToArray()
+            : target.NestedLeaf is null || parts.Length == 0 ? parts : parts[..^1];
         return string.Join(" · ", meaningful.TakeLast(2));
     }
 
@@ -472,6 +489,8 @@ public sealed class StorageScanner(KnownFolders folders, IStorageProbe probe)
         {
             case ShapeKind.Children:
             case ShapeKind.Nested:
+            case ShapeKind.NamedChildren:
+            case ShapeKind.OlderVersions:
                 return WinPath.Leaf(candidate.Path);
             case ShapeKind.Search:
                 var root = candidate.ProjectRoot ?? WinPath.Parent(candidate.Path);

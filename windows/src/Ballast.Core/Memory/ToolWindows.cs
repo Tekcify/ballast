@@ -2,8 +2,11 @@ using System.Text.Json;
 
 namespace Ballast.Core;
 
-/// <summary>A window an editor has open: a folder, or a .code-workspace with several.</summary>
-public sealed record OpenWorkspace(string Name, IReadOnlyList<string> Roots);
+/// <summary>
+/// A window an editor has open: a folder, or a .code-workspace with several.
+/// <see cref="File"/> is the .code-workspace file, for a window opened from one.
+/// </summary>
+public sealed record OpenWorkspace(string Name, IReadOnlyList<string> Roots, string? File = null);
 
 /// <summary>
 /// One editor window, or one terminal app, with the tools running in it.
@@ -16,6 +19,9 @@ public sealed record ToolWindow
     public string? Title { get; init; }
     public IReadOnlyList<string> Roots { get; init; } = [];
     public IReadOnlyList<ToolCopy> Tools { get; init; } = [];
+
+    /// <summary>The .code-workspace file the window was opened from, if any.</summary>
+    public string? WorkspaceFile { get; init; }
 
     public ulong MemoryBytes => Tools.Aggregate(0UL, (sum, t) => sum + t.MemoryBytes);
 }
@@ -73,7 +79,7 @@ public static class ToolWindows
                 }
                 else if (WorkspaceFile(window) is { } file && readText(file) is { } text)
                 {
-                    result.Add(new OpenWorkspace(Path.GetFileNameWithoutExtension(Leaf(file)), WorkspaceRoots(file, text)));
+                    result.Add(new OpenWorkspace(Path.GetFileNameWithoutExtension(Leaf(file)), WorkspaceRoots(file, text), file));
                 }
             }
         }
@@ -143,6 +149,7 @@ public static class ToolWindows
                 Title = workspace?.Name ?? (roots.Count > 0 ? Leaf(roots[0]) : null),
                 Roots = roots,
                 Tools = group.OrderByDescending(c => c.MemoryBytes).ToArray(),
+                WorkspaceFile = workspace?.File,
             });
         }
         return windows.OrderByDescending(w => w.MemoryBytes).ToArray();
@@ -243,7 +250,7 @@ public static class ToolWindows
         return a.Equals(b, StringComparison.OrdinalIgnoreCase) || a.StartsWith(b + "/", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string Leaf(string path)
+    internal static string Leaf(string path)
     {
         var trimmed = path.TrimEnd('/', '\\');
         var cut = trimmed.LastIndexOfAny(['/', '\\']);
@@ -316,8 +323,18 @@ public static class ToolSummary
     }
 }
 
-/// <summary>One line in the tools view.</summary>
-public sealed record ToolLine(string Name, string Detail, ulong MemoryBytes, bool IsWarning);
+/// <summary>
+/// One line in the tools view. <see cref="TurnOff"/> is where Ballast can turn this
+/// language server off, when it can: Pylance.
+/// </summary>
+public sealed record ToolLine(string Name, string Detail, ulong MemoryBytes, bool IsWarning, PylanceSwitch? TurnOff = null);
+
+/// <summary>
+/// Where Pylance can be switched off for one window: a project folder, whose
+/// .vscode\settings.json gets the line, or a .code-workspace file, whose
+/// "settings" get it.
+/// </summary>
+public sealed record PylanceSwitch(string Path, bool IsWorkspaceFile, string Name);
 
 public static class ToolLines
 {
@@ -342,20 +359,59 @@ public static class ToolLines
             var count = servers.Count();
             lines.Add(new ToolLine(servers.Key, count == 1 ? "MCP server" : $"MCP server, {count} copies", Sum(servers), count > 1));
         }
-        foreach (var tool in window.Tools.Where(t => t.Kind is not ToolKind.Agent and not ToolKind.Mcp))
+        // Copies of one server, such as the two tsserver processes VS Code runs per
+        // window, are one line, as MCP servers are.
+        foreach (var copies in window.Tools.Where(t => t.Kind is not ToolKind.Agent and not ToolKind.Mcp).GroupBy(t => (t.Kind, t.Label)))
         {
-            var gap = gaps.Any(g => g.Server.Root == tool.Root);
+            var tool = copies.First();
+            var count = copies.Count();
+            var gap = copies.Any(c => gaps.Any(g => g.Server.Root == c.Root));
+            var plain = tool.Kind switch
+            {
+                ToolKind.LanguageServer => "Language server",
+                ToolKind.DevServer => "Dev server",
+                _ => "Helper",
+            };
+            if (count > 1) plain += $", {count} copies";
             var detail = gap
                 ? $"Nothing in {window.Title ?? "this window"} needs it. Turn its extension off for this workspace."
-                : tool.Kind switch
-                {
-                    ToolKind.LanguageServer => "Language server",
-                    ToolKind.DevServer => "Dev server",
-                    _ => "Helper",
-                };
-            lines.Add(new ToolLine(tool.Label, detail, tool.MemoryBytes, gap));
+                : plain;
+            // Pylance has a documented off switch in the window's settings; others don't.
+            var off = gap && tool.Label == "Pylance" ? PylanceSwitchFor(window) : null;
+            lines.Add(new ToolLine(tool.Label, detail, Sum(copies), gap, off));
         }
         return lines.OrderByDescending(l => l.MemoryBytes).ToArray();
+    }
+
+    /// <summary>
+    /// Where a window's settings live. A window opened from a .code-workspace file
+    /// reads its settings from that file, and VS Code ignores this kind of setting
+    /// in the folders' own settings there. Any other window reads its folder's
+    /// .vscode\settings.json.
+    /// </summary>
+    public static PylanceSwitch? PylanceSwitchFor(ToolWindow window)
+    {
+        if (window.WorkspaceFile is { } file)
+        {
+            return new PylanceSwitch(file, true, window.Title ?? Path.GetFileNameWithoutExtension(ToolWindows.Leaf(file)));
+        }
+        return ProjectRoot(window.Roots) is { } root ? new PylanceSwitch(root, false, ToolWindows.Leaf(root)) : null;
+    }
+
+    /// <summary>
+    /// The one project folder a window shows: its only folder, or the folder that
+    /// holds all the others (tools often run in a project's subfolders). Null for a
+    /// window with unrelated folders, where one settings file can't cover them all.
+    /// </summary>
+    public static string? ProjectRoot(IReadOnlyList<string> roots)
+    {
+        var cleaned = roots
+            .Select(r => r.Length > 1 && r[^1] is ('/' or '\\') && !(r.Length == 3 && r[1] == ':') ? r[..^1] : r)
+            .ToArray();
+        return cleaned.FirstOrDefault(candidate => cleaned.All(r =>
+            r.Equals(candidate, StringComparison.OrdinalIgnoreCase)
+            || r.StartsWith(candidate + "/", StringComparison.OrdinalIgnoreCase)
+            || r.StartsWith(candidate + "\\", StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>"VS Code · shop", or the host alone when the project is unknown.</summary>

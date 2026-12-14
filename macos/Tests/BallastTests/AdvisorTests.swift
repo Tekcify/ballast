@@ -8,8 +8,7 @@ struct AdvisorTests {
     private let now = Date(timeIntervalSince1970: 2_000_000_000)
 
     private func prefs() -> Preferences {
-        let suite = "ballast.tests.advisor.\(UUID().uuidString)"
-        return Preferences(defaults: UserDefaults(suiteName: suite)!)
+        Preferences(defaults: ScratchDefaults.make("advisor"))
     }
 
     private func group(_ name: String, gb size: UInt64, bundle: String? = nil, running: Bool = true) -> AppGroup {
@@ -113,9 +112,7 @@ struct AdvisorTests {
     }
 
     @Test func legacyPercentSwitchCarriesOver() {
-        let suite = "ballast.tests.legacy.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = ScratchDefaults.make("legacy")
         defaults.set(false, forKey: "showPercentInMenuBar")
         #expect(Preferences(defaults: defaults).menuBarStyle == .icon)
         defaults.removeObject(forKey: "showPercentInMenuBar")

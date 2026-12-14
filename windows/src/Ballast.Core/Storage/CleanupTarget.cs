@@ -36,6 +36,10 @@ public enum ShapeKind
     File,
     Nested,
     Inventory,
+    /// <summary>Immediate child folders whose name ends in <see cref="CleanupTarget.NameSuffix"/>, except those ending in one of <see cref="CleanupTarget.ExcludedSuffixes"/>.</summary>
+    NamedChildren,
+    /// <summary>Version folders such as WebStorm2025.1: every one except each product's newest.</summary>
+    OlderVersions,
 }
 
 public enum InventoryKind
@@ -61,6 +65,15 @@ public sealed record CleanupTarget
     public int MaxDepth { get; init; }
     public int NestedDepth { get; init; }
     public string? NestedLeaf { get; init; }
+
+    /// <summary>
+    /// For a nested shape, the name each level must have, one per level: "*" for any
+    /// name, "Prefix *" for names starting with Prefix, or an exact name.
+    /// </summary>
+    public IReadOnlyList<string> NestedSteps { get; init; } = [];
+
+    public string NameSuffix { get; init; } = "";
+    public IReadOnlyList<string> ExcludedSuffixes { get; init; } = [];
     public InventoryKind? Inventory { get; init; }
     public required Risk Risk { get; init; }
     public required string Reason { get; init; }
@@ -86,6 +99,78 @@ public sealed record CleanupTarget
 
     /// <summary>The apps that read and write the Camera Raw cache.</summary>
     public static readonly IReadOnlyList<string> CameraRawApps = [@"\Lightroom.exe", @"\Photoshop.exe", @"\Bridge.exe"];
+
+    /// <summary>Whether a name passes a nested step: "*" is any name, "Prefix *" a name starting with Prefix.</summary>
+    public static bool StepMatches(string name, string step)
+    {
+        if (step == "*") return name.Length > 0;
+        return step.EndsWith('*')
+            ? name.Length > step.Length - 1 && name.StartsWith(step[..^1], StringComparison.OrdinalIgnoreCase)
+            : name.Equals(step, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Whether a child's name ends in the suffix and in none of the excluded ones.</summary>
+    public static bool NameMatches(string name, string suffix, IReadOnlyList<string> excludedSuffixes) =>
+        suffix.Length > 0
+        && name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+        && !excludedSuffixes.Any(excluded => name.EndsWith(excluded, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// A folder name such as IntelliJIdea2024.3 or JetBrainsClient2024.3.1 split into
+    /// its product and version, or null when it is not letters followed by a year
+    /// (2000 to 2100) and at least one more dot-separated number.
+    /// </summary>
+    public static (string Product, int[] Version)? ParseVersionFolder(string name)
+    {
+        var digit = name.TakeWhile(c => !char.IsAsciiDigit(c)).Count();
+        if (digit == 0 || digit == name.Length) return null;
+        var product = name[..digit];
+        if (!product.All(char.IsAsciiLetter)) return null;
+        var parts = name[digit..].Split('.');
+        if (parts.Length < 2 || parts[0].Length != 4) return null;
+        var version = new int[parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (parts[i].Length == 0 || !parts[i].All(char.IsAsciiDigit)) return null;
+            if (!int.TryParse(parts[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out version[i]))
+                return null;
+        }
+        if (version[0] is < 2000 or > 2100) return null;
+        return (product, version);
+    }
+
+    /// <summary>
+    /// Of folder names like IntelliJIdea2024.3, those an older release left behind:
+    /// for each product, every version but the newest, compared number by number.
+    /// Names that are not a product followed by a year-based version are never offered.
+    /// </summary>
+    public static IReadOnlyList<string> OlderVersionFolders(IEnumerable<string> names)
+    {
+        var parsed = names
+            .Select(name => (Name: name, Parsed: ParseVersionFolder(name)))
+            .Where(p => p.Parsed is not null)
+            .Select(p => (p.Name, p.Parsed!.Value.Product, p.Parsed!.Value.Version))
+            .ToList();
+        var newest = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (_, product, version) in parsed)
+        {
+            if (!newest.TryGetValue(product, out var best) || CompareVersions(version, best) > 0) newest[product] = version;
+        }
+        return parsed
+            .Where(p => CompareVersions(p.Version, newest[p.Product]) < 0)
+            .Select(p => p.Name)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static int CompareVersions(int[] a, int[] b)
+    {
+        for (var i = 0; i < Math.Min(a.Length, b.Length); i++)
+        {
+            if (a[i] != b[i]) return a[i].CompareTo(b[i]);
+        }
+        return a.Length.CompareTo(b.Length);
+    }
 
     public static IReadOnlyList<CleanupTarget> All(KnownFolders f, bool includeDependencies = false)
     {
@@ -171,6 +256,29 @@ public sealed record CleanupTarget
                 "Previews that Camera Raw rebuilds for Lightroom Classic, Photoshop and Bridge. The first load in Develop is slower.") with
             {
                 HeldWhileRunning = CameraRawApps,
+            },
+            new()
+            {
+                Category = "Adobe photo apps", Title = "Catalog previews", Shape = ShapeKind.NamedChildren,
+                Path = H("Pictures", "Lightroom"), NameSuffix = " Previews.lrdata", ExcludedSuffixes = ["Smart Previews.lrdata"],
+                Risk = Risk.Review,
+                Reason = "Previews Lightroom Classic rebuilds as you browse, so the Library is slower for a while. Previews of photos on a disconnected drive can't be rebuilt until it's back. Smart Previews and the catalog are never touched.",
+                HeldWhileRunning = [@"\Lightroom.exe"],
+            },
+            new()
+            {
+                Category = "Adobe InDesign", Title = "Cache, keeping Recovery", Shape = ShapeKind.Nested,
+                Path = L("Adobe", "InDesign"), NestedDepth = 4, NestedSteps = ["Version *", "*", "Caches", "*"],
+                ExcludedChildren = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "InDesign Recovery" },
+                Risk = Risk.Review,
+                Reason = "Fonts, thumbnails and previews InDesign rebuilds. InDesign Recovery, which holds unsaved work, is never touched.",
+                HeldWhileRunning = [@"\InDesign.exe"],
+            },
+            new()
+            {
+                Category = "JetBrains IDEs", Title = "Old versions' caches", Shape = ShapeKind.OlderVersions,
+                Path = L("JetBrains"), Risk = Risk.Review,
+                Reason = "Indexes from IDE versions you've moved on from. The newest version of each IDE keeps its caches.",
             },
             Dir("Ableton Live", "Decoding cache", R("Ableton", "Cache", "Cache", "Decoding"), Risk.Review,
                 "Compressed audio that Live decoded to WAV. It is decoded again when a set loads it.") with

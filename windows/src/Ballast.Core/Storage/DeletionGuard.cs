@@ -24,10 +24,18 @@ public sealed class DeletionGuard
         Children,
         Nested,
         Suffix,
+        /// <summary>Children whose name ends in the suffix and in none of the excluded suffixes.</summary>
+        NamedChildren,
+        /// <summary>Children named like a product version, such as IntelliJIdea2024.3.</summary>
+        VersionChildren,
     }
 
     private sealed record Rule(string Base, Kind Kind, int Depth = 0, string? Leaf = null, string Suffix = "", CleanupTarget? Search = null)
     {
+        public IReadOnlyList<string> Steps { get; init; } = [];
+        public IReadOnlySet<string> ExcludedNames { get; init; } = new HashSet<string>();
+        public IReadOnlyList<string> ExcludedSuffixes { get; init; } = [];
+
         public bool IsExplicit => Kind != Kind.Suffix;
 
         public bool Matches(string path)
@@ -43,7 +51,17 @@ public sealed class DeletionGuard
                     if (!WinPath.IsInside(path, Base)) return false;
                     var parts = WinPath.RelativeComponents(path, Base);
                     if (parts.Length != Depth) return false;
+                    if (Steps.Count > 0 && (Steps.Count != Depth || parts.Where((part, i) => !CleanupTarget.StepMatches(part, Steps[i])).Any()))
+                        return false;
+                    if (ExcludedNames.Contains(parts[^1])) return false;
                     return Leaf is null || parts[^1].Equals(Leaf, StringComparison.OrdinalIgnoreCase);
+                case Kind.NamedChildren:
+                    return WinPath.IsInside(path, Base) && WinPath.SameAs(WinPath.Parent(path), Base)
+                        && CleanupTarget.NameMatches(WinPath.Leaf(path), Suffix, ExcludedSuffixes);
+                // Any version folder; the scanner offers only the older ones.
+                case Kind.VersionChildren:
+                    return WinPath.IsInside(path, Base) && WinPath.SameAs(WinPath.Parent(path), Base)
+                        && CleanupTarget.ParseVersionFolder(WinPath.Leaf(path)) is not null;
                 // A search's match by name, never inside a folder the search leaves out.
                 default:
                     return WinPath.IsInside(path, Base) && path.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase)
@@ -80,7 +98,20 @@ public sealed class DeletionGuard
                     _rules.Add(new Rule(basePath, Kind.Children));
                     break;
                 case ShapeKind.Nested:
-                    _rules.Add(new Rule(basePath, Kind.Nested, target.NestedDepth, target.NestedLeaf));
+                    _rules.Add(new Rule(basePath, Kind.Nested, target.NestedDepth, target.NestedLeaf)
+                    {
+                        Steps = target.NestedSteps,
+                        ExcludedNames = target.ExcludedChildren,
+                    });
+                    break;
+                case ShapeKind.NamedChildren:
+                    _rules.Add(new Rule(basePath, Kind.NamedChildren, Suffix: target.NameSuffix)
+                    {
+                        ExcludedSuffixes = target.ExcludedSuffixes,
+                    });
+                    break;
+                case ShapeKind.OlderVersions:
+                    _rules.Add(new Rule(basePath, Kind.VersionChildren));
                     break;
                 case ShapeKind.Search:
                     foreach (var name in target.SearchNames)
