@@ -911,12 +911,17 @@ private struct UnfoldRow<Glance: View, Detail: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(open ? "Hides the detail" : "Shows what helps")
-            // The slot opens only while the row is hovered, so at rest the figure
-            // sits 10 pt from the edge, and it eases aside for Quit or Close.
+            // The slot opens only while the row's line is hovered, so at rest the
+            // figure sits 10 pt from the edge, and it eases aside for Quit or Close.
+            // The button stays in the slot and is clipped by it, so it slides in and
+            // back out with the slot, as in the Chrome popup, rather than popping.
             ZStack(alignment: .trailing) {
-                Color.clear.frame(width: showsQuit ? 56 : 0, height: 1)
-                quitButton
+                quitButton.fixedSize()
             }
+            .frame(width: showsQuit ? 56 : 0, alignment: .trailing)
+            .clipped()
+            .allowsHitTesting(showsQuit)
+            .accessibilityHidden(!showsQuit)
             .padding(.leading, showsQuit ? 6 : 0)
             .padding(.trailing, 10)
             .animation(reduceMotion ? nil : .timingCurve(0.3, 0, 0.1, 1, duration: 0.22), value: showsQuit)
@@ -948,11 +953,11 @@ private struct UnfoldRow<Glance: View, Detail: View>: View {
     @ViewBuilder private var quitButton: some View {
         if busy {
             ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 14, height: 14)
-        } else if let quit, let window = quit.window, hovering {
+        } else if let quit, let window = quit.window {
             QuietButton(title: "Close", tint: Theme.critical) { close(window, quit: quit) }
                 .help("Close the \(window.project) window")
                 .accessibilityLabel("Close the \(window.project) window")
-        } else if let quit, hovering || armed {
+        } else if let quit {
             QuietButton(title: armed ? "Sure?" : "Quit", tint: Theme.critical) {
                 if quit.confirm != nil, !armed {
                     armed = true

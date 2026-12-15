@@ -206,10 +206,14 @@ public abstract class HeavyEntry : Observable
     /// </summary>
     public bool ShowsQuit => _quit is not null && (_engaged || _armed || IsBusy);
 
-    public bool ShowsSlotButton => _quit is not null && !IsBusy && (_engaged || _armed);
+    /// <summary>
+    /// The button stays in the slot while it opens and closes, clipped by it, so it
+    /// slides in and back out with the slot, as in the Chrome popup, rather than popping.
+    /// </summary>
+    public bool ShowsSlotButton => _quit is not null && !IsBusy;
 
-    /// <summary>An editor window's row closes just that window while the row is engaged.</summary>
-    private bool ClosesWindow => _quit?.Window is not null && _engaged;
+    /// <summary>An editor window's row closes just that window; its label stays Close while the slot shuts.</summary>
+    private bool ClosesWindow => _quit?.Window is not null;
 
     public string SlotText => ClosesWindow ? "Close" : _armed ? "Sure?" : "Quit";
 

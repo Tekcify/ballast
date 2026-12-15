@@ -83,7 +83,8 @@ public sealed class Unfold : Decorator
 /// A slot at the right of a row that eases open sideways, such as Heavy apps' Quit
 /// slot: closed it takes no room, so the figure beside it sits at the edge; open
 /// it is <see cref="OpenWidth"/> wide (or its child's width, if wider) plus
-/// <see cref="Lead"/> before it, with the child right-aligned and fading in.
+/// <see cref="Lead"/> before it, with the child right-aligned and clipped, so it
+/// slides in and out with the slot, as in the Chrome popup.
 /// Mirrors the Mac's 0.22 s slot; reduced motion snaps it, as <see cref="Unfold"/> does.
 /// </summary>
 public sealed class SlideAside : Decorator
@@ -95,8 +96,7 @@ public sealed class SlideAside : Decorator
 
     public static readonly DependencyProperty ProgressProperty = DependencyProperty.Register(
         nameof(Progress), typeof(double), typeof(SlideAside),
-        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure,
-            (d, e) => { if (((SlideAside)d).Child is { } child) child.Opacity = (double)e.NewValue; }));
+        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     public SlideAside()
     {
