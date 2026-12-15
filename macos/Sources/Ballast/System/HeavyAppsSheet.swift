@@ -115,10 +115,10 @@ nonisolated enum HeavyAppsSheet {
       "field": "design",
       "since": "1.5",
       "match": { "mac": ["/Adobe Illustrator"], "windows": ["\\Illustrator.exe"] },
-      "checked": { "mac": { "since": "1.7", "source": "https://helpx.adobe.com/illustrator/desktop/troubleshoot/known-and-fixed-issues.html" } },
+      "checked": { "mac": { "since": "1.6", "source": "https://helpx.adobe.com/illustrator/desktop/troubleshoot/known-and-fixed-issues.html" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Give it a scratch disk with room", "mac": "Illustrator > Settings > Plug-ins & Scratch Disks", "windows": "Edit > Preferences > Plug-ins & Scratch Disks", "checked": { "mac": { "since": "1.7", "source": "https://helpx.adobe.com/illustrator/kb/unable-to-apply-effects.html" }, "windows": { "since": "1.7", "source": "https://helpx.adobe.com/illustrator/kb/unable-to-apply-effects.html" } } }
+        { "kind": "show", "title": "Give it a scratch disk with room", "mac": "Illustrator > Settings > Plug-ins & Scratch Disks", "windows": "Edit > Preferences > Plug-ins & Scratch Disks", "checked": { "mac": { "since": "1.6", "source": "https://helpx.adobe.com/illustrator/kb/unable-to-apply-effects.html" }, "windows": { "since": "1.6", "source": "https://helpx.adobe.com/illustrator/kb/unable-to-apply-effects.html" } } }
       ]
     },
     {
@@ -167,12 +167,12 @@ nonisolated enum HeavyAppsSheet {
       "field": "video",
       "since": "1.5",
       "match": { "mac": ["/DaVinci Resolve.app"], "windows": ["\\Resolve.exe"] },
-      "checked": { "mac": { "since": "1.7", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 4134" }, "windows": { "since": "1.7", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 4135" } },
+      "checked": { "mac": { "since": "1.6", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 4134" }, "windows": { "since": "1.6", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 4135" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Lower its memory limit", "mac": "DaVinci Resolve > Preferences > System > Memory and GPU > Limit Resolve Memory Usage to", "windows": "DaVinci Resolve > Preferences > System > Memory and GPU > Limit Resolve Memory Usage to", "checked": { "mac": { "since": "1.7", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 97" }, "windows": { "since": "1.7", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 97" } } },
-        { "kind": "show", "title": "Delete unused render cache", "mac": "Playback > Delete Render Cache > Unused", "windows": "Playback > Delete Render Cache > Unused", "checked": { "mac": { "since": "1.7", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf (Playback > Delete Render Cache)" }, "windows": { "since": "1.7", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf (Playback > Delete Render Cache)" } } },
-        { "kind": "know", "text": "Resolve may use up to 75% of memory by default. Optimized and proxy media can take a long time to make again, so Ballast never clears them.", "checked": { "mac": { "since": "1.7", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 97 (75 percent)" }, "windows": { "since": "1.7", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 97 (75 percent)" } } }
+        { "kind": "show", "title": "Lower its memory limit", "mac": "DaVinci Resolve > Preferences > System > Memory and GPU > Limit Resolve Memory Usage to", "windows": "DaVinci Resolve > Preferences > System > Memory and GPU > Limit Resolve Memory Usage to", "checked": { "mac": { "since": "1.6", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 97" }, "windows": { "since": "1.6", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 97" } } },
+        { "kind": "show", "title": "Delete unused render cache", "mac": "Playback > Delete Render Cache > Unused", "windows": "Playback > Delete Render Cache > Unused", "checked": { "mac": { "since": "1.6", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf (Playback > Delete Render Cache)" }, "windows": { "since": "1.6", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf (Playback > Delete Render Cache)" } } },
+        { "kind": "know", "text": "Resolve may use up to 75% of memory by default. Optimized and proxy media can take a long time to make again, so Ballast never clears them.", "checked": { "mac": { "since": "1.6", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 97 (75 percent)" }, "windows": { "since": "1.6", "source": "https://documents.blackmagicdesign.com/UserManuals/DaVinci_Resolve_21.1_Reference_Manual.pdf p. 97 (75 percent)" } } }
       ]
     },
     {
@@ -181,10 +181,10 @@ nonisolated enum HeavyAppsSheet {
       "field": "video",
       "since": "1.5",
       "match": { "mac": ["/Final Cut Pro.app"], "windows": [] },
-      "checked": { "mac": { "since": "1.7", "source": "https://support.apple.com/en-us/102120" } },
+      "checked": { "mac": { "since": "1.6", "source": "https://support.apple.com/en-us/102120" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Delete unused render files", "mac": "Select the library, then File > Delete Generated Library Files > Delete Render Files, choose Unused, then OK", "windows": "", "checked": { "mac": { "since": "1.7", "source": "https://support.apple.com/guide/final-cut-pro/manage-render-files-ver68a8c250/mac" } } },
+        { "kind": "show", "title": "Delete unused render files", "mac": "Select the library, then File > Delete Generated Library Files > Delete Render Files, choose Unused, then OK", "windows": "", "checked": { "mac": { "since": "1.6", "source": "https://support.apple.com/guide/final-cut-pro/manage-render-files-ver68a8c250/mac" } } },
         { "kind": "know", "text": "Never change files inside a .fcpbundle library by hand: it can damage the library.", "checked": {} }
       ]
     },
@@ -194,11 +194,11 @@ nonisolated enum HeavyAppsSheet {
       "field": "audio",
       "since": "1.5",
       "match": { "mac": ["/Logic Pro"], "windows": [] },
-      "checked": { "mac": { "since": "1.7", "source": "https://support.apple.com/en-us/102029" } },
+      "checked": { "mac": { "since": "1.6", "source": "https://support.apple.com/en-us/102029" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Remove sound packs you don't use", "mac": "Logic Pro > Sound Library, then Manage Packs (top left) > Delete", "windows": "", "checked": { "mac": { "since": "1.7", "source": "https://support.apple.com/guide/logicpro/download-additional-sound-packs-lgcp8b3abc1c/mac" } } },
-        { "kind": "know", "text": "The full Sound Library is tens of GB. It can move to an external drive: Logic Pro > Settings > General > Sound Library.", "checked": { "mac": { "since": "1.7", "source": "https://support.apple.com/guide/logicpro/download-additional-sound-packs-lgcp8b3abc1c/mac" } } }
+        { "kind": "show", "title": "Remove sound packs you don't use", "mac": "Logic Pro > Sound Library, then Manage Packs (top left) > Delete", "windows": "", "checked": { "mac": { "since": "1.6", "source": "https://support.apple.com/guide/logicpro/download-additional-sound-packs-lgcp8b3abc1c/mac" } } },
+        { "kind": "know", "text": "The full Sound Library is tens of GB. It can move to an external drive: Logic Pro > Settings > General > Sound Library.", "checked": { "mac": { "since": "1.6", "source": "https://support.apple.com/guide/logicpro/download-additional-sound-packs-lgcp8b3abc1c/mac" } } }
       ]
     },
     {
@@ -221,7 +221,7 @@ nonisolated enum HeavyAppsSheet {
       "field": "audio",
       "since": "1.5",
       "match": { "mac": ["/FL Studio"], "windows": ["\\FL64.exe", "\\FL64 (scaled).exe"] },
-      "checked": { "mac": { "since": "1.7", "source": "https://support.image-line.com/action/knowledgebase?ans=944" }, "windows": { "since": "1.7", "source": "https://support.image-line.com/action/knowledgebase?ans=526" } },
+      "checked": { "mac": { "since": "1.6", "source": "https://support.image-line.com/action/knowledgebase?ans=944" }, "windows": { "since": "1.6", "source": "https://support.image-line.com/action/knowledgebase?ans=526" } },
       "storage": [],
       "tips": [
         { "kind": "show", "title": "Let idle plug-ins sleep", "mac": "Tools > Macros > Misc > Switch smart disable for all plugins", "windows": "Tools > Macros > Misc > Switch smart disable for all plugins", "warning": "Long reverb or delay tails can cut off.", "checked": {} }
@@ -233,10 +233,10 @@ nonisolated enum HeavyAppsSheet {
       "field": "audio",
       "since": "1.5",
       "match": { "mac": ["/Pro Tools.app"], "windows": ["\\ProTools.exe"] },
-      "checked": { "mac": { "since": "1.7", "source": "https://kb.avid.com/pkb/articles/troubleshooting/Manual-uninstall-PT11" } },
+      "checked": { "mac": { "since": "1.6", "source": "https://kb.avid.com/pkb/articles/troubleshooting/Manual-uninstall-PT11" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Use a smaller disk cache", "mac": "Setup > Playback Engine > Disk Playback > Cache Size", "windows": "Setup > Playback Engine > Disk Playback > Cache Size", "checked": { "mac": { "since": "1.7", "source": "https://resources.avid.com/SupportFiles/PT/Pro_Tools_Reference_Guide_2026.11.pdf pp. 119-120" }, "windows": { "since": "1.7", "source": "https://resources.avid.com/SupportFiles/PT/Pro_Tools_Reference_Guide_2026.11.pdf pp. 119-120" } } }
+        { "kind": "show", "title": "Use a smaller disk cache", "mac": "Setup > Playback Engine > Disk Playback > Cache Size", "windows": "Setup > Playback Engine > Disk Playback > Cache Size", "checked": { "mac": { "since": "1.6", "source": "https://resources.avid.com/SupportFiles/PT/Pro_Tools_Reference_Guide_2026.11.pdf pp. 119-120" }, "windows": { "since": "1.6", "source": "https://resources.avid.com/SupportFiles/PT/Pro_Tools_Reference_Guide_2026.11.pdf pp. 119-120" } } }
       ]
     },
     {
@@ -245,10 +245,10 @@ nonisolated enum HeavyAppsSheet {
       "field": "streaming",
       "since": "1.5",
       "match": { "mac": ["/OBS.app"], "windows": ["\\obs64.exe"] },
-      "checked": { "mac": { "since": "1.7", "source": "https://github.com/obsproject/obs-studio/tree/33.0.3 cmake/macos/helpers.cmake (OBS.app)" }, "windows": { "since": "1.7", "source": "https://github.com/obsproject/obs-studio/tree/33.0.3 frontend/CMakeLists.txt (obs64)" } },
+      "checked": { "mac": { "since": "1.6", "source": "https://github.com/obsproject/obs-studio/tree/33.0.3 cmake/macos/helpers.cmake (OBS.app)" }, "windows": { "since": "1.6", "source": "https://github.com/obsproject/obs-studio/tree/33.0.3 frontend/CMakeLists.txt (obs64)" } },
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Sleep hidden browser sources", "mac": "Browser source > Properties > Shutdown source when not visible", "windows": "Browser source > Properties > Shutdown source when not visible", "warning": "The page reloads when shown again.", "checked": { "mac": { "since": "1.7", "source": "https://github.com/obsproject/obs-browser/blob/08a0ada1d77b7003735823ff07cf1be1fb427ac1/obs-browser-source.cpp (SetShowing)" }, "windows": { "since": "1.7", "source": "https://github.com/obsproject/obs-browser/blob/08a0ada1d77b7003735823ff07cf1be1fb427ac1/obs-browser-source.cpp (SetShowing)" } } }
+        { "kind": "show", "title": "Sleep hidden browser sources", "mac": "Browser source > Properties > Shutdown source when not visible", "windows": "Browser source > Properties > Shutdown source when not visible", "warning": "The page reloads when shown again.", "checked": { "mac": { "since": "1.6", "source": "https://github.com/obsproject/obs-browser/blob/08a0ada1d77b7003735823ff07cf1be1fb427ac1/obs-browser-source.cpp (SetShowing)" }, "windows": { "since": "1.6", "source": "https://github.com/obsproject/obs-browser/blob/08a0ada1d77b7003735823ff07cf1be1fb427ac1/obs-browser-source.cpp (SetShowing)" } } }
       ]
     },
     {
@@ -272,8 +272,8 @@ nonisolated enum HeavyAppsSheet {
       "checked": {},
       "storage": [],
       "tips": [
-        { "kind": "show", "title": "Lower undo depth", "mac": "Edit > Preferences > Memory", "windows": "Edit > Preferences > Memory", "checked": { "mac": { "since": "1.7", "source": "https://help.maxon.net/c4d/en-us/Content/html/PREFSMEMORY-PREF_MEMORY_MAIN_GROUP.html" }, "windows": { "since": "1.7", "source": "https://help.maxon.net/c4d/en-us/Content/html/PREFSMEMORY-PREF_MEMORY_MAIN_GROUP.html" } } },
-        { "kind": "know", "text": "Redshift's cache isn't cleared when you close a scene or quit. Its folder and size limit are in Edit > Preferences > Renderer > Redshift.", "checked": { "mac": { "since": "1.7", "source": "https://help.maxon.net/c4d/en-us/Content/html/PREFSREDSHIFT.html" }, "windows": { "since": "1.7", "source": "https://help.maxon.net/c4d/en-us/Content/html/PREFSREDSHIFT.html" } } }
+        { "kind": "show", "title": "Lower undo depth", "mac": "Edit > Preferences > Memory", "windows": "Edit > Preferences > Memory", "checked": { "mac": { "since": "1.6", "source": "https://help.maxon.net/c4d/en-us/Content/html/PREFSMEMORY-PREF_MEMORY_MAIN_GROUP.html" }, "windows": { "since": "1.6", "source": "https://help.maxon.net/c4d/en-us/Content/html/PREFSMEMORY-PREF_MEMORY_MAIN_GROUP.html" } } },
+        { "kind": "know", "text": "Redshift's cache isn't cleared when you close a scene or quit. Its folder and size limit are in Edit > Preferences > Renderer > Redshift.", "checked": { "mac": { "since": "1.6", "source": "https://help.maxon.net/c4d/en-us/Content/html/PREFSREDSHIFT.html" }, "windows": { "since": "1.6", "source": "https://help.maxon.net/c4d/en-us/Content/html/PREFSREDSHIFT.html" } } }
       ]
     },
     {
@@ -297,10 +297,10 @@ nonisolated enum HeavyAppsSheet {
       "field": "3d",
       "since": "1.5",
       "match": { "mac": ["/UnrealEditor.app"], "windows": ["\\UnrealEditor.exe"] },
-      "checked": { "mac": { "since": "1.7", "source": "https://dev.epicgames.com/documentation/unreal-engine/offline-installer-of-unreal-engine" }, "windows": { "since": "1.7", "source": "https://dev.epicgames.com/documentation/unreal-engine/offline-installer-of-unreal-engine" } },
+      "checked": { "mac": { "since": "1.6", "source": "https://dev.epicgames.com/documentation/unreal-engine/offline-installer-of-unreal-engine" }, "windows": { "since": "1.6", "source": "https://dev.epicgames.com/documentation/unreal-engine/offline-installer-of-unreal-engine" } },
       "storage": [],
       "tips": [
-        { "kind": "know", "text": "Its cache holds compiled shaders. If it's deleted, they compile again as the project loads, so Ballast leaves it alone.", "checked": { "mac": { "since": "1.7", "source": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-derived-data-cache-in-unreal-engine" }, "windows": { "since": "1.7", "source": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-derived-data-cache-in-unreal-engine" } } }
+        { "kind": "know", "text": "Its cache holds compiled shaders. If it's deleted, they compile again as the project loads, so Ballast leaves it alone.", "checked": { "mac": { "since": "1.6", "source": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-derived-data-cache-in-unreal-engine" }, "windows": { "since": "1.6", "source": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-derived-data-cache-in-unreal-engine" } } }
       ]
     },
     {
