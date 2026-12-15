@@ -483,10 +483,7 @@ private struct DiskSummary: View {
                     .foregroundStyle(.secondary)
             }
             if let forecast {
-                Text(Forecasting.line(forecast))
-                    .font(Theme.font(10, 460))
-                    .foregroundStyle(Forecasting.tint(forecast))
-                    .fixedSize(horizontal: false, vertical: true)
+                ForecastLine(forecast: forecast, font: Theme.font(10, 460))
             }
         }
     }

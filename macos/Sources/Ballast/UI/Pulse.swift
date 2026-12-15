@@ -172,9 +172,40 @@ enum Forecasting {
         }
     }
 
-    static func tint(_ forecast: DiskHistory.Forecast) -> Color {
-        guard let days = forecast.daysUntilFull else { return .secondary }
-        return days < 7 ? Theme.critical : days < 21 ? Theme.warning : .secondary
+    /// The warning colour when the disk fills within three weeks, nil when it doesn't.
+    static func tint(_ forecast: DiskHistory.Forecast) -> Color? {
+        guard let days = forecast.daysUntilFull, days < 21 else { return nil }
+        return days < 7 ? Theme.criticalText : Theme.warningText
+    }
+}
+
+/// The free-space forecast under a disk meter. A warning carries its colour in a
+/// triangle and keeps the words in the text colour, so they stay readable on the
+/// panel's see-through material whatever the desktop behind it is.
+struct ForecastLine: View {
+    var forecast: DiskHistory.Forecast
+    var font: Font = Theme.caption
+
+    var body: some View {
+        if let tint = Forecasting.tint(forecast) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text(Forecasting.line(forecast))
+                    .font(font)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Warning: \(Forecasting.line(forecast))")
+        } else {
+            Text(Forecasting.line(forecast))
+                .font(font)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
