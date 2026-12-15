@@ -49,7 +49,7 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding Name}" Style="{StaticResource T.Row}" FontWeight="Normal" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="{Binding Size}" Style="{StaticResource T.Number}" VerticalAlignment="Center" Margin="8,0,10,0" />
-                        <Button Grid.Column="2" Content="Quit" Style="{StaticResource B.Quiet}" Foreground="#FFD0554B" Background="#24D0554B"
+                        <Button Grid.Column="2" Content="Quit" Style="{StaticResource B.Quiet}" Foreground="{DynamicResource InkCritical}" Background="#24D0554B"
                                 Command="{Binding Quit}" AutomationProperties.Name="{Binding Name, StringFormat=Quit {0}}" />
                     </Grid>
                 </DataTemplate>

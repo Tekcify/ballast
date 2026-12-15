@@ -10,7 +10,7 @@
                    Text="Ballast goes into your user folder with a Start menu and desktop shortcut, and starts when you sign in. No admin password needed." />
         <TextBlock Style="{StaticResource T.Caption}" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap"
                    Text="After that it lives near the clock. If you don't see its icon, look under the ^ arrow." />
-        <TextBlock x:Name="Problem" Style="{StaticResource T.Caption}" FontSize="12" Foreground="#FFE25C50" Margin="0,12,0,0"
+        <TextBlock x:Name="Problem" Style="{StaticResource T.Caption}" FontSize="12" Foreground="{DynamicResource InkCritical}" Margin="0,12,0,0"
                    TextWrapping="Wrap" Visibility="Collapsed" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button x:Name="RunButton" Style="{StaticResource B.Quiet}" Padding="14,8" FontSize="12.5" Content="Run without installing"

@@ -6,7 +6,7 @@
         <DockPanel LastChildFill="False">
             <TextBlock DockPanel.Dock="Left" Text="STORAGE" Style="{StaticResource T.Section}" VerticalAlignment="Center" />
             <Button DockPanel.Dock="Right" Content="{Binding ScanButtonText}" Command="{Binding Scan}"
-                    Style="{StaticResource B.Quiet}" Foreground="#FF7C8AF0" Background="#245B6CD6" />
+                    Style="{StaticResource B.Quiet}" Foreground="{DynamicResource InkAccent}" Background="#245B6CD6" />
             <Button DockPanel.Dock="Right" Content="Open manager" Command="{Binding OpenManager}" Margin="0,0,6,0"
                     Style="{StaticResource B.Quiet}" ToolTip="Grouped results, search and a closer look at each item" />
         </DockPanel>
@@ -18,19 +18,32 @@
 
         <ui:MeterBar Height="8" Margin="0,10,0,0" Segments="{Binding DiskSegments}" Track="{DynamicResource Track}" />
         <TextBlock Text="{Binding DiskText}" Style="{StaticResource T.Caption}" Margin="0,6,0,0" />
-        <TextBlock Text="{Binding DiskForecastText}" Style="{StaticResource T.Caption}" Foreground="{Binding DiskForecastBrush}" Margin="0,3,0,0"
-                   Visibility="{Binding DiskForecastText, Converter={StaticResource Visible}}" />
+        <TextBlock Text="{Binding DiskForecastText}" Margin="0,3,0,0"
+                   Visibility="{Binding DiskForecastText, Converter={StaticResource Visible}}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource T.Caption}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding DiskForecastTone}" Value="Warning">
+                            <Setter Property="Foreground" Value="{DynamicResource InkWarning}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding DiskForecastTone}" Value="Critical">
+                            <Setter Property="Foreground" Value="{DynamicResource InkCritical}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
 
         <CheckBox Style="{StaticResource C.Switch}" Margin="0,12,0,0" IsChecked="{Binding IncludeDependencies}"
                   IsEnabled="{Binding IsBusy, Converter={x:Static ui:Not.Instance}}">
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Also measure node_modules" Foreground="{DynamicResource Ink}" />
-                <TextBlock Text="slow" Style="{StaticResource T.Faint}" Margin="7,1,0,0" />
+                <TextBlock Text="slow" Style="{StaticResource T.Caption}" Margin="7,1,0,0" />
             </StackPanel>
         </CheckBox>
 
         <TextBlock Text="{Binding StatusText}" Style="{StaticResource T.Body}" Margin="0,10,0,0" />
-        <TextBlock Text="{Binding ResultText}" Style="{StaticResource T.Body}" Foreground="#FF6FAE84" Margin="0,4,0,0"
+        <TextBlock Text="{Binding ResultText}" Style="{StaticResource T.Body}" Foreground="{DynamicResource InkPositive}" Margin="0,4,0,0"
                    Visibility="{Binding ResultText, Converter={StaticResource Visible}}" />
 
         <StackPanel Visibility="{Binding HasItems, Converter={StaticResource Visible}}">
@@ -46,7 +59,7 @@
                 </Border>
                 <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearPicks}" Style="{StaticResource B.Quiet}" Margin="6,0,0,0" />
                 <Button DockPanel.Dock="Right" Content="Smart pick" Command="{Binding SmartPick}" Style="{StaticResource B.Quiet}"
-                        Foreground="#FF6FAE84" Background="#24538E65" />
+                        Foreground="{DynamicResource InkPositive}" Background="#24538E65" />
             </DockPanel>
 
             <Border Style="{StaticResource Card}">
@@ -88,7 +101,7 @@
                                 <Setter TargetName="Locked" Property="Visibility" Value="Visible" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsHeld}" Value="True">
-                                <Setter TargetName="Reason" Property="Foreground" Value="#FFC67A2E" />
+                                <Setter TargetName="Reason" Property="Foreground" Value="{DynamicResource InkWarning}" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>
@@ -108,7 +121,7 @@
                 <TextBlock Text="{Binding ConfirmText}" Style="{StaticResource T.Body}" Foreground="{DynamicResource Ink}" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
                     <Button Content="Cancel" Command="{Binding Cancel}" Style="{StaticResource B.Quiet}" Margin="0,0,6,0" />
-                    <Button Content="Yes, clear it" Command="{Binding Confirm}" Style="{StaticResource B.Primary}" Background="#FFD0554B" />
+                    <Button Content="Yes, clear it" Command="{Binding Confirm}" Style="{StaticResource B.Primary}" Background="{StaticResource DangerFill}" />
                 </StackPanel>
             </StackPanel>
         </StackPanel>

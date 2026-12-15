@@ -162,6 +162,9 @@
                 </Setter>
             </Style>
 
+            <!-- Fill for destructive primary buttons: white text on it clears 4.5:1, which #D0554B did not. -->
+            <SolidColorBrush x:Key="DangerFill" Color="#FFC0443A" />
+
             <Style x:Key="B.Primary" TargetType="Button" BasedOn="{StaticResource B.Quiet}">
                 <Setter Property="Foreground" Value="White" />
                 <Setter Property="Background" Value="#FF5B6CD6" />
@@ -179,7 +182,7 @@
 
             <Style x:Key="B.Link" TargetType="Button" BasedOn="{StaticResource B.Quiet}">
                 <Setter Property="Background" Value="Transparent" />
-                <Setter Property="Foreground" Value="#FF7C8AF0" />
+                <Setter Property="Foreground" Value="{DynamicResource InkAccent}" />
                 <Setter Property="Padding" Value="0" />
                 <Setter Property="FontSize" Value="11.5" />
             </Style>

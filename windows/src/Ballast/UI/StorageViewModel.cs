@@ -543,14 +543,14 @@ public sealed class StorageViewModel : Observable
     }
 
     public string? DiskForecastText => _monitor.DiskForecastText;
-    public Brush DiskForecastBrush => _monitor.DiskForecastBrush;
+    public Core.Severity DiskForecastTone => _monitor.DiskForecastTone;
 
     public void DiskSampled()
     {
         Raise(nameof(DiskSegments));
         Raise(nameof(DiskText));
         Raise(nameof(DiskForecastText));
-        Raise(nameof(DiskForecastBrush));
+        Raise(nameof(DiskForecastTone));
     }
 
     public void DiskChanged()
@@ -558,7 +558,7 @@ public sealed class StorageViewModel : Observable
         Raise(nameof(DiskSegments));
         Raise(nameof(DiskText));
         Raise(nameof(DiskForecastText));
-        Raise(nameof(DiskForecastBrush));
+        Raise(nameof(DiskForecastTone));
         Changed?.Invoke();
     }
 }
