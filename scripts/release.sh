@@ -121,8 +121,13 @@ for RID in linux-x64 linux-arm64; do
   cp "$WORK/$RID/ballast" "$OUT/Ballast-$VERSION-$RID"
 done
 
-# The Chrome extension is the folder people load unpacked, without its tests.
-(cd chrome && zip -qrX "../$OUT/Ballast-$VERSION-chrome.zip" manifest.json icons src fonts licenses README.md)
+# The Chrome extension is the folder people load unpacked, without its tests,
+# with the release's version in its manifest, as the Windows and Linux builds get.
+mkdir -p "$WORK/chrome"
+cp -R chrome/manifest.json chrome/icons chrome/src chrome/fonts chrome/licenses chrome/README.md "$WORK/chrome/"
+sed -E -i '' "s/^(  \"version\": \")[^\"]*\"/\1$VERSION\"/" "$WORK/chrome/manifest.json"
+grep -q "\"version\": \"$VERSION\"" "$WORK/chrome/manifest.json" || { echo "could not set the Chrome extension's version to $VERSION"; exit 1; }
+(cd "$WORK/chrome" && zip -qrX "$OLDPWD/$OUT/Ballast-$VERSION-chrome.zip" manifest.json icons src fonts licenses README.md)
 
 (cd "$OUT" && shasum -a 256 ./Ballast-* | sed 's# \./# #' > SHA256SUMS.txt)
 if [ "$MAC" = 0 ]; then
