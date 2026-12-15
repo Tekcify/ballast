@@ -20,6 +20,7 @@ public static class Theme
         var dictionary = new ResourceDictionary { Source = source };
         if (merged.Count > 0) merged[0] = dictionary;
         else merged.Add(dictionary);
+        Palette.SyncText(dictionary);
     }
 
     private static int ReadFlag(string name)

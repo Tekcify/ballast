@@ -14,6 +14,27 @@ public static class Palette
     public static readonly SolidColorBrush Neutral = Make(0x8E, 0x8E, 0x93);
     public static readonly SolidColorBrush DiskUsed = Make(0x8A, 0x90, 0x9B, 0xB0);
 
+    // Text colours for view models that pick a brush in code. They take their
+    // colour from the theme file's Ink tokens (4.5:1 on the panel in each theme)
+    // and are left unfrozen so a theme switch repaints whatever shows them.
+    public static readonly SolidColorBrush TextNeutral = new();
+    public static readonly SolidColorBrush TextWarning = new();
+    public static readonly SolidColorBrush TextCritical = new();
+    public static readonly SolidColorBrush TextAccent = new();
+
+    public static void SyncText(System.Windows.ResourceDictionary theme)
+    {
+        Copy(theme, "Ink2", TextNeutral);
+        Copy(theme, "InkWarning", TextWarning);
+        Copy(theme, "InkCritical", TextCritical);
+        Copy(theme, "InkAccent", TextAccent);
+    }
+
+    private static void Copy(System.Windows.ResourceDictionary theme, string key, SolidColorBrush target)
+    {
+        if (theme[key] is SolidColorBrush source) target.Color = source.Color;
+    }
+
     public static SolidColorBrush Severity(Core.Severity severity) => severity switch
     {
         Core.Severity.Critical => Critical,
