@@ -20,6 +20,13 @@ enum RenderPreview {
 
             render(PanelHost(monitor: monitor, pane: .memory), to: "/tmp/ballast-memory.png")
             render(PanelHost(monitor: monitor, pane: .storage), to: "/tmp/ballast-storage.png")
+            let realDiskHistory = monitor.diskHistory
+            seedDiskHistory(monitor, gbPerDay: 6.1, daysLeft: 1)
+            render(PanelHost(monitor: monitor, pane: .storage), to: "/tmp/ballast-storage-forecast.png", appearance: .aqua)
+            render(PanelHost(monitor: monitor, pane: .storage), to: "/tmp/ballast-storage-forecast-dark.png", appearance: .darkAqua)
+            seedDiskHistory(monitor, gbPerDay: 1.5, daysLeft: 12)
+            render(PanelHost(monitor: monitor, pane: .storage), to: "/tmp/ballast-storage-forecast-warning-dark.png", appearance: .darkAqua)
+            monitor.diskHistory = realDiskHistory
             render(PanelHost(monitor: monitor, pane: .settings), to: "/tmp/ballast-settings.png")
             monitor.appsModel.apps = AppCatalog.scan(progress: { _, _, _ in })
             monitor.appsModel.expanded = monitor.appsModel.visible.first?.id
@@ -93,6 +100,23 @@ enum RenderPreview {
                     Image(nsImage: graph).resizable().frame(width: graph.size.width * 4, height: graph.size.height * 4)
                         .padding(8).background(Color(white: 0.85)),
                     to: "/tmp/ballast-menubar-\(name).png"
+                )
+            }
+            // Every pane and settings section in both themes, for contrast checks.
+            for (theme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                for pane in Pane.allCases {
+                    render(PanelHost(monitor: monitor, pane: pane), to: "/tmp/ballast-sweep-\(pane.rawValue.lowercased())-\(theme).png",
+                           appearance: appearance)
+                }
+                for section in [SettingsSection.headsUp, .general, .alerts, .checkup, .advanced, .about] {
+                    selection.section = section
+                    await renderInSettingsWindow(SettingsWindowView(monitor: monitor, selection: selection),
+                                                 to: "/tmp/ballast-sweep-settings-\(section.rawValue.lowercased())-\(theme).png",
+                                                 appearance: appearance)
+                }
+                renderInStorageWindow(
+                    StorageWindowView(monitor: monitor, group: nil, focusedID: focus, previewPeek: samplePeek),
+                    to: "/tmp/ballast-sweep-storage-window-\(theme).png", appearance: appearance
                 )
             }
             print("rendered")
@@ -179,6 +203,19 @@ enum RenderPreview {
             return
         }
         try? png.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// A week of free space falling steadily, so the storage pane shows its forecast line.
+    static func seedDiskHistory(_ monitor: Monitor, gbPerDay: Double, daysLeft: Double) {
+        let gb = 1_073_741_824.0
+        let now = Date()
+        let samples = (0...6).map { day in
+            DiskHistory.Sample(
+                at: now.addingTimeInterval(-Double(6 - day) * 86_400),
+                available: UInt64((2 + (daysLeft + Double(6 - day)) * gbPerDay) * gb)
+            )
+        }
+        monitor.diskHistory = DiskHistory(samples: samples)
     }
 
     static func seedTimeline(
