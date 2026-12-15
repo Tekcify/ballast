@@ -26,8 +26,8 @@
   /* macOS light appearance. */
   --panel: #ececec;
   --primary: rgba(0, 0, 0, 0.85);
-  --secondary: rgba(0, 0, 0, 0.5);
-  --tertiary: rgba(0, 0, 0, 0.26);
+  --secondary: rgba(0, 0, 0, 0.64);
+  --tertiary: rgba(0, 0, 0, 0.58);
   --track: rgba(0, 0, 0, 0.09);
   --hairline: rgba(0, 0, 0, 0.08);
   --fill: rgba(0, 0, 0, 0.045);
@@ -39,10 +39,17 @@
   --backdrop: #d5d7dc;
   --float-shadow: 0 10px 28px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
 
-  /* Quiet button labels: the tint itself in light mode. */
-  --label-blue: var(--app-memory);
-  --label-red: var(--critical);
-  --label-orange: var(--warning);
+  /* Status colours for text. The data colours above sit near 3:1 on the panel,
+     so words take a shade that clears 4.5:1 even on a card inside a card, and
+     on a quiet button's own tint. */
+  --warning-text: #713f05;
+  --critical-text: #85261e;
+  --accent-text: #333f96;
+
+  /* Quiet button labels. */
+  --label-blue: var(--accent-text);
+  --label-red: var(--critical-text);
+  --label-orange: var(--warning-text);
   --label-green: var(--positive);
 }
 
@@ -51,8 +58,8 @@
     /* Measured from Ballast's Memory tab screenshot. */
     --panel: #323232;
     --primary: rgba(255, 255, 255, 0.85);
-    --secondary: rgba(255, 255, 255, 0.55);
-    --tertiary: rgba(255, 255, 255, 0.25);
+    --secondary: rgba(255, 255, 255, 0.66);
+    --tertiary: rgba(255, 255, 255, 0.6);
     --track: rgba(255, 255, 255, 0.09);
     --hairline: rgba(255, 255, 255, 0.08);
     --fill: rgba(255, 255, 255, 0.045);
@@ -64,11 +71,10 @@
     --backdrop: #1d1f26;
     --float-shadow: 0 14px 34px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
 
-    /* Low-opacity reds and blues vanish on the dark panel, so Ballast lifts
-       the label 40% toward white. */
-    --label-blue: #9da7e6;
-    --label-red: #d7928c;
-    --label-orange: #ddaf82;
+    /* Lifted toward white so they clear 4.5:1 on the dark panel and cards. */
+    --warning-text: #f8c080;
+    --critical-text: #ffa49b;
+    --accent-text: #b4bcff;
     --label-green: #98bba3;
   }
 }
@@ -140,9 +146,9 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 
 .status { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 480; color: var(--secondary); }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--positive); flex: none; display: inline-block; }
-.status.warning { color: var(--warning); }
+.status.warning { color: var(--warning-text); }
 .status.warning .dot { background: var(--warning); }
-.status.critical { color: var(--critical); }
+.status.critical { color: var(--critical-text); }
 .status.critical .dot { background: var(--critical); }
 
 .display-line { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
@@ -179,7 +185,7 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .stat-line { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; min-width: 0; }
 .stat-value { flex: none; font-size: 16px; font-weight: 600; font-feature-settings: "tnum"; line-height: 1.2; white-space: nowrap; }
 .stat-note { min-width: 0; font-size: 10.5px; font-weight: 480; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat.warn .stat-value, .stat.warn .stat-note { color: var(--warning); }
+.stat.warn .stat-value, .stat.warn .stat-note { color: var(--warning-text); }
 
 /* card(): a rounded surface that rows sit in, separated by hairlines. */
 .card { background: var(--fill); border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--hairline); overflow: hidden; }
@@ -208,8 +214,8 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .more { align-self: flex-start; }
 
 /* PrimaryButton: the one filled control, 11.5/560 on the tint. */
-.primary { display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 12px; border-radius: 6px; font-size: 11.5px; font-weight: 560; color: #fff; background: color-mix(in srgb, var(--app-memory) 90%, transparent); transition: background 120ms ease; }
-.primary:hover:not(:disabled) { background: var(--app-memory); }
+.primary { display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 12px; border-radius: 6px; font-size: 11.5px; font-weight: 560; color: #fff; background: var(--app-memory); transition: background 120ms ease; }
+.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--app-memory) 88%, #000); }
 
 /* Make room confirmation, as in the Mac app. */
 .confirm { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 7px; background: color-mix(in srgb, var(--app-memory) 8%, transparent); }
@@ -260,9 +266,9 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .row-title { font-size: 12.5px; font-weight: 520; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-name svg.i { width: 9px; height: 9px; color: var(--tertiary); }
 .row-sub { font-size: 10.5px; font-weight: 480; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row-sub.leak { color: var(--warning); }
+.row-sub.leak { color: var(--warning-text); }
 .row-cpu { font-size: 10.5px; font-weight: 480; font-feature-settings: "tnum"; color: var(--secondary); white-space: nowrap; }
-.row-cpu.hot { color: var(--warning); }
+.row-cpu.hot { color: var(--warning-text); }
 .row-size { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
 .row-mem { font-size: 12px; font-weight: 520; font-feature-settings: "tnum"; white-space: nowrap; }
 .row-mem.dim { font-weight: 480; font-size: 10.5px; color: var(--secondary); }
@@ -336,7 +342,7 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .setting label, .setting-label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; font-weight: 500; color: var(--primary); min-width: 0; }
 .stepper { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .stepper input { width: 46px; border: 0; background: transparent; color: var(--primary); text-align: right; font: 520 12px/1 var(--font); font-feature-settings: "tnum"; padding: 2px 0; -moz-appearance: textfield; }
-.stepper input:focus { outline: none; color: var(--app-memory); }
+.stepper input:focus { outline: none; color: var(--accent-text); }
 .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .stepper .unit { margin: 0 6px 0 3px; font-size: 10.5px; color: var(--secondary); min-width: 34px; }
 .stepper button { width: 18px; height: 16px; border-radius: 4px; background: var(--fill); color: var(--secondary); font: 700 10px/1 var(--font); }
@@ -357,7 +363,7 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .menu { position: fixed; z-index: 30; min-width: 180px; padding: 4px; border-radius: 7px; background: var(--menu); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.28); }
 .menu button { display: flex; width: 100%; padding: 4px 9px; border-radius: 4px; font-size: 12px; font-weight: 460; text-align: left; color: var(--primary); }
 .menu button:hover, .menu button:focus-visible { background: var(--app-memory); color: #fff; outline: none; }
-.menu button.danger { color: var(--critical); }
+.menu button.danger { color: var(--critical-text); }
 .menu button.danger:hover { color: #fff; background: var(--critical); }
 .menu hr { height: 1px; margin: 4px 6px; border: 0; background: var(--hairline); }
 
@@ -378,7 +384,7 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .episode.critical .dot { background: var(--critical); }
 .episode .when { font-size: 11px; font-weight: 520; font-feature-settings: "tnum"; }
 .episode .long, .episode .who { color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.episode .now { color: var(--warning); }
+.episode .now { color: var(--warning-text); }
 
 /* Heavy apps: one row per app; resting on it reveals what helps from the top edge,
    one row open at a time, on the Mac's unfold curve. */
@@ -404,7 +410,7 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .tip { display: flex; flex-direction: column; gap: 2px; }
 .tip strong { font-size: 12px; font-weight: 500; }
 .tip span { font-size: 10.5px; font-weight: 480; color: var(--secondary); user-select: text; }
-.tip .warning { color: var(--warning); }
+.tip .warning { color: var(--warning-text); }
 .heavy-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* Freed so far, as on the Mac's About page. */
