@@ -203,6 +203,9 @@ try {
   check('rows for each test tab', ['Alpha docs', 'Beta heavy', 'Gamma leaky', 'Delta notes'].every((t) => v.rows.some((r) => r.startsWith(t))));
   check('heavy tab is the move', v.moves.includes('beta.test is hogging RAM'), v.moves.join(' / '));
   check('stable-channel notice hidden when processes are available', !v.notice);
+  // Headless Chrome follows the OS theme, so the "light" shots name it outright.
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }, panel);
+  await sleep(500);
   await showView(panel, 'moves');
   await shot(panel, 'panel-light.png');
   await showView(panel, 'list');
