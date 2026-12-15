@@ -32,7 +32,7 @@
                                         VerticalAlignment="Center">
                                 <Button Content="Show" Command="{Binding Reveal}" Style="{StaticResource B.Quiet}" Margin="0,0,4,0"
                                         Visibility="{Binding CanReveal, Converter={StaticResource Visible}}" />
-                                <Button Content="Trash" Command="{Binding AskTrash}" Style="{StaticResource B.Quiet}" Foreground="#FFD0554B" Background="#24D0554B"
+                                <Button Content="Trash" Command="{Binding AskTrash}" Style="{StaticResource B.Quiet}" Foreground="{DynamicResource InkCritical}" Background="#24D0554B"
                                         Visibility="{Binding CanTrash, Converter={StaticResource Visible}}" />
                             </StackPanel>
                             <TextBlock Grid.Column="3" Text="{Binding SizeText}" Style="{StaticResource T.Number}" VerticalAlignment="Center" />
@@ -41,7 +41,7 @@
                     <StackPanel Margin="41,0,10,10" Visibility="{Binding Confirming, Converter={StaticResource Visible}}">
                         <TextBlock Text="{Binding ConfirmText}" Style="{StaticResource T.Body}" />
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <Button Content="Move to Recycle Bin" Command="{Binding ConfirmTrash}" Style="{StaticResource B.Primary}" Background="#FFD0554B" />
+                            <Button Content="Move to Recycle Bin" Command="{Binding ConfirmTrash}" Style="{StaticResource B.Primary}" Background="{StaticResource DangerFill}" />
                             <Button Content="Cancel" Command="{Binding CancelTrash}" Style="{StaticResource B.Quiet}" Margin="6,0,0,0" />
                         </StackPanel>
                     </StackPanel>
@@ -63,7 +63,7 @@
         <DockPanel LastChildFill="False">
             <TextBlock DockPanel.Dock="Left" Text="ANALYZE" Style="{StaticResource T.Section}" VerticalAlignment="Center" />
             <Button DockPanel.Dock="Right" Content="{Binding ScanButtonText}" Command="{Binding ScanOrStop}"
-                    Style="{StaticResource B.Quiet}" Foreground="#FF7C8AF0" Background="#245B6CD6"
+                    Style="{StaticResource B.Quiet}" Foreground="{DynamicResource InkAccent}" Background="#245B6CD6"
                     Visibility="{Binding ShowIntro, Converter={StaticResource Hidden}}" />
         </DockPanel>
 

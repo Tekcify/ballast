@@ -4,8 +4,12 @@
     <SolidColorBrush x:Key="Bg" Color="#FFF8F8F9" />
     <SolidColorBrush x:Key="Stroke" Color="#FFDADADF" />
     <SolidColorBrush x:Key="Ink" Color="#FF1C1C1E" />
-    <SolidColorBrush x:Key="Ink2" Color="#FF6C6C72" />
-    <SolidColorBrush x:Key="Ink3" Color="#FFA3A3A8" />
+    <SolidColorBrush x:Key="Ink2" Color="#FF616166" />
+    <SolidColorBrush x:Key="Ink3" Color="#FF68686E" />
+    <SolidColorBrush x:Key="InkWarning" Color="#FF8F5208" />
+    <SolidColorBrush x:Key="InkCritical" Color="#FFA8362C" />
+    <SolidColorBrush x:Key="InkPositive" Color="#FF2F6E43" />
+    <SolidColorBrush x:Key="InkAccent" Color="#FF4453C4" />
     <SolidColorBrush x:Key="Fill" Color="#0D000000" />
     <SolidColorBrush x:Key="FillHover" Color="#16000000" />
     <SolidColorBrush x:Key="Hairline" Color="#14000000" />

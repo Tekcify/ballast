@@ -41,10 +41,7 @@ struct StoragePane: View {
                 ])
 
                 if let forecast = monitor.diskForecast {
-                    Text(Forecasting.line(forecast))
-                        .font(Theme.caption)
-                        .foregroundStyle(Forecasting.tint(forecast))
-                        .fixedSize(horizontal: false, vertical: true)
+                    ForecastLine(forecast: forecast)
                 }
             }
 
@@ -62,7 +59,7 @@ struct StoragePane: View {
                     .foregroundStyle(.secondary)
                 Text("slow")
                     .font(Theme.font(9.5, 520))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }
 

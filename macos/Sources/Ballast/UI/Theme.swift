@@ -72,6 +72,18 @@ enum Theme {
     static let critical = Color(red: 0.741, green: 0.286, blue: 0.251)
     static let positive = Color(red: 0.325, green: 0.557, blue: 0.396)
 
+    /// Status colours for small text. The fills above sit near 3:1 on the panel,
+    /// too faint for a caption, so text takes a shade that clears 4.5:1 in each theme.
+    static let warningText = adaptive(light: (0.561, 0.322, 0.031), dark: (0.941, 0.627, 0.314))
+    static let criticalText = adaptive(light: (0.659, 0.212, 0.173), dark: (1.0, 0.561, 0.522))
+
+    private static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        })
+    }
+
     static let track = Color.primary.opacity(0.09)
     static let hairline = Color.primary.opacity(0.08)
     static let fill = Color.primary.opacity(0.045)

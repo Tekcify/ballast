@@ -77,10 +77,10 @@ public sealed class BatteryViewModel : Observable
         _tiles =
         [
             new("HEALTH", health is { } h ? h + "%" : "n/a", reading.NeedsService ? "Service recommended" : "of original capacity",
-                reading.NeedsService ? Palette.Warning : Palette.Neutral),
-            new("CYCLES", reading.CycleCount is { } c ? c.ToString() : "n/a", "charge cycles", Palette.Neutral),
-            new(powerLabel, reading.Watts is { } w ? $"{w:0.0} W" : "n/a", reading.IsPluggedIn ? "adapter connected" : "on battery", Palette.Neutral),
-            new("VOLTAGE", reading.Volts is { } v ? $"{v:0.00} V" : "n/a", "at the pack", Palette.Neutral),
+                reading.NeedsService ? Palette.TextWarning : Palette.TextNeutral),
+            new("CYCLES", reading.CycleCount is { } c ? c.ToString() : "n/a", "charge cycles", Palette.TextNeutral),
+            new(powerLabel, reading.Watts is { } w ? $"{w:0.0} W" : "n/a", reading.IsPluggedIn ? "adapter connected" : "on battery", Palette.TextNeutral),
+            new("VOLTAGE", reading.Volts is { } v ? $"{v:0.00} V" : "n/a", "at the pack", Palette.TextNeutral),
         ];
 
         _busy = groups

@@ -263,7 +263,7 @@
                     <Setter TargetName="Locked" Property="Visibility" Value="Visible" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsHeld}" Value="True">
-                    <Setter TargetName="Subtitle" Property="Foreground" Value="#FFC67A2E" />
+                    <Setter TargetName="Subtitle" Property="Foreground" Value="{DynamicResource InkWarning}" />
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -322,7 +322,7 @@
                             <StackPanel Grid.Column="1">
                                 <TextBlock x:Name="GroupTitle" Text="{Binding Title}" FontSize="12.5" Foreground="{DynamicResource Ink2}"
                                            TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding PickedText}" FontSize="10" Foreground="#FF7C8AF0" Typography.NumeralAlignment="Tabular"
+                                <TextBlock Text="{Binding PickedText}" FontSize="10" Foreground="{DynamicResource InkAccent}" Typography.NumeralAlignment="Tabular"
                                            Visibility="{Binding PickedText, Converter={StaticResource Visible}}" />
                             </StackPanel>
                             <TextBlock x:Name="Total" Grid.Column="2" Text="{Binding TotalText}" Style="{StaticResource T.Caption}"
@@ -392,7 +392,7 @@
                     <Button DockPanel.Dock="Right" Content="Safe only" Command="{Binding PickSafe}" Style="{StaticResource B.Quiet}" Margin="6,0,0,0"
                             ToolTip="Pick just the safe caches shown" />
                     <Button DockPanel.Dock="Right" Content="Smart pick" Command="{Binding SmartPick}" Style="{StaticResource B.Quiet}"
-                            Foreground="#FF6FAE84" Background="#24538E65"
+                            Foreground="{DynamicResource InkPositive}" Background="#24538E65"
                             ToolTip="Safe caches plus rebuildable things nobody touched in a while. Skips projects you worked on lately and anything in use." />
                 </DockPanel>
             </StackPanel>
@@ -420,7 +420,7 @@
                         <TextBlock Text="{Binding ConfirmDetail}" Style="{StaticResource T.Caption}" TextWrapping="Wrap" TextAlignment="Right" />
                     </StackPanel>
                     <Button x:Name="CancelButton" Content="Cancel" Command="{Binding Cancel}" Style="{StaticResource B.Quiet}" Margin="0,0,8,0" />
-                    <Button Content="Yes, clear it" Command="{Binding Confirm}" Style="{StaticResource B.Primary}" Background="#FFD0554B" />
+                    <Button Content="Yes, clear it" Command="{Binding Confirm}" Style="{StaticResource B.Primary}" Background="{StaticResource DangerFill}" />
                 </StackPanel>
             </Grid>
 

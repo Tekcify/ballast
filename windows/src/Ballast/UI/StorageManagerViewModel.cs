@@ -230,7 +230,7 @@ public sealed class StorageInspector : Observable
     public Brush RiskFill => Palette.Tint(Palette.Risk(Item.Risk), 0x26);
     public string? HeldText => Item.HeldBy is { } holder ? $"{holder} is using this right now, so Ballast leaves it alone." : null;
     public string OutcomeText => Item.Risk.IsSelectable() ? Item.Outcome : "Not offered";
-    public Brush OutcomeBrush => !Item.Risk.IsSelectable() ? Palette.Neutral : Item.UsesRecycleBin ? Palette.AppMemory : Palette.Critical;
+    public Brush OutcomeBrush => !Item.Risk.IsSelectable() ? Palette.TextNeutral : Item.UsesRecycleBin ? Palette.TextAccent : Palette.TextCritical;
     public string Reason => Item.Reason;
     public string? Note => Item.Note;
     public string Location => Item.IsRecycleBin ? "Recycle Bin on every drive" : Item.Path;

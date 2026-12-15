@@ -59,12 +59,17 @@ public sealed class AdviceItem : Observable
 
     public Brush ActionBrush => _advice.Kind switch
     {
+        AdviceKind.OpenStorage => Palette.TextAccent,
+        AdviceKind.Restart => Palette.TextWarning,
+        _ => Palette.TextCritical,
+    };
+
+    public Brush ActionFill => Palette.Tint(_advice.Kind switch
+    {
         AdviceKind.OpenStorage => Palette.AppMemory,
         AdviceKind.Restart => Palette.Warning,
         _ => Palette.Critical,
-    };
-
-    public Brush ActionFill => Palette.Tint((SolidColorBrush)ActionBrush, 0x24);
+    }, 0x24);
     public Command Act { get; }
 
     public void Update(Advice advice)
@@ -108,7 +113,7 @@ public sealed class GroupItem : Observable
     public IReadOnlyList<MeterSegment> ShareSegments => [new(Palette.Tint(Palette.AppMemory, 0xB0), _share)];
     public bool ShowCpu => _group.CpuPercent >= 15;
     public string CpuText => $"{_group.CpuPercent:0}% CPU";
-    public Brush CpuBrush => _group.CpuPercent >= 90 ? Palette.Warning : Palette.Neutral;
+    public Brush CpuBrush => _group.CpuPercent >= 90 ? Palette.TextWarning : Palette.TextNeutral;
     public string QuitLabel => $"Quit {_group.Name}";
     public string RestartLabel => $"Restart {_group.Name}";
     public bool HasLocation => _group.ExecutablePath is not null;
@@ -487,11 +492,13 @@ public sealed class MonitorViewModel : Observable
     public DiskForecast? DiskForecast => _diskHistory.Forecast(DateTime.UtcNow, floor: 2UL << 30);
     public string? DiskForecastText => DiskForecast is { } f ? ForecastText.Line(f) : null;
 
-    public Brush DiskForecastBrush => DiskForecast?.DaysUntilFull switch
+    /// How urgent the forecast line reads. The view maps it to the theme's
+    /// InkCritical / InkWarning text brushes, which clear 4.5:1 in both themes.
+    public Core.Severity DiskForecastTone => DiskForecast?.DaysUntilFull switch
     {
-        < 7 => Palette.Critical,
-        < 21 => Palette.Warning,
-        _ => Palette.Neutral,
+        < 7 => Core.Severity.Critical,
+        < 21 => Core.Severity.Warning,
+        _ => Core.Severity.Info,
     };
 
     public string? Toast
@@ -810,15 +817,15 @@ public sealed class MonitorViewModel : Observable
         var hot = _load?.IsOverloaded ?? cpu >= 90;
         var vitals = new List<Vital>
         {
-            new("CPU", busy, hot ? Palette.Warning : Palette.Neutral),
+            new("CPU", busy, hot ? Palette.TextWarning : Palette.TextNeutral),
             new("Commit", Fmt.Percent(memory.CommitFraction),
-                memory.CommitFraction >= MemorySample.CriticalCommit ? Palette.Critical
-                : memory.CommitFraction >= MemorySample.WarningCommit ? Palette.Warning : Palette.Neutral),
+                memory.CommitFraction >= MemorySample.CriticalCommit ? Palette.TextCritical
+                : memory.CommitFraction >= MemorySample.WarningCommit ? Palette.TextWarning : Palette.TextNeutral),
         };
         if (disk is not null)
         {
             var low = disk.AvailableBytes <= Settings.LowDiskBytes;
-            vitals.Add(new("Disk", $"{Fmt.Bytes(disk.AvailableBytes)} free", low ? Palette.Warning : Palette.Neutral));
+            vitals.Add(new("Disk", $"{Fmt.Bytes(disk.AvailableBytes)} free", low ? Palette.TextWarning : Palette.TextNeutral));
         }
         return vitals;
     }
