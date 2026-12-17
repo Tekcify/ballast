@@ -40,9 +40,8 @@ struct AppsPane: View {
                 }
                 if !model.unusedApps.isEmpty {
                     Button { model.filter = .unused } label: {
-                        Text("\(model.unusedApps.count) not opened in \(AppsModel.unusedDays / 30) months · \(Fmt.bytes(model.unusedBytes)). Show them")
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.warning)
+                        FlaggedText(text: "\(model.unusedApps.count) not opened in \(AppsModel.unusedDays / 30) months · \(Fmt.bytes(model.unusedBytes)). Show them",
+                                    symbol: "clock.fill")
                     }
                     .buttonStyle(.plain)
                 }
@@ -147,7 +146,11 @@ private struct AppRow: View {
                     AppIcon(bundlePath: app.path, size: 26)
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(app.name).font(Theme.rowTitle).lineLimit(1)
-                        Text(subtitle).font(Theme.caption).foregroundStyle(subtitleTint).lineLimit(1)
+                        if isUnused {
+                            FlaggedText(text: subtitle, symbol: "clock.fill", wraps: false)
+                        } else {
+                            Text(subtitle).font(Theme.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 6)
                     Text(Fmt.bytes(app.totalBytes)).font(Theme.number)
@@ -179,8 +182,8 @@ private struct AppRow: View {
         return parts.joined(separator: " · ")
     }
 
-    private var subtitleTint: Color {
-        app.lockedReason == nil && app.isUnused(since: AppsModel.unusedDays) ? Theme.warning : .secondary
+    private var isUnused: Bool {
+        app.lockedReason == nil && app.isUnused(since: AppsModel.unusedDays)
     }
 
     private static let relative: RelativeDateTimeFormatter = {
