@@ -339,7 +339,7 @@ private struct ItemRow: View {
                     Text(item.title).font(Theme.rowTitle).lineLimit(1)
                     Text(item.risk.label)
                         .font(Theme.font(9.5, 560))
-                        .foregroundStyle(Theme.riskColor(item.risk))
+                        .foregroundStyle(item.risk == .reportOnly ? Color.secondary : Theme.readable(Theme.riskColor(item.risk)))
                         .padding(.horizontal, 4.5)
                         .padding(.vertical, 1)
                         .background(
@@ -347,10 +347,14 @@ private struct ItemRow: View {
                                 .fill(Theme.riskColor(item.risk).opacity(0.12))
                         )
                 }
-                Text(reasonLine)
-                    .font(Theme.caption)
-                    .foregroundStyle(item.isProtected ? Theme.warning : .secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if item.isProtected {
+                    FlaggedText(text: reasonLine, symbol: "lock.fill")
+                } else {
+                    Text(reasonLine)
+                        .font(Theme.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if item.isSelectable, let meta {
                     Text(meta)
                         .font(Theme.font(9.5, 440))

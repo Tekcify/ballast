@@ -142,7 +142,7 @@ nonisolated enum HeavyAppsSheet {
       "field": "design",
       "since": "1.5",
       "match": { "mac": ["/Figma.app"], "windows": ["\\Figma.exe"], "web": ["figma.com/design/", "figma.com/file/", "figma.com/board/", "figma.com/proto/", "figma.com/slides/", "figma.com/deck/"] },
-      "checked": { "web": { "since": "1.6", "source": "https://developers.figma.com/docs/embeds/embed-figma-file/" } },
+      "checked": { "web": { "since": "1.6", "source": "https://developers.figma.com/docs/embeds/embed-figma-file/" }, "mac": { "since": "1.7", "source": "https://help.figma.com/hc/en-us/articles/1500012289622-Deploy-Figma-on-macOS (/Applications/Figma.app)" } },
       "storage": [],
       "tips": [
         { "kind": "show", "title": "See how much memory this file uses", "mac": "Main menu > View > Memory usage", "windows": "Main menu > View > Memory usage", "web": "Main menu > View > Memory usage", "checked": { "mac": { "since": "1.6", "source": "https://help.figma.com/hc/en-us/articles/360040528173-Reduce-memory-usage-in-files" }, "windows": { "since": "1.6", "source": "https://help.figma.com/hc/en-us/articles/360040528173-Reduce-memory-usage-in-files" }, "web": { "since": "1.6", "source": "https://help.figma.com/hc/en-us/articles/360040528173-Reduce-memory-usage-in-files" } } },
@@ -212,7 +212,7 @@ nonisolated enum HeavyAppsSheet {
         { "title": "Decoding cache", "checked": { "mac": { "since": "1.5", "source": "README F6" }, "windows": { "since": "1.5", "source": "README F6" } } }
       ],
       "tips": [
-        { "kind": "show", "title": "Cap the decoding cache", "mac": "Live > Settings > File & Folder > Decoding Cache", "windows": "Options > Settings > File & Folder > Decoding Cache", "checked": {} }
+        { "kind": "show", "title": "Cap the decoding cache", "mac": "Live > Settings > File & Folder > Decoding Cache", "windows": "Options > Settings > File & Folder > Decoding Cache", "checked": { "mac": { "since": "1.7", "source": "https://www.ableton.com/en/live-manual/12/first-steps/ (2.3 Live's Settings, 2.3.6 File & Folder)" }, "windows": { "since": "1.7", "source": "https://www.ableton.com/en/live-manual/12/first-steps/ (2.3 Live's Settings, 2.3.6 File & Folder)" } } }
       ]
     },
     {
@@ -282,13 +282,13 @@ nonisolated enum HeavyAppsSheet {
       "field": "3d",
       "since": "1.5",
       "match": { "mac": ["/Unity.app", "/Unity Hub.app"], "windows": ["\\Unity.exe", "\\Unity Hub.exe"] },
-      "checked": {},
+      "checked": { "mac": { "since": "1.7", "source": "https://docs.unity.com/en-us/hub/add-editor (Unity.app, Unity.exe); https://docs.unity.com/en-us/hub/use-hub-cli (Unity Hub.app, Unity Hub.exe)" }, "windows": { "since": "1.7", "source": "https://docs.unity.com/en-us/hub/add-editor (Unity.app, Unity.exe); https://docs.unity.com/en-us/hub/use-hub-cli (Unity Hub.app, Unity Hub.exe)" } },
       "storage": [
         { "title": "Package cache", "checked": { "mac": { "since": "1.5", "source": "README F9" }, "windows": { "since": "1.5", "source": "README F9" } } }
       ],
       "tips": [
-        { "kind": "show", "title": "Cap the lighting cache", "mac": "Unity > Settings > GI Cache > Maximum Cache Size", "windows": "Edit > Preferences > GI Cache > Maximum Cache Size", "checked": {} },
-        { "kind": "know", "text": "A project's Library folder is rebuilt by a full reimport that can take hours, so Ballast never clears it.", "checked": {} }
+        { "kind": "show", "title": "Cap the lighting cache", "mac": "Unity > Settings > GI Cache > Maximum Cache Size", "windows": "Edit > Preferences > GI Cache > Maximum Cache Size", "checked": { "mac": { "since": "1.7", "source": "https://docs.unity.com/en-us/engine/6000.0/manual/unity-editor/editor-settings-reference/preferences/gi-cache" }, "windows": { "since": "1.7", "source": "https://docs.unity.com/en-us/engine/6000.0/manual/unity-editor/editor-settings-reference/preferences/gi-cache" } } },
+        { "kind": "know", "text": "Deleting a project's Library folder makes Unity recompile all its code and reimport every asset, which can take a long time, so Ballast never clears it.", "checked": { "mac": { "since": "1.7", "source": "https://docs.unity.com/en-us/engine/6000.0/manual/get-started/project-configuration/default-directories" }, "windows": { "since": "1.7", "source": "https://docs.unity.com/en-us/engine/6000.0/manual/get-started/project-configuration/default-directories" } } }
       ]
     },
     {
@@ -324,7 +324,7 @@ nonisolated enum HeavyAppsSheet {
       "field": "code",
       "since": "1.5",
       "match": { "mac": ["/Android Studio.app"], "windows": ["\\studio64.exe"] },
-      "checked": { "windows": { "since": "1.6", "source": "https://developer.android.com/studio/install" } },
+      "checked": { "windows": { "since": "1.6", "source": "https://developer.android.com/studio/install" }, "mac": { "since": "1.7", "source": "https://developer.android.com/studio/install (drag Android Studio into Applications); https://android.googlesource.com/platform/tools/idea/+/b5fb31ef6a38f19404859755dbd2e345215b97bf build/scripts/dist.gant (macAppRoot = Android Studio.app/Contents)" } },
       "storage": [],
       "tips": [
         { "kind": "show", "title": "Change its memory limit", "mac": "Android Studio > Preferences > Appearance & Behavior > System Settings > Memory Settings", "windows": "File > Settings > Appearance & Behavior > System Settings > Memory Settings", "checked": { "mac": { "since": "1.6", "source": "https://developer.android.com/studio/intro/studio-config" }, "windows": { "since": "1.6", "source": "https://developer.android.com/studio/intro/studio-config" } } }
@@ -386,7 +386,7 @@ nonisolated enum HeavyAppsSheet {
       "field": "data",
       "since": "1.5",
       "match": { "mac": ["/MATLAB_"], "windows": ["\\MATLAB.exe"] },
-      "checked": { "mac": { "since": "1.6", "source": "https://www.mathworks.com/help/install/ug/install-using-a-file-installation-key.html" } },
+      "checked": { "mac": { "since": "1.6", "source": "https://www.mathworks.com/help/install/ug/install-using-a-file-installation-key.html" }, "windows": { "since": "1.7", "source": "https://www.mathworks.com/help/matlab/matlab_env/start-matlab-on-windows-platforms.html (matlab.exe)" } },
       "storage": [],
       "tips": [
         { "kind": "show", "title": "Check its Java heap", "mac": "Home > Environment > Settings > MATLAB > General > Java Runtime Environment > Java Heap Size", "windows": "Home > Environment > Settings > MATLAB > General > Java Runtime Environment > Java Heap Size", "checked": { "mac": { "since": "1.6", "source": "https://www.mathworks.com/help/matlab/matlab_external/java-heap-memory-preferences.html" }, "windows": { "since": "1.6", "source": "https://www.mathworks.com/help/matlab/matlab_external/java-heap-memory-preferences.html" } } }

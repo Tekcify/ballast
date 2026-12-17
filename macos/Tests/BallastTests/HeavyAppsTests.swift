@@ -104,8 +104,8 @@ struct HeavyAppsTests {
             group("Jupyter", path: nil, gb: 3),
         ]
         let running = HeavyApps.running(in: groups)
-        // Figma is confirmed in the browser only, so on a Mac its row waits.
-        #expect(running.map(\.app.id) == ["photoshop", "jupyter"])
+        // Biggest first; TextEdit isn't in the sheet.
+        #expect(running.map(\.app.id) == ["photoshop", "jupyter", "figma"])
         #expect(running.first?.group.name == "Adobe Photoshop 2026")
     }
 

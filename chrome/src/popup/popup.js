@@ -53,6 +53,13 @@ const COLORS = {
   critical: 'var(--critical)',
 };
 
+// Lines and dots on the graph: the same hues, shaded to clear 3:1 on the panel.
+const MARKS = {
+  appMemory: 'var(--accent-mark)',
+  warning: 'var(--warning-mark)',
+  critical: 'var(--critical-mark)',
+};
+
 const state = {
   live: hasProcessesApi(),
   processes: null,
@@ -397,19 +404,19 @@ function renderChart(s) {
     (width * (p.t - first.t)) / span,
     3 + (height - 6) * (1 - Math.min(Math.max((p.f - lower) / (upper - lower), 0), 1)),
   ];
-  const tint = (pressure) => (pressure === Pressure.Critical ? COLORS.critical : pressure > Pressure.Normal ? COLORS.warning : COLORS.appMemory);
+  const tone = (pressure) => (pressure === Pressure.Critical ? 'critical' : pressure > Pressure.Normal ? 'warning' : 'appMemory');
 
   let shapes = '';
   for (let i = 1; i < series.length; i++) {
     if (series[i].t - series[i - 1].t > GAP_MS) continue;
     const [ax, ay] = pos(series[i - 1]);
     const [bx, by] = pos(series[i]);
-    const color = tint(series[i].pressure);
-    shapes += `<path d="M${ax.toFixed(1)},${height} L${ax.toFixed(1)},${ay.toFixed(1)} L${bx.toFixed(1)},${by.toFixed(1)} L${bx.toFixed(1)},${height} Z" fill="${color}" fill-opacity="0.16"/>`;
-    shapes += `<path d="M${ax.toFixed(1)},${ay.toFixed(1)} L${bx.toFixed(1)},${by.toFixed(1)}" stroke="${color}" stroke-width="1.5" stroke-linecap="round" fill="none"/>`;
+    const t = tone(series[i].pressure);
+    shapes += `<path d="M${ax.toFixed(1)},${height} L${ax.toFixed(1)},${ay.toFixed(1)} L${bx.toFixed(1)},${by.toFixed(1)} L${bx.toFixed(1)},${height} Z" fill="${COLORS[t]}" fill-opacity="0.16"/>`;
+    shapes += `<path d="M${ax.toFixed(1)},${ay.toFixed(1)} L${bx.toFixed(1)},${by.toFixed(1)}" stroke="${MARKS[t]}" stroke-width="1.5" stroke-linecap="round" fill="none"/>`;
   }
   const [ex, ey] = pos(last);
-  shapes += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3" fill="${tint(last.pressure)}"/>`;
+  shapes += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3" fill="${MARKS[tone(last.pressure)]}"/>`;
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   svg.innerHTML = shapes;
 

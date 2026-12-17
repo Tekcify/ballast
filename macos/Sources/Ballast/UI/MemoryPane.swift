@@ -172,7 +172,9 @@ struct MemoryPane: View {
         return HStack(spacing: 0) {
             Text(parts.isEmpty ? app.field.capitalized : parts.joined(separator: " · ")).foregroundStyle(.secondary)
             if failing > 0 && !open {
-                Text(" · \(failing) to fix").foregroundStyle(Theme.warning)
+                Text(" · ").foregroundStyle(.secondary)
+                StatusGlyph(tint: Theme.warningText, size: 8).padding(.trailing, 3)
+                Text("\(failing) to fix").foregroundStyle(.primary)
             }
         }
         .font(Theme.caption)
@@ -207,7 +209,9 @@ struct MemoryPane: View {
         return HStack(spacing: 0) {
             Text(shown).foregroundStyle(.secondary)
             if flagged > 0 && !open {
-                Text(" · \(flagged) \(flagged == 1 ? "needs" : "need") a look").foregroundStyle(Theme.warning)
+                Text(" · ").foregroundStyle(.secondary)
+                StatusGlyph(tint: Theme.warningText, size: 8).padding(.trailing, 3)
+                Text("\(flagged) \(flagged == 1 ? "needs" : "need") a look").foregroundStyle(.primary)
             }
         }
         .font(Theme.caption)
@@ -518,7 +522,7 @@ private struct EpisodeRow: View {
                 .lineLimit(1)
             Spacer(minLength: 0)
             if episode.end == nil {
-                Text("now").font(Theme.caption).foregroundStyle(Theme.warning)
+                FlaggedText(text: "now", symbol: "circle.fill", wraps: false)
             }
         }
         .padding(.vertical, 3)
@@ -559,19 +563,25 @@ private struct GroupRow: View {
                     }
                 }
                 if let subtitle {
-                    Text(subtitle)
-                        .font(Theme.caption)
-                        .foregroundStyle(growth != nil ? Theme.warning : .secondary)
-                        .lineLimit(1)
+                    if growth != nil {
+                        FlaggedText(text: subtitle, symbol: "arrow.up.right", wraps: false)
+                    } else {
+                        Text(subtitle)
+                            .font(Theme.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
 
             Spacer(minLength: 6)
 
-            if group.cpuPercent >= 15 {
+            if group.cpuPercent >= 90 {
+                FlaggedText(text: String(format: "%.0f%% CPU", group.cpuPercent), wraps: false)
+            } else if group.cpuPercent >= 15 {
                 Text(String(format: "%.0f%% CPU", group.cpuPercent))
                     .font(Theme.caption)
-                    .foregroundStyle(group.cpuPercent >= 90 ? Theme.warning : .secondary)
+                    .foregroundStyle(.secondary)
             }
 
             VStack(alignment: .trailing, spacing: 3) {
@@ -677,7 +687,7 @@ struct MemorySummary: View {
                         .frame(width: 6, height: 6)
                     Text(monitor.pressure.label)
                         .font(Theme.caption)
-                        .foregroundStyle(monitor.pressure == .normal ? .secondary : statusColor)
+                        .foregroundStyle(monitor.pressure == .normal ? .secondary : .primary)
                 }
             }
 
@@ -782,21 +792,21 @@ struct MemorySummary: View {
         HStack(spacing: 8) {
             if let cpu = monitor.cpuUsage {
                 StatCard(label: "CPU", value: Fmt.percent(cpu), note: cpu >= 0.85 ? "Running hot" : "processor",
-                         tint: cpu >= 0.85 ? Theme.warning : nil, wide: true)
+                         tint: cpu >= 0.85 ? Theme.warningText : nil, wide: true)
             }
             if let load = monitor.load {
                 let busy = load.isOverloaded || load.isHot
-                StatCard(label: "Load", value: load.value, note: load.note, tint: busy ? Theme.warning : nil, wide: true)
+                StatCard(label: "Load", value: load.value, note: load.note, tint: busy ? Theme.warningText : nil, wide: true)
             }
             if let swap = monitor.swap {
                 let high = swap.used >= monitor.prefs.swapThresholdBytes
                 StatCard(label: "Swap", value: swap.used > 0 ? Fmt.bytes(swap.used) : "None",
-                         note: high ? "Heavy swapping" : "spilled to disk", tint: high ? Theme.warning : nil, wide: true)
+                         note: high ? "Heavy swapping" : "spilled to disk", tint: high ? Theme.warningText : nil, wide: true)
             }
             if let disk = monitor.disk {
                 let low = disk.available <= monitor.prefs.lowDiskBytes
                 StatCard(label: "Disk", value: Fmt.bytes(disk.available), note: low ? "Running low" : "free",
-                         tint: low ? Theme.warning : nil, wide: true)
+                         tint: low ? Theme.warningText : nil, wide: true)
             }
         }
     }
@@ -988,8 +998,7 @@ private struct UnfoldRow<Glance: View, Detail: View>: View {
     /// Under the row when Close couldn't close: why, and quitting the editor instead.
     private func closeFallback(_ note: String, quit: HeavyQuitTarget) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(note).font(Theme.caption).foregroundStyle(Theme.warning)
-                .fixedSize(horizontal: false, vertical: true)
+            FlaggedText(text: note)
             Spacer(minLength: 6)
             QuietButton(title: armed ? "Sure?" : "Quit \(quit.name)", tint: Theme.critical) {
                 if quit.confirm != nil, !armed {
@@ -1018,10 +1027,14 @@ private struct ToolLinesDetail: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(line.name).font(Theme.font(12, 500))
-                        Text(line.detail)
-                            .font(Theme.caption)
-                            .foregroundStyle(line.isWarning ? Theme.warning : .secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if line.isWarning {
+                            FlaggedText(text: line.detail)
+                        } else {
+                            Text(line.detail)
+                                .font(Theme.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 8)
                     Text(Fmt.bytes(line.memoryBytes)).font(Theme.caption).foregroundStyle(.secondary)
@@ -1100,7 +1113,7 @@ private struct PylanceOffControl: View {
                 QuietButton(title: "Turn off for \(project)") { confirming = true }
             }
             if let note {
-                Text(note).font(Theme.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                FlaggedText(text: note)
             }
         }
     }
@@ -1154,8 +1167,7 @@ private struct HeavyAppDetail: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let warning = tip.warning {
-                        Text(warning).font(Theme.caption).foregroundStyle(Theme.warning)
-                            .fixedSize(horizontal: false, vertical: true)
+                        FlaggedText(text: warning)
                     }
                 }
                 .accessibilityElement(children: .combine)

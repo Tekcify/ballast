@@ -77,6 +77,18 @@ enum Theme {
     static let warningText = adaptive(light: (0.561, 0.322, 0.031), dark: (0.941, 0.627, 0.314))
     static let criticalText = adaptive(light: (0.659, 0.212, 0.173), dark: (1.0, 0.561, 0.522))
 
+    /// A tint as words on its own faint fill: darkened in light mode and lifted
+    /// in dark mode, so blue, green, amber and red labels clear 4.5:1 on the
+    /// panel. On the see-through panel over a pale desktop nothing coloured
+    /// reaches that, so status lines put their colour in a glyph instead.
+    static func readable(_ tint: Color) -> Color {
+        let base = NSColor(tint)
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return base.usingColorSpace(.sRGB)?.blended(withFraction: dark ? 0.4 : 0.3, of: dark ? .white : .black) ?? base
+        })
+    }
+
     private static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let rgb = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
@@ -225,6 +237,45 @@ struct SettingRow<Control: View>: View {
     }
 }
 
+/// A status colour in a small symbol. The panel is see-through, and over a light
+/// desktop it turns mid-grey, where status colours drawn on words fall to about
+/// 1.5:1. So the colour rides in this glyph and the words stay in a text colour.
+struct StatusGlyph: View {
+    var tint: Color
+    var symbol = "exclamationmark.triangle.fill"
+    var size: CGFloat = 9
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(tint)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A status line: the colour in a glyph, the words in the primary text colour.
+/// Same pattern as `ForecastLine`.
+struct FlaggedText: View {
+    var text: String
+    var tint: Color = Theme.warningText
+    var symbol = "exclamationmark.triangle.fill"
+    var font: Font = Theme.caption
+    /// Wraps onto more lines; off for a row's one-line subtitle.
+    var wraps = true
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            StatusGlyph(tint: tint, symbol: symbol)
+            Text(text)
+                .font(font)
+                .foregroundStyle(.primary)
+                .lineLimit(wraps ? nil : 1)
+                .fixedSize(horizontal: false, vertical: wraps)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct Hairline: View {
     var body: some View {
         Rectangle().fill(Theme.hairline).frame(height: 1)
@@ -238,16 +289,13 @@ struct QuietButton: View {
     var tint: Color = .secondary
     var action: () -> Void
     @State private var hovering = false
-    @Environment(\.colorScheme) private var scheme
 
     private var isNeutral: Bool { tint == .secondary }
 
-    /// Reds and blues drawn at low opacity vanish on the translucent popover, so in
-    /// dark mode the label is lifted toward white and the fill is stronger.
+    /// The tint in a shade that reads as words: darker in light mode, lifted in dark.
     private var label: Color {
         if isNeutral { return hovering ? .primary : .secondary }
-        guard scheme == .dark, let lifted = NSColor(tint).blended(withFraction: 0.4, of: .white) else { return tint }
-        return Color(nsColor: lifted)
+        return Theme.readable(tint)
     }
 
     var body: some View {
@@ -507,15 +555,24 @@ struct StatCard: View {
         if wide { wideBody } else { tallBody }
     }
 
-    private var wideBody: some View {
-        VStack(alignment: .leading, spacing: 2) {
+    /// The label, with a warning glyph beside it when the card is tinted. A tinted
+    /// value or note fell to 1.5:1 on the see-through panel, so the colour moved here.
+    private var labelRow: some View {
+        HStack(spacing: 4) {
             Text(label.uppercased())
                 .font(Theme.font(9.5, 580)).tracking(0.5).foregroundStyle(.secondary)
+            if let tint { StatusGlyph(tint: tint, size: 8) }
+        }
+    }
+
+    private var wideBody: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            labelRow
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(value)
-                    .font(Theme.font(16, 600, tabular: true)).foregroundStyle(tint ?? .primary)
+                    .font(Theme.font(16, 600, tabular: true)).foregroundStyle(.primary)
                     .lineLimit(1).fixedSize()
-                Text(note).font(Theme.caption).foregroundStyle(tint ?? .secondary).lineLimit(1)
+                Text(note).font(Theme.caption).foregroundStyle(tint == nil ? .secondary : .primary).lineLimit(1)
                     .truncationMode(.tail)
             }
         }
@@ -528,12 +585,11 @@ struct StatCard: View {
 
     private var tallBody: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label.uppercased())
-                .font(Theme.font(9.5, 580)).tracking(0.5).foregroundStyle(.secondary)
+            labelRow
             Text(value)
-                .font(Theme.font(19, 600, tabular: true)).foregroundStyle(tint ?? .primary)
+                .font(Theme.font(19, 600, tabular: true)).foregroundStyle(.primary)
                 .lineLimit(1).minimumScaleFactor(0.7)
-            Text(note).font(Theme.caption).foregroundStyle(tint ?? .secondary).lineLimit(1)
+            Text(note).font(Theme.caption).foregroundStyle(tint == nil ? .secondary : .primary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)

@@ -77,7 +77,8 @@ Check 'no crash log' (-not (Test-Path $crash))
 
 $again = Start-Process $downloaded -PassThru
 Check 'running the download again hands over and exits' (Wait-Until 30 { $again.HasExited })
-Check 'only one copy runs' (@(Get-Process Ballast* -ErrorAction SilentlyContinue).Count -eq 1)
+# The copy that handed over can linger a moment after it reports exiting.
+Check 'only one copy runs' (Wait-Until 10 { @(Get-Process Ballast* -ErrorAction SilentlyContinue).Count -eq 1 })
 Start-Sleep 3
 Shot 'reopened'
 

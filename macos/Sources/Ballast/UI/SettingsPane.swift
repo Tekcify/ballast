@@ -50,9 +50,7 @@ struct SettingsPane: View {
                                          set: { monitor.setStartAtLogin($0) }))
                 }
                 if monitor.loginStatus == .needsApproval {
-                    Text("Waiting on your OK in System Settings, Login Items.")
-                        .font(Theme.caption)
-                        .foregroundStyle(Theme.warning)
+                    FlaggedText(text: "Waiting on your OK in System Settings, Login Items.")
                 }
             }
 

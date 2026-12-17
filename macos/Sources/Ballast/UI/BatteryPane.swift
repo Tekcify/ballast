@@ -36,8 +36,7 @@ struct BatteryPane: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Battery") {
                 if monitor.lowPowerMode {
-                    Text("Low Power Mode")
-                        .font(Theme.font(9.5, 560)).foregroundStyle(Theme.warning)
+                    FlaggedText(text: "Low Power Mode", symbol: "circle.fill", font: Theme.font(9.5, 560), wraps: false)
                 }
             }
             HStack(alignment: .lastTextBaseline, spacing: 7) {
@@ -70,7 +69,7 @@ struct BatteryPane: View {
                     label: "Health",
                     value: battery.healthPercent.map { "\($0)%" } ?? "n/a",
                     note: battery.needsService ? "Service recommended" : "of original capacity",
-                    tint: battery.needsService ? Theme.warning : nil
+                    tint: battery.needsService ? Theme.warningText : nil
                 )
                 StatCard(
                     label: "Cycles",
@@ -87,7 +86,7 @@ struct BatteryPane: View {
                         label: "Temperature",
                         value: String(format: "%.0f°C", celsius),
                         note: celsius >= 38 ? "Running warm" : "normal",
-                        tint: celsius >= 38 ? Theme.warning : nil
+                        tint: celsius >= 38 ? Theme.warningText : nil
                     )
                 } else {
                     StatCard(
