@@ -46,6 +46,13 @@
   --critical-text: #85261e;
   --accent-text: #333f96;
 
+  /* Status colours for marks: dots and chart lines. Same hues as the data
+     colours, shaded so they clear 3:1 on the panel, a card and a toast's tint. */
+  --warning-mark: #a46526;
+  --critical-mark: #bd4940;
+  --positive-mark: #4a7e5a;
+  --accent-mark: #596ad2;
+
   /* Quiet button labels. */
   --label-blue: var(--accent-text);
   --label-red: var(--critical-text);
@@ -76,6 +83,12 @@
     --critical-text: #ffa49b;
     --accent-text: #b4bcff;
     --label-green: #98bba3;
+
+    /* Lifted so dots and chart lines clear 3:1 on the dark panel, cards and toasts. */
+    --warning-mark: #c9823b;
+    --critical-mark: #cf7c75;
+    --positive-mark: #6b9e7b;
+    --accent-mark: #7f8cdf;
   }
 }
 
@@ -145,11 +158,11 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .section-header.sticky { position: sticky; top: 0; z-index: 3; margin: -6px -16px 0; padding: 6px 16px; background: var(--panel); }
 
 .status { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 480; color: var(--secondary); }
-.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--positive); flex: none; display: inline-block; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--positive-mark); flex: none; display: inline-block; }
 .status.warning { color: var(--warning-text); }
-.status.warning .dot { background: var(--warning); }
+.status.warning .dot { background: var(--warning-mark); }
 .status.critical { color: var(--critical-text); }
-.status.critical .dot { background: var(--critical); }
+.status.critical .dot { background: var(--critical-mark); }
 
 .display-line { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
 .display-line .body { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -227,8 +240,8 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .move + .move { box-shadow: inset 0 0.5px 0 var(--hairline), 0 -0.5px 0 var(--hairline); }
 .move .dot { margin-top: 5px; }
 .move.sev-0 .dot { background: var(--secondary); }
-.move.sev-1 .dot { background: var(--warning); }
-.move.sev-2 .dot { background: var(--critical); }
+.move.sev-1 .dot { background: var(--warning-mark); }
+.move.sev-2 .dot { background: var(--critical-mark); }
 .move-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .move h3 { margin: 0; font-size: 12.5px; font-weight: 520; }
 .move p { margin: 0; font-size: 11.5px; color: var(--secondary); }
@@ -310,14 +323,14 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 /* Notice and toast: a tinted rounded bar with a dot, like ToastBar. */
 .notice, .toast { display: flex; align-items: baseline; gap: 8px; padding: 7px 10px; border-radius: 7px; font-size: 11px; font-weight: 500; }
 .notice { margin-top: 16px; background: color-mix(in srgb, var(--app-memory) 12%, transparent); }
-.notice .dot { background: var(--app-memory); align-self: flex-start; margin-top: 4px; }
+.notice .dot { background: var(--accent-mark); align-self: flex-start; margin-top: 4px; }
 .notice span { flex: 1; }
 .toast { margin: 0 10px 8px; background: color-mix(in srgb, var(--positive) 12%, transparent); }
 .toast.bad { background: color-mix(in srgb, var(--critical) 12%, transparent); }
 .toast.neutral { background: color-mix(in srgb, var(--app-memory) 12%, transparent); }
 .toast .dot { align-self: flex-start; margin-top: 4px; }
-.toast.bad .dot { background: var(--critical); }
-.toast.neutral .dot { background: var(--app-memory); }
+.toast.bad .dot { background: var(--critical-mark); }
+.toast.neutral .dot { background: var(--accent-mark); }
 .toast .message { flex: 1; }
 .close { width: 16px; height: 16px; display: grid; place-items: center; color: var(--secondary); border-radius: 4px; flex: none; align-self: flex-start; }
 .close:hover { color: var(--primary); background: var(--fill); }
@@ -380,8 +393,8 @@ svg.i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-widt
 .link:hover { text-decoration: underline; }
 .episodes { display: flex; flex-direction: column; gap: 2px; }
 .episode { display: grid; grid-template-columns: 6px 58px 34px 1fr auto; align-items: center; gap: 8px; padding: 3px 6px; font-size: 10.5px; }
-.episode .dot { background: var(--warning); }
-.episode.critical .dot { background: var(--critical); }
+.episode .dot { background: var(--warning-mark); }
+.episode.critical .dot { background: var(--critical-mark); }
 .episode .when { font-size: 11px; font-weight: 520; font-feature-settings: "tnum"; }
 .episode .long, .episode .who { color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .episode .now { color: var(--warning-text); }
