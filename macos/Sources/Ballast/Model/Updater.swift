@@ -113,6 +113,7 @@ final class Updater {
 
     private let prefs: Preferences
     private var loop: Task<Void, Never>?
+    private var wakeObserver: NSObjectProtocol?
 
     init(prefs: Preferences) {
         self.prefs = prefs
@@ -171,7 +172,16 @@ final class Updater {
             try? await Task.sleep(for: .seconds(20))
             while !Task.isCancelled {
                 if self?.prefs.checkForUpdates == true { await self?.check(manual: false) }
-                try? await Task.sleep(for: .seconds(6 * 3600))
+                try? await Task.sleep(for: .seconds(3600))
+            }
+        }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.prefs.checkForUpdates else { return }
+                try? await Task.sleep(for: .seconds(10))
+                await self.check(manual: false)
             }
         }
     }

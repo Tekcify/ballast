@@ -17,7 +17,7 @@ public enum UpdateState
 
 public sealed class UpdateViewModel : Observable
 {
-    private static readonly TimeSpan Every = TimeSpan.FromHours(6);
+    private static readonly TimeSpan Every = TimeSpan.FromHours(1);
 
     private readonly MonitorViewModel _monitor;
     private readonly DispatcherTimer _timer;
