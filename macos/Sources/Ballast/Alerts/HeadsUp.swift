@@ -461,10 +461,10 @@ struct PressureSummary: View {
     /// still names the biggest apps, since that is what you came to see.
     private var suggestions: [Suggestion] {
         let advised = adviceSuggestions
-        if !advised.isEmpty { return Array(advised.prefix(3)) }
+        if !advised.isEmpty { return Array(advised.prefix(5)) }
         return monitor.listedGroups
             .filter { !Grouping.isEssential($0) && !$0.isFrontmost }
-            .prefix(3)
+            .prefix(5)
             .map { Suggestion(name: $0.name, processes: $0.processes, bytes: $0.memoryBytes, bundlePath: $0.bundlePath) }
     }
 

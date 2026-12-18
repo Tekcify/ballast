@@ -180,7 +180,7 @@ enum Advisor {
 
         return candidates
             .sorted { $0.score > $1.score }
-            .prefix(3)
+            .prefix(5)
             .map { candidate in
                 let group = candidate.group
                 let canRelaunch = candidate.isLeak && group.isRunningApp && !candidate.livesInside
