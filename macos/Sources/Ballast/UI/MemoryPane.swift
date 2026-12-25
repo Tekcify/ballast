@@ -290,7 +290,7 @@ struct MemoryPane: View {
             Text("Quit \(names.formatted(.list(type: .and)))?")
                 .font(Theme.font(11.5, 560))
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Each one gets asked nicely first, so it can save. Anything still open after a few seconds gets force quit.")
+            Text("Each one gets asked nicely first, so it can save. An app that stays open, such as one asking you to save, is left open.")
                 .font(Theme.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -18,10 +18,14 @@ struct QuitOutcome: Sendable {
     /// Processes that had already exited, or whose pid now belongs to another
     /// process, before Ballast sent anything.
     var alreadyGone = 0
+    var leftOpen = false
 
     var summary: String {
         if alreadyGone == requested {
             return "\(name) already left."
+        }
+        if leftOpen {
+            return "\(name) is still open. It may be waiting for you to save."
         }
         if stillRunning == 0 {
             return forced ? "\(name) got force quit." : "\(name) has left the chat."
@@ -40,6 +44,7 @@ struct QuitSystem {
     var forceTerminateApp: (pid_t) -> Void
     var signal: (pid_t, Int32) -> Void
     var sleep: (Duration) async -> Void
+    var isApp: (pid_t) -> Bool = { _ in false }
 
     static let live = QuitSystem(
         startTime: { Probes.startTime(of: $0) },
@@ -52,14 +57,19 @@ struct QuitSystem {
             NSRunningApplication(processIdentifier: pid)?.forceTerminate()
         },
         signal: { pid, signal in _ = kill(pid, signal) },
-        sleep: { try? await Task.sleep(for: $0) }
+        sleep: { try? await Task.sleep(for: $0) },
+        isApp: { pid in
+            guard let app = NSRunningApplication(processIdentifier: pid) else { return false }
+            return app.activationPolicy != .prohibited
+        }
     )
 }
 
 enum Quitter {
     /// Asks an application to quit the way the Dock does, so it gets the chance to
     /// save open work. Falls back to SIGTERM for plain command line processes, and
-    /// only escalates after the grace period.
+    /// only escalates after the grace period. An application still running by then
+    /// is left alone, since it is often showing a save prompt.
     ///
     /// Every signal is preceded by a check that the pid still belongs to the
     /// process Ballast saw, so a pid handed to a new process in the meantime is
@@ -85,6 +95,16 @@ enum Quitter {
 
         var forced = false
         var remaining = present.filter(isCurrent)
+        if remaining.contains(where: { system.isApp($0.pid) }) {
+            return QuitOutcome(
+                name: name,
+                requested: processes.count,
+                stillRunning: remaining.count,
+                forced: false,
+                alreadyGone: processes.count - present.count,
+                leftOpen: true
+            )
+        }
         if !remaining.isEmpty {
             forced = true
             for process in remaining where isCurrent(process) {

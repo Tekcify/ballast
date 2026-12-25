@@ -239,13 +239,31 @@ struct StoragePane: View {
 
     /// Says where things end up, because only the safe tier frees space straight away.
     private var confirmNote: String? {
-        let picked = monitor.storageItems.filter { monitor.selection.contains($0.id) }
-        let trashed = picked.filter { $0.risk.usesTrash && $0.path != NSHomeDirectory() + "/.Trash" }
-        guard !trashed.isEmpty else { return nil }
-        let bytes = trashed.reduce(0) { $0 + $1.sizeBytes }
-        return trashed.count == picked.count
-            ? "These go to the Trash, so the space comes back once you empty it."
-            : "Safe stuff gets deleted. \(Fmt.bytes(bytes)) goes to the Trash and frees up once you empty it."
+        Self.confirmNote(for: monitor.storageItems.filter { monitor.selection.contains($0.id) })
+    }
+
+    nonisolated static func confirmNote(for picked: [CleanupItem]) -> String? {
+        let trashed = picked.filter(\.usesTrash)
+        let gone = picked.filter { !$0.usesTrash }
+        var lines: [String] = []
+        if !gone.isEmpty {
+            let bytes = gone.reduce(0) { $0 + $1.sizeBytes }
+            lines.append("\(Fmt.bytes(bytes)) is deleted for good.")
+        }
+        let simulators = gone.filter {
+            switch $0.action {
+            case .simulatorDevice, .simulatorRuntime: true
+            default: false
+            }
+        }
+        if !simulators.isEmpty {
+            lines.append("This includes \(simulators.map(\.title).formatted(.list(type: .and))).")
+        }
+        if !trashed.isEmpty {
+            let bytes = trashed.reduce(0) { $0 + $1.sizeBytes }
+            lines.append("\(Fmt.bytes(bytes)) goes to the Trash. You get that space back when you empty it.")
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
 
     // MARK: Grouping

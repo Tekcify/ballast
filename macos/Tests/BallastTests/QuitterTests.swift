@@ -31,7 +31,8 @@ private final class FakeSystem {
                 if signal == SIGTERM { self.onPolite(pid) }
                 if signal == SIGKILL { self.holders[pid] = nil }
             },
-            sleep: { _ in }
+            sleep: { _ in },
+            isApp: { [unowned self] in self.apps.contains($0) }
         )
     }
 }
@@ -102,6 +103,24 @@ struct QuitterTests {
         #expect(fake.sent.map(\.signal) == ["SIGTERM", "SIGKILL"])
         #expect(outcome.forced)
         #expect(outcome.stillRunning == 0)
+    }
+
+    @Test func anAppStillOpenAfterTheGracePeriodIsNotForceQuit() async {
+        let fake = FakeSystem()
+        fake.holders = [508: 1_000, 509: 1_000]
+        fake.apps = [508]
+
+        let outcome = await Quitter.quit(
+            name: "Pages",
+            processes: [ProcessRef(pid: 508, started: 1_000), ProcessRef(pid: 509, started: 1_000)],
+            system: fake.system
+        )
+
+        #expect(fake.sent.map(\.signal) == ["terminate", "SIGTERM"])
+        #expect(outcome.leftOpen)
+        #expect(outcome.forced == false)
+        #expect(outcome.stillRunning == 2)
+        #expect(outcome.summary == "Pages is still open. It may be waiting for you to save.")
     }
 
     /// The case the start time exists for: the app quits during the grace

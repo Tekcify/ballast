@@ -617,7 +617,7 @@ final class Monitor {
         var line = gone.isEmpty
             ? "Nobody left."
             : "Made room. Got back \(Fmt.bytes(max(freed, measured))) from \(gone.count) app\(gone.count == 1 ? "" : "s")."
-        if !stubborn.isEmpty { line += " \(stubborn.formatted(.list(type: .and))) wouldn't leave." }
+        if !stubborn.isEmpty { line += " Still open: \(stubborn.formatted(.list(type: .and)))." }
         show(line, tone: stubborn.isEmpty ? .good : .bad)
     }
 

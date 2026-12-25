@@ -68,3 +68,29 @@ struct StoragePickTests {
         #expect(abs(touched.timeIntervalSince(present.lastTouched!)) < 1)
     }
 }
+
+struct StorageConfirmNoteTests {
+    private func item(_ title: String, _ risk: Risk, _ action: CleanupAction = .removePath) -> CleanupItem {
+        CleanupItem(
+            path: "/tmp/\(UUID().uuidString)", title: title, category: "c", risk: risk,
+            reason: "r", sizeBytes: 1 << 30, action: action
+        )
+    }
+
+    @Test func aSimulatorRuntimeIsNeverSaidToGoToTheTrash() throws {
+        let note = try #require(StoragePane.confirmNote(for: [item("iOS 27.2", .review, .simulatorRuntime(identifier: "x"))]))
+        #expect(!note.contains("Trash"))
+        #expect(note.contains("deleted for good"))
+        #expect(note.contains("iOS 27.2"))
+    }
+
+    @Test func aMixedPickSaysBoth() throws {
+        let note = try #require(StoragePane.confirmNote(for: [item("cache", .safe), item("modules", .review)]))
+        #expect(note.contains("deleted for good"))
+        #expect(note.contains("goes to the Trash"))
+    }
+
+    @Test func nothingPickedSaysNothing() {
+        #expect(StoragePane.confirmNote(for: []) == nil)
+    }
+}
