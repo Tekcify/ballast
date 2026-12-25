@@ -269,6 +269,7 @@
         <DockPanel LastChildFill="False">
             <TextBlock DockPanel.Dock="Left" Text="{Binding Version}" Style="{StaticResource T.Faint}" VerticalAlignment="Center" />
             <Button DockPanel.Dock="Right" Content="Cleanup log and data" Command="{Binding OpenData}" Style="{StaticResource B.Quiet}" />
+            <Button DockPanel.Dock="Right" Content="Get updates by email" Command="{Binding OpenUpdates}" Style="{StaticResource B.Quiet}" Margin="0,0,6,0" />
         </DockPanel>
     </StackPanel>
 </UserControl>

@@ -22,6 +22,8 @@ public sealed class SettingsViewModel : Observable
             Directory.CreateDirectory(Probes.DataFolder);
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Probes.DataFolder}\"") { UseShellExecute = true });
         });
+        OpenUpdates = new Command(() =>
+            Process.Start(new ProcessStartInfo("https://ballast.tekcify.com/updates") { UseShellExecute = true }));
         monitor.WinsChanged += () =>
         {
             Raise(nameof(HasWins));
@@ -85,6 +87,8 @@ public sealed class SettingsViewModel : Observable
     private Settings S => _monitor.Settings;
 
     public Command OpenData { get; }
+
+    public Command OpenUpdates { get; }
 
     public UpdateViewModel Updates => _monitor.Updates;
 

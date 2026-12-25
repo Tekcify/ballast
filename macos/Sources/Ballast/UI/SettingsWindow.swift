@@ -1149,6 +1149,9 @@ private struct AboutSettings: View {
                 QuietButton(title: "Source on GitHub") {
                     if let url = URL(string: "https://github.com/Tekcify/ballast") { NSWorkspace.shared.open(url) }
                 }
+                QuietButton(title: "Get updates by email") {
+                    if let url = URL(string: "https://ballast.tekcify.com/updates") { NSWorkspace.shared.open(url) }
+                }
                 Spacer()
             }
         }
